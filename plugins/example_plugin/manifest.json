@@ -1,0 +1,6 @@
+{
+  "name": "example_plugin",
+  "description": "Plugin d'exemple : dit bonjour et renvoie la date/heure locale.",
+  "entry": "run.py",
+  "function": "run"
+}

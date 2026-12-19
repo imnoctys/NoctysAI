@@ -1,0 +1,11 @@
+# Composants optionnels (installables un par un depuis Réglages → Composants).
+# Tout installer d'un coup :  venv\Scripts\python.exe -m uv pip install -r requirements-options.txt
+pywebview>=5.0      # fenêtre d'application
+pystray>=0.19       # icône près de l'horloge
+python-docx>=1.1    # documents Word
+edge-tts>=7.0       # voix neuronales
+numpy>=1.24         # écoute / reconnaissance de voix
+playwright>=1.49    # navigateur de l'IA (puis : python -m playwright install chromium)
+docker>=7.1         # code dans Docker / VM
+gitpython>=3.1.43   # projets Git
+imageio-ffmpeg>=0.5 # studio vidéo

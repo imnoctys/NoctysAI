@@ -1,0 +1,46 @@
+name: Publication
+# Pousse un tag « v1.1 » (fichier RELEASE, le nom de version) ou « v2027.01.22 » (fichier VERSION, le numéro daté) :
+# les vérifications passent, puis Setup-NoctysAI.exe, le zip et leurs empreintes SHA-256 sont publiés.
+# Les installations de NoctysAI se mettent à jour toutes seules (elles comparent le numéro daté du zip).
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Le tag correspond au fichier RELEASE ou VERSION
+        run: test "v$(cat RELEASE)" = "${GITHUB_REF_NAME}" || test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      - name: Nom de la publication
+        run: echo "REL_NAME=NoctysAI v$(cat RELEASE) ($(cat VERSION))" >> "$GITHUB_ENV"
+      - name: Dépendances
+        run: pip install uv && uv pip install --system -r requirements.txt
+      - name: Vérifications
+        run: python outils/verifier_depot.py
+      - name: Zip et empreinte
+        run: python outils/paquet.py
+      - name: Nouveautés de cette version
+        run: |
+          python - <<'PY'
+          import re, pathlib
+          v = pathlib.Path("VERSION").read_text().strip()
+          r = pathlib.Path("README.md").read_text(encoding="utf-8")
+          m = re.search(r"## Nouveautés de la version " + re.escape(v) + r"\n(.*?)(?=\n## |\Z)", r, re.S)
+          pathlib.Path("NOTES.md").write_text((m.group(1).strip() if m else "Voir README.md") + "\n", encoding="utf-8")
+          PY
+      - name: Setup.exe (lanceur Windows compilé avec Zig + le zip)
+        run: pip install ziglang && python outils/fabriquer_setup.py
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ env.REL_NAME }}
+          body_path: NOTES.md
+          files: |
+            dist/Setup-NoctysAI-*.exe
+            dist/Setup-NoctysAI-*.exe.sha256
+            dist/NoctysAI-*.zip
+            dist/NoctysAI-*.zip.sha256

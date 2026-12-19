@@ -1,0 +1,23 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Dépendances
+        run: pip install -r requirements.txt
+      - name: Syntaxe Python
+        run: python -m compileall -q backend outils
+      - name: Syntaxe JavaScript
+        run: for f in static/*.js; do node --check "$f" || exit 1; done
+      - name: Rien après le démarrage du serveur
+        run: python outils/verifier_depot.py --ordre
+      - name: Démarrage réel (main.py exécuté comme sous Windows)
+        run: python outils/verifier_depot.py --demarrage
+      - name: Aucun secret dans le dépôt
+        run: python outils/verifier_depot.py --secrets

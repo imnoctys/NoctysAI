@@ -1,0 +1,8 @@
+# Généré automatiquement depuis langages.json (racine) : ne pas modifier à la main
+nodejs
+npm
+default-jdk-headless
+golang-go
+rustc
+cargo
+php-cli

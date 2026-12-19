@@ -1,0 +1,11 @@
+# Compagnon de bureau et écoute (installés avec le module « Compagnon » / « Écoute »)
+pywebview>=5.0
+vosk>=0.3.45
+faster-whisper>=1.0
+sounddevice>=0.4
+soundcard>=0.4 ; sys_platform == "win32"
+webrtcvad-wheels>=2.0
+winrt-Windows.Media.Control>=2.0 ; sys_platform == "win32"
+winrt-runtime>=2.0 ; sys_platform == "win32"
+# facultatif, reconnaissance des voix (profils vocaux) :
+# resemblyzer>=0.1.4

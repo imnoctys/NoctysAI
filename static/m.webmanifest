@@ -1,0 +1,11 @@
+{
+  "name": "NoctysAI",
+  "short_name": "NoctysAI",
+  "start_url": "/m",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#08070f",
+  "theme_color": "#08070f",
+  "icons": [{ "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+            { "src": "/static/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

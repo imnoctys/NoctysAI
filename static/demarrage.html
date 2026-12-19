@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>NoctysAI — démarrage</title>
+<link rel="icon" href="favicon.png">
+<style>
+  :root { --bg: #15161b; --panel: #1d1f26; --text: #ebe8e2; --dim: #9a9ba3; --accent: #ff8a3d; --border: #2b2e37; --danger: #ef5b5b; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: var(--bg); color: var(--text); font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  .card { width: min(440px, 90vw); text-align: center; }
+  .mark { width: 96px; height: 96px; margin: 0 auto 1.4rem; display: block; animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(0.92); opacity: 0.75; } }
+  h1 { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.4rem; }
+  p { color: var(--dim); font-size: 0.88rem; line-height: 1.55; margin: 0.3rem 0; }
+  .bar { height: 3px; background: var(--border); border-radius: 3px; overflow: hidden; margin: 1.4rem 0 0.8rem; }
+  .bar span { display: block; height: 100%; width: 35%; background: var(--accent); border-radius: 3px;
+              animation: slide 1.4s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+  .time { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.78rem; color: var(--dim); }
+  .slow { display: none; margin-top: 1.2rem; padding: 0.8rem 1rem; border: 1px solid var(--border);
+          border-radius: 10px; background: var(--panel); text-align: left; }
+  .slow code { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.8rem; color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img class="mark" src="logo.png" alt="">
+    <h1>Démarrage de ton IA…</h1>
+    <p id="hint">Ollama, la sandbox et le serveur se lancent. Cette fenêtre s'ouvrira toute seule sur l'interface.</p>
+    <div class="bar"><span></span></div>
+    <div class="time" id="time">0 s</div>
+    <div class="slow" id="slow">
+      <p><strong>Le premier lancement est plus long</strong> : les bibliothèques Python s'installent (1 à 3 minutes).</p>
+      <p>Si rien ne se passe au bout de 5 minutes, ouvre le fichier <code>logs\lancement.log</code> dans le dossier
+      de l'IA : il dit ce qui bloque.</p>
+    </div>
+  </div>
+<script>
+  // Cette page est ouverte directement depuis le disque, avant que le serveur existe.
+  // Elle tente de joindre le serveur chaque seconde ; dès qu'il répond, elle bascule sur l'interface.
+  const url = "http://127.0.0.1:8787/";
+  const start = Date.now();
+  async function check() {
+    const s = Math.round((Date.now() - start) / 1000);
+    document.getElementById("time").textContent = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+    if (s > 25) document.getElementById("slow").style.display = "block";
+    try {
+      await fetch(url + "status", { mode: "no-cors", cache: "no-store" });  // réussit dès que le serveur écoute
+      location.replace(url);
+      return;
+    } catch (e) { /* pas encore prêt */ }
+    setTimeout(check, 1000);
+  }
+  check();
+</script>
+</body>
+</html>

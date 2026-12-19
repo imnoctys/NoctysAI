@@ -1,0 +1,9 @@
+[begin] (Bureau de l'IA)
+  [exec] (Visual Studio Code) {vscode /root/vm_shared}
+  [exec] (Terminal) {xterm -fa Monospace -fs 11 -bg '#15161b' -fg '#ebe8e2'}
+  [exec] (Fichiers partagés) {pcmanfm /root/vm_shared}
+  [exec] (Chromium) {chromium --no-sandbox --user-data-dir=/root/.chromium-agent --remote-debugging-port=9222}
+  [exec] (Firefox) {firefox-esr}
+  [separator]
+  [restart] (Redémarrer le bureau)
+[end]

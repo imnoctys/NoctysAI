@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installer NoctysAI</title>
+<link rel="icon" href="/static/favicon.png">
+<style>
+  :root {
+    --bg: #07060d; --panel: #0e0c18; --raised: #151224; --line: #241f3a; --text: #ece9f7; --dim: #8f89a8;
+    --accent: #8f7dff; --accent-2: #3fd0ff; --ok: #4ade80; --warn: #f0b85a; --bad: #ff5d6c;
+    --display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.55 var(--body); }
+  body { display: grid; grid-template-columns: 250px 1fr; overflow: hidden; }
+  button, input { font: inherit; }
+  /* ---- colonne des étapes ---- */
+  aside { position: relative; padding: 28px 22px; border-right: 1px solid var(--line); overflow: hidden;
+    background: radial-gradient(120% 60% at 0% 0%, rgba(143,125,255,.16), transparent 60%), var(--panel); }
+  aside::after { content: ""; position: absolute; inset: auto -40% -30% -40%; height: 55%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(63,208,255,.10), transparent); }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 34px; }
+  .brand img { width: 38px; height: 38px; border-radius: 10px; }
+  .brand b { font: 600 18px/1 var(--display); letter-spacing: .01em; }
+  .brand small { display: block; color: var(--dim); font-size: 11.5px; margin-top: 3px; }
+  ol.nav { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; counter-reset: n; }
+  ol.nav li { counter-increment: n; display: flex; align-items: center; gap: 11px; padding: 7px 8px; border-radius: 9px; color: var(--dim); font-size: 13px; }
+  ol.nav li::before { content: counter(n); width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%;
+    border: 1px solid var(--line); font-size: 11px; font-variant-numeric: tabular-nums; }
+  ol.nav li.on { color: var(--text); background: rgba(143,125,255,.12); }
+  ol.nav li.on::before { border-color: var(--accent); color: var(--text); background: var(--accent); }
+  ol.nav li.done { color: #c9c4de; }
+  ol.nav li.done::before { content: "✓"; border-color: transparent; background: rgba(74,222,128,.15); color: var(--ok); }
+  .ver { position: absolute; left: 22px; bottom: 18px; color: var(--dim); font-size: 11.5px; }
+  /* ---- contenu ---- */
+  main { display: flex; flex-direction: column; min-height: 0; }
+  .page { flex: 1; overflow: auto; padding: 38px 46px 24px; display: none; }
+  .page.on { display: block; animation: in .28s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { .page.on { animation: none; } }
+  h1 { font: 600 28px/1.15 var(--display); margin: 0 0 8px; letter-spacing: -.005em; }
+  h2 { font: 600 16px/1.3 var(--display); margin: 22px 0 10px; }
+  p.lead { color: var(--dim); margin: 0 0 22px; max-width: 64ch; font-size: 14.5px; }
+  p.lead.small { font-size: 13px; margin-bottom: 12px; }
+  footer { display: flex; align-items: center; gap: 10px; padding: 14px 46px; border-top: 1px solid var(--line); background: var(--panel); }
+  footer .hint { color: var(--dim); font-size: 12.5px; margin-right: auto; }
+  .btn { border: 0; border-radius: 10px; padding: 10px 20px; cursor: pointer; background: linear-gradient(135deg, var(--accent), #6c5cff); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  .btn:focus-visible, .card:focus-within, .tab:focus-visible, label:focus-within { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  /* ---- bienvenue ---- */
+  .hero { display: grid; grid-template-columns: 1fr auto; gap: 30px; align-items: center; margin-top: 10px; }
+  .hero h1 { font-size: 40px; }
+  .hero img { width: 140px; height: 140px; border-radius: 32px; box-shadow: 0 0 0 1px var(--line), 0 30px 80px rgba(143,125,255,.25); }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; }
+  .fact { padding: 16px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); }
+  .fact b { display: block; margin-bottom: 4px; font-family: var(--display); }
+  .fact span { color: var(--dim); font-size: 13px; }
+  /* ---- conditions ---- */
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+  .tab { padding: 8px 14px; border: 0; background: none; color: var(--dim); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--text); border-bottom-color: var(--accent); }
+  .doc { height: calc(100vh - 430px); min-height: 180px; overflow: auto; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line);
+    border-top: 0; border-radius: 0 0 12px 12px; font-size: 13.2px; }
+  .doc h1 { font-size: 18px; } .doc h2 { font-size: 14.5px; margin: 18px 0 6px; } .doc p, .doc li { color: #d3cfe6; }
+  .doc table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 12.5px; } .doc td, .doc th { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  .doc code { background: var(--raised); padding: 1px 5px; border-radius: 5px; }
+  .checks { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .chk { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 2px; border-radius: 6px; }
+  .chk input { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+  /* ---- listes à choisir ---- */
+  .cards { display: flex; flex-direction: column; gap: 8px; }
+  .card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px;
+    background: var(--raised); border: 1px solid var(--line); cursor: pointer; }
+  .card:has(input:checked) { border-color: var(--accent); background: linear-gradient(90deg, rgba(143,125,255,.12), var(--raised) 60%); }
+  .card input { accent-color: var(--accent); width: 17px; height: 17px; }
+  .card b { display: block; } .card small { color: var(--dim); display: block; font-size: 12.5px; }
+  .tag { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: rgba(255,255,255,.06); color: var(--dim); }
+  .tag.gpu { color: var(--ok); background: rgba(74,222,128,.1); } .tag.mixte { color: var(--warn); background: rgba(240,184,90,.1); } .tag.trop { color: var(--bad); background: rgba(255,93,108,.1); }
+  .tag.best { color: #fff; background: var(--accent); }
+  /* ---- machine ---- */
+  .spec { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .spec div { padding: 14px 16px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); }
+  .spec small { color: var(--dim); display: block; font-size: 12px; } .spec b { font: 600 17px/1.3 var(--display); }
+  .comps { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .comp { padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; }
+  .comp.ok { color: var(--ok); } .comp.todo { color: var(--warn); }
+  /* ---- résumé ---- */
+  dl.sum { display: grid; grid-template-columns: 180px 1fr; gap: 10px 18px; margin: 0; }
+  dl.sum dt { color: var(--dim); } dl.sum dd { margin: 0; }
+  /* ---- installation ---- */
+  .big { display: flex; align-items: baseline; gap: 14px; }
+  .big b { font: 600 44px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .big span { color: var(--dim); }
+  .bar { height: 8px; border-radius: 5px; background: var(--raised); overflow: hidden; margin: 12px 0 22px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .5s; }
+  .bar.indet i { width: 35% !important; animation: slide 1.4s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
+  .steps li { display: flex; gap: 9px; align-items: baseline; font-size: 13px; color: var(--dim); padding: 3px 0; }
+  .steps li .ic { width: 16px; flex: none; text-align: center; }
+  .steps li.run { color: var(--text); } .steps li.ok .ic { color: var(--ok); } .steps li.warn .ic { color: var(--warn); } .steps li.fail .ic { color: var(--bad); }
+  .steps li.ok, .steps li.skip { color: #b9b4cf; }
+  .now { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); }
+  .now b { font-family: var(--display); } .now .bar { margin: 10px 0 6px; height: 5px; }
+  .now small { color: var(--dim); font-variant-numeric: tabular-nums; }
+  pre.log { margin: 12px 0 0; max-height: 120px; overflow: auto; font: 11.5px/1.5 "Cascadia Mono", Consolas, monospace; color: var(--dim); white-space: pre-wrap; }
+  .end { text-align: center; padding-top: 40px; }
+  .end .mark { width: 84px; height: 84px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; font-size: 40px; }
+  .end .mark.ok { background: rgba(74,222,128,.12); color: var(--ok); } .end .mark.fail { background: rgba(255,93,108,.12); color: var(--bad); }
+  .end p { color: var(--dim); max-width: 56ch; margin: 0 auto 8px; }
+  .loading { color: var(--dim); }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="/static/logo.png" alt=""><div><b>NoctysAI</b><small>Installation</small></div></div>
+  <ol class="nav" id="nav">
+    <li>Bienvenue</li><li>Conditions</li><li>Ta machine</li><li>Modèle</li><li>Options</li><li>Emplacement</li><li>Résumé</li><li>Installation</li>
+  </ol>
+  <div class="ver" id="ver"></div>
+</aside>
+<main>
+  <section class="page" data-p="0">
+    <div class="hero">
+      <div>
+        <h1>Une IA qui vit sur ton PC.</h1>
+        <p class="lead">NoctysAI discute, code, cherche sur le web, se souvient, voit, parle et peut vivre sur ton bureau. Cet assistant installe tout ce qu'il faut, en choisissant pour ta machine.</p>
+      </div>
+      <img src="/static/icon-192.png" alt="">
+    </div>
+    <div class="facts">
+      <div class="fact"><b>100 % local</b><span>Le modèle tourne sur ta carte graphique. Rien n'est envoyé aux auteurs.</span></div>
+      <div class="fact"><b>Sans compte</b><span>Ni inscription, ni abonnement, ni publicité, ni télémétrie.</span></div>
+      <div class="fact"><b>Réversible</b><span>Tout reste dans un dossier. Supprimer ce dossier désinstalle tout.</span></div>
+    </div>
+  </section>
+
+  <section class="page" data-p="1">
+    <h1>Conditions d'utilisation</h1>
+    <p class="lead">Courtes et en français simple. Lis-les avant d'accepter : certains modèles proposés sont « sans filtre ».</p>
+    <div class="tabs" id="ltabs"></div>
+    <div class="doc" id="ldoc"></div>
+    <div class="checks">
+      <label class="chk"><input type="checkbox" id="c-adult"><span>J'ai 18 ans ou plus, ou l'âge de la majorité dans mon pays.</span></label>
+      <label class="chk"><input type="checkbox" id="c-cgu"><span>J'ai lu et j'accepte les <b>conditions d'utilisation</b>, dont les usages interdits.</span></label>
+      <label class="chk"><input type="checkbox" id="c-priv"><span>J'ai lu la <b>politique de confidentialité</b>.</span></label>
+    </div>
+  </section>
+
+  <section class="page" data-p="2">
+    <h1>Ta machine</h1>
+    <p class="lead">Ce que l'installateur a trouvé. Le choix du modèle et des options en dépend.</p>
+    <div class="spec" id="spec"><div class="loading">Détection en cours…</div></div>
+    <div class="comps" id="comps"></div>
+  </section>
+
+  <section class="page" data-p="3">
+    <h1>Le cerveau de ton IA</h1>
+    <p class="lead">Classés pour ta machine : le premier est le meilleur compromis. Tu pourras en ajouter d'autres à tout moment.</p>
+    <div class="cards" id="models"></div>
+    <h2>Famille NoctysIA</h2>
+    <div class="cards"><label class="card"><input type="checkbox" id="noctys" checked><span><b id="noctys-t">Créer aussi les modèles NoctysIA conseillés</b><small id="noctys-d"></small></span><span class="tag">sans filtre</span></label></div>
+  </section>
+
+  <section class="page" data-p="4">
+    <h1>Options</h1>
+    <p class="lead">Tout peut s'ajouter ou se retirer plus tard en relançant l'installation.</p>
+    <div class="cards" id="opts"></div>
+    <h2>Composants</h2>
+    <p class="lead small">Le cœur est léger et s'installe en parallèle avec uv. Coche seulement ce qui te sert : le reste s'ajoute en un clic plus tard (Réglages → Composants).</p>
+    <div class="cards" id="cmps"></div>
+    <h2>Quand tu fermes la fenêtre</h2>
+    <div class="cards">
+      <label class="card"><input type="radio" name="fermer" value="arreter" checked><span><b>Arrêter l'IA</b><small>Libère la mémoire et la carte graphique. Conseillé.</small></span><span></span></label>
+      <label class="card"><input type="radio" name="fermer" value="arriere_plan"><span><b>La laisser tourner en arrière-plan</b><small>Pour le compagnon de bureau, les tâches planifiées et l'accès depuis ton téléphone.</small></span><span></span></label>
+    </div>
+  </section>
+
+  <section class="page" data-p="5">
+    <h1>Où ranger tes données</h1>
+    <p class="lead">Conversations, mémoire, fichiers et modèles. Le programme reste ici : <span id="root"></span></p>
+    <div class="cards" id="drives"></div>
+  </section>
+
+  <section class="page" data-p="6">
+    <h1>Prêt à installer</h1>
+    <p class="lead">Vérifie, puis lance. Ce qui est déjà présent est sauté, et une coupure reprend là où elle s'est arrêtée.</p>
+    <dl class="sum" id="sum"></dl>
+  </section>
+
+  <section class="page" data-p="7">
+    <div id="run">
+      <h1 id="run-title">Installation en cours</h1>
+      <div class="big"><b id="pct">0 %</b><span id="eta"></span></div>
+      <div class="bar" id="bar"><i></i></div>
+      <ul class="steps" id="steps"></ul>
+      <div class="now" id="now"><b id="now-t"></b><div class="bar" id="nbar"><i></i></div><small id="now-d"></small><pre class="log" id="log"></pre></div>
+    </div>
+    <div id="end" class="end" hidden></div>
+  </section>
+
+  <footer>
+    <span class="hint" id="hint"></span>
+    <button class="btn ghost" id="back" type="button">Retour</button>
+    <button class="btn" id="next" type="button">Commencer</button>
+  </footer>
+</main>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const TOKEN = location.hash.slice(1);
+  const post = (u, b) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...(b || {}), token: TOKEN }) }).then(r => r.json());
+  const go = (n) => n.toFixed(1).replace(".", ",");
+  let info = null, page = 0;
+  const NEXT = ["Commencer", "J'accepte", "Continuer", "Continuer", "Continuer", "Continuer", "Installer", ""];
+  const HINT = ["Environ 2 minutes, plus le téléchargement du modèle.", "Les trois cases sont nécessaires pour continuer.", "", "", "", "", "Tu pourras suivre chaque étape en direct.", "Laisse cette fenêtre ouverte."];
+
+  // Markdown minimal (titres, listes, tableaux, gras, italique, code) pour les documents légaux
+  function md(text) {
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/`(.+?)`/g, "<code>$1</code>");
+    const out = []; let list = null, table = null;
+    const flush = () => { if (list) { out.push("<ul>" + list.join("") + "</ul>"); list = null; } if (table) { out.push("<table>" + table.join("") + "</table>"); table = null; } };
+    for (const raw of text.split(/\r?\n/)) {
+      const l = raw.trimEnd();
+      if (/^\|/.test(l)) { if (/^\|\s*-/.test(l)) continue; (table = table || []).push("<tr>" + l.split("|").slice(1, -1).map(c => `<td>${inl(c.trim())}</td>`).join("") + "</tr>"); continue; }
+      if (/^\s*- /.test(l)) { (list = list || []).push("<li>" + inl(l.replace(/^\s*- /, "")) + "</li>"); continue; }
+      flush();
+      if (/^### /.test(l)) out.push("<h3>" + inl(l.slice(4)) + "</h3>");
+      else if (/^## /.test(l)) out.push("<h2>" + inl(l.slice(3)) + "</h2>");
+      else if (/^# /.test(l)) out.push("<h1>" + inl(l.slice(2)) + "</h1>");
+      else if (/^---+$/.test(l)) out.push("<hr>");
+      else if (l.trim()) out.push("<p>" + inl(l) + "</p>");
+    }
+    flush();
+    return out.join("");
+  }
+
+  function show(n) {
+    page = n;
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", +p.dataset.p === n));
+    [...$("#nav").children].forEach((li, i) => { li.classList.toggle("on", i === n); li.classList.toggle("done", i < n); });
+    $("#back").hidden = n === 0 || n >= 7;
+    $("#next").hidden = n >= 7;
+    $("#next").textContent = NEXT[n];
+    $("#hint").textContent = HINT[n];
+    if (n === 6) summary();
+    validate();
+  }
+  function validate() {
+    const ok = page !== 1 || ($("#c-adult").checked && $("#c-cgu").checked && $("#c-priv").checked);
+    $("#next").disabled = !ok || (page >= 2 && !info);
+  }
+  ["#c-adult", "#c-cgu", "#c-priv"].forEach(s => $(s).addEventListener("change", validate));
+  $("#back").addEventListener("click", () => show(Math.max(0, page - 1)));
+  $("#next").addEventListener("click", () => page === 6 ? start() : show(page + 1));
+
+  function legal(id) {
+    [...$("#ltabs").children].forEach(b => b.classList.toggle("on", b.dataset.id === id));
+    $("#ldoc").innerHTML = md((info && info.legal[id]) || "Chargement…"); $("#ldoc").scrollTop = 0;
+  }
+  [["conditions", "Conditions d'utilisation"], ["confidentialite", "Confidentialité"], ["licences", "Licences des tiers"], ["licence", "Licence MIT"]].forEach(([id, l]) => {
+    const b = mk("button", "tab", l); b.type = "button"; b.dataset.id = id; b.addEventListener("click", () => legal(id)); $("#ltabs").append(b);
+  });
+
+  const OPTS = [
+    ["docker", "Sandbox et bureau virtuel (Docker)", "Le code de l'IA tourne isolé, avec son propre bureau Linux. Environ 4 Go, et 1,5 Go de RAM quand Docker est lancé.", true],
+    ["mcp", "Extensions MCP (Node.js et uv)", "Gmail, GitHub, Notion, Playwright… depuis le marketplace des extensions.", true],
+    ["autostart", "Ouvrir NoctysAI avec Windows", "Pratique pour le compagnon de bureau. Désactivé par défaut.", false],
+  ];
+  OPTS.forEach(([id, t, d, on]) => {
+    const c = mk("label", "card"); const i = mk("input"); i.type = "checkbox"; i.id = "o-" + id; i.checked = on;
+    const s = mk("span"); s.append(mk("b", "", t), mk("small", "", d)); c.append(i, s, mk("span")); $("#opts").append(c);
+  });
+
+  function fill() {
+    const m = info.machine;
+    $("#ver").textContent = "Version " + info.version;
+    $("#root").textContent = info.root;
+    $("#spec").innerHTML = "";
+    [["Carte graphique", m.gpu ? `${m.gpu} · ${go(m.vram)} Go` : "non détectée (le processeur prendra le relais, plus lentement)"],
+     ["Mémoire vive", `${go(m.ram)} Go`], ["Processeur", m.cpu || "—"], ["Système", m.os || "—"]].forEach(([k, v]) => {
+      const d = mk("div"); d.append(mk("small", "", k), mk("b", "", v)); $("#spec").append(d);
+    });
+    $("#comps").innerHTML = "";
+    (m.components || []).forEach(c => $("#comps").append(mk("span", "comp " + (c.status === "ok" ? "ok" : "todo"), `${c.name} ${c.version || ""} · ${c.status === "ok" ? "présent" : c.status}`)));
+    $("#models").innerHTML = "";
+    const add = (val, title, small, tags, checked) => {
+      const c = mk("label", "card"); const i = mk("input"); i.type = "radio"; i.name = "model"; i.value = val; i.checked = checked;
+      const s = mk("span"); s.append(mk("b", "", title), mk("small", "", small)); const t = mk("span"); tags.forEach(([cl, x]) => t.append(mk("span", "tag " + cl, x), " "));
+      c.append(i, s, t); $("#models").append(c);
+    };
+    const anyBest = info.models.some(x => x.best);
+    info.models.forEach((x, k) => add(x.name, `${x.title} · ${x.variant}`, x.desc, [
+      ...(x.best ? [["best", "conseillé"]] : []), [x.fit, `${go(x.size)} Go · ${x.fit === "gpu" ? "sur ta carte" : x.fit === "mixte" ? "déborde en RAM" : x.fit === "trop" ? "trop gros" : "?"}`],
+      ...(x.uncensored ? [["", "sans filtre"]] : [])], x.best || (!anyBest && k === 0)));
+    add("", "Choisir plus tard", "Aucun modèle téléchargé maintenant : tu le choisiras dans l'application (Modèles ou Marketplace IA).", [], !info.models.length);
+    const nt = info.noctys.reduce((a, x) => a + x.size, 0);
+    $("#noctys-d").textContent = info.noctys.length ? `${info.noctys.map(x => x.title).join(", ")} · environ ${Math.round(nt)} Go au plus (les fichiers déjà téléchargés sont réutilisés)` : "Aucun ne tient sur cette machine.";
+    if (!info.noctys.length) { $("#noctys").checked = false; $("#noctys").disabled = true; }
+    $("#drives").innerHTML = "";
+    const dr = (val, title, small, checked) => { const c = mk("label", "card"); const i = mk("input"); i.type = "radio"; i.name = "data"; i.value = val; i.checked = checked;
+      const s = mk("span"); s.append(mk("b", "", title), mk("small", "", small)); c.append(i, s, mk("span")); $("#drives").append(c); };
+    dr("", "Dans le dossier de NoctysAI", info.root, true);
+    m.drives.forEach(d => dr(d.path.replace(/[\\/]+$/, "") + "\\NoctysAI", d.path.replace(/[\\/]+$/, "") + "\\NoctysAI", `${d.free} Go libres sur ${d.total} Go`, false));
+    $("#cmps").innerHTML = "";
+    (info.components || []).forEach(c => {
+      const l = mk("label", "card"); const i = mk("input"); i.type = "checkbox"; i.id = "k-" + c.key; i.checked = c.default; i.dataset.key = c.key;
+      const sp = mk("span"); sp.append(mk("b", "", c.label), mk("small", "", c.desc)); l.append(i, sp, mk("span", "tag", `≈ ${c.mb} Mo`)); $("#cmps").append(l);
+      i.addEventListener("change", () => {   // l'agent web a besoin du navigateur de l'IA
+        if (i.checked) (c.needs || []).forEach(n => { const d = $("#k-" + n); if (d) d.checked = true; });
+        else (info.components || []).filter(o => (o.needs || []).includes(c.key)).forEach(o => { const d = $("#k-" + o.key); if (d) d.checked = false; });
+      });
+    });
+    legal("conditions");
+    validate();
+  }
+
+  function choices() {
+    const mv = document.querySelector('input[name="model"]:checked')?.value || "";
+    const m = info.models.find(x => x.name === mv);
+    const opt = Object.fromEntries(OPTS.map(([id]) => [id, $("#o-" + id).checked]));
+    return { model: mv, model_title: m ? m.title : "", model_size: m ? m.size : 0, noctys: $("#noctys").checked && !$("#noctys").disabled,
+      data_dir: document.querySelector('input[name="data"]:checked')?.value || "", options: opt, autostart: opt.autostart,
+      components: [...document.querySelectorAll("#cmps input:checked")].map(i => i.dataset.key),
+      fermer: document.querySelector('input[name="fermer"]:checked').value,
+      accept: { adult: $("#c-adult").checked, conditions: $("#c-cgu").checked, confidentialite: $("#c-priv").checked } };
+  }
+  function summary() {
+    const c = choices(); const m = info.models.find(x => x.name === c.model);
+    let dl = (m ? m.size : 0) + 1.5 + (c.options.docker ? 4 : 0) + (info.components || []).filter(k => c.components.includes(k.key)).reduce((a, k) => a + k.mb / 1000, 0) + (c.noctys ? info.noctys.reduce((a, x) => a + x.size, 0) * 0.5 : 0);
+    const rows = [["Modèle", m ? `${m.title} · ${m.variant} (${go(m.size)} Go)` : "à choisir plus tard"],
+      ["Famille NoctysIA", c.noctys ? info.noctys.map(x => x.title).join(", ") : "non"],
+      ["Options", OPTS.filter(([id]) => c.options[id]).map(o => o[1]).join(" · ") || "aucune"],
+      ["Composants", (info.components || []).filter(k => c.components.includes(k.key)).map(k => k.label).join(" · ") || "aucun (le cœur seulement)"],
+      ["Fermeture", c.fermer === "arreter" ? "arrête l'IA" : "laisse l'IA en arrière-plan"],
+      ["Données", c.data_dir || info.root], ["À télécharger", `environ ${Math.round(dl)} Go au plus`],
+      ["Conditions", `acceptées (version ${info.legal_version})`]];
+    $("#sum").innerHTML = ""; rows.forEach(([k, v]) => $("#sum").append(mk("dt", "", k), mk("dd", "", v)));
+  }
+
+  const ICON = { pending: "○", run: "◐", ok: "✓", skip: "–", warn: "!", fail: "✗" };
+  const size = (b) => b >= 1e9 ? go(b / 1e9) + " Go" : b >= 1e6 ? Math.round(b / 1e6) + " Mo" : Math.round(b / 1e3) + " ko";
+  const dur = (s) => s == null ? "" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+  async function start() {
+    $("#next").disabled = true;
+    const r = await post("/api/start", choices());
+    if (!r.ok) { $("#hint").textContent = r.error || "Impossible de démarrer."; $("#next").disabled = false; return; }
+    show(7); poll();
+  }
+  async function poll() {
+    let s; try { s = await (await fetch("/api/state")).json(); } catch (_) { return setTimeout(poll, 1500); }
+    if (s.steps) {
+      $("#pct").textContent = Math.round(s.overall * 100) + " %";
+      $("#bar i").style.width = (s.overall * 100) + "%";
+      $("#eta").textContent = s.overall_eta != null ? `environ ${dur(s.overall_eta)} restantes · ${dur(s.elapsed)} écoulées` : `${dur(s.elapsed)} écoulées`;
+      $("#steps").innerHTML = "";
+      s.steps.forEach(st => { const li = mk("li", st.status); li.append(mk("span", "ic", ICON[st.status] || "○"), mk("span", "", st.title + (st.detail && st.status !== "run" ? " — " + st.detail : ""))); $("#steps").append(li); });
+      const cur = s.steps.find(x => x.key === s.current);
+      $("#now-t").textContent = cur ? cur.title : "";
+      $("#nbar").classList.toggle("indet", s.indet);
+      $("#nbar i").style.width = (s.frac * 100) + "%";
+      $("#now-d").textContent = [s.label, s.bytes_total ? `${size(s.bytes_done)} / ${size(s.bytes_total)}` : "", s.speed ? `${size(s.speed)}/s` : "", s.eta != null ? `reste ${dur(s.eta)}` : ""].filter(Boolean).join(" · ");
+      $("#log").textContent = (s.lines || []).join("\n");
+    }
+    if (s.phase === "done") return finish(s);
+    setTimeout(poll, 700);
+  }
+  function finish(s) {
+    $("#run").hidden = true; const e = $("#end"); e.hidden = false; e.innerHTML = "";
+    const ok = s.result === "ok";
+    [...$("#nav").children].forEach(li => { li.classList.remove("on"); li.classList.add("done"); });
+    e.append(mk("div", "mark " + (ok ? "ok" : "fail"), ok ? "✓" : "!"), mk("h1", "", ok ? "NoctysAI est installée" : "L'installation ne s'est pas terminée"),
+      mk("p", "", ok ? "Une icône « NoctysAI » est sur ton bureau et dans le menu Démarrer. NoctysAI apparaît aussi dans Paramètres → Applications (pour la désinstaller proprement)." : "Relance « Installer NoctysAI » : ce qui est déjà fait est gardé, l'installation reprend là où elle s'est arrêtée."),
+      mk("p", "", ok ? "" : "Le détail est dans logs\\installation.log."));
+    const bar = mk("div"); bar.style.cssText = "display:flex;gap:10px;justify-content:center;margin-top:22px";
+    if (ok) { const l = mk("button", "btn", "Lancer NoctysAI"); l.type = "button"; l.addEventListener("click", async () => { l.disabled = true; await post("/api/launch"); window.close(); }); bar.append(l); }
+    const q = mk("button", "btn ghost", "Fermer"); q.type = "button"; q.addEventListener("click", async () => { await post("/api/quit"); window.close(); }); bar.append(q);
+    e.append(bar);
+    $("#hint").textContent = "";
+  }
+
+  fetch("/api/info").then(r => r.json()).then(d => { info = d; fill(); }).catch(() => { $("#hint").textContent = "L'installateur ne répond pas : ferme cette fenêtre et relance « Installer NoctysAI »."; });
+  show(0);
+})();
+</script>
+</body>
+</html>

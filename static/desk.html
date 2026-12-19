@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NoctysAI — Compagnon</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --accent: #8b7cff; --text: #f2f0ff; --text-dim: #b9b4d6; --panel: #15131f; --panel-raised: #201d2e; --border: #2e2a42; color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; }
+  body.colorkey { background: #010001; }
+  body.fenetre { background: radial-gradient(120% 90% at 50% 20%, #2a2440, #0b0b12 75%); border-radius: 22px; }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #stage.grab { cursor: grabbing; }
+  .bubble { position: absolute; left: 8px; right: 8px; top: 6px; padding: .55rem .75rem; border-radius: 14px 14px 14px 4px; background: rgba(21, 19, 31, .94); border: 1px solid var(--border);
+    box-shadow: 0 10px 30px -12px #000; font-size: 13px; line-height: 1.4; max-height: 42%; overflow: auto; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; pointer-events: none; }
+  .bubble.on { opacity: 1; transform: none; pointer-events: auto; }
+  .bubble .act { display: flex; gap: 6px; margin-top: 6px; }
+  .bubble button { font: inherit; font-size: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-raised); color: var(--text); padding: 3px 9px; cursor: pointer; }
+  .bubble button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  form.ask { position: absolute; left: 8px; right: 8px; bottom: 8px; display: none; gap: 6px; }
+  form.ask.on { display: flex; }
+  form.ask input { flex: 1; min-width: 0; border-radius: 12px; border: 1px solid var(--accent); background: rgba(21, 19, 31, .96); color: var(--text); padding: 8px 10px; font: inherit; outline: none; }
+  .mic { position: absolute; right: 10px; bottom: 10px; width: 12px; height: 12px; border-radius: 50%; background: #22c3a6; box-shadow: 0 0 0 4px rgba(34, 195, 166, .25); display: none; }
+  .mic.on { display: block; animation: p 1.6s ease-in-out infinite; }
+  @keyframes p { 50% { box-shadow: 0 0 0 8px rgba(34, 195, 166, .05); } }
+  .menu { position: absolute; right: 8px; top: 40%; display: none; flex-direction: column; gap: 2px; padding: 5px; border-radius: 12px; background: rgba(21, 19, 31, .97); border: 1px solid var(--border); min-width: 170px; }
+  .menu.on { display: flex; }
+  .menu button { text-align: left; font: inherit; background: none; border: 0; color: var(--text); padding: 6px 9px; border-radius: 8px; cursor: pointer; }
+  .menu button:hover, .menu button:focus-visible { background: var(--panel-raised); outline: none; }
+  .metrics { position: absolute; left: 8px; bottom: 8px; font: 11px ui-monospace, monospace; color: var(--text-dim); display: none; background: rgba(0,0,0,.5); padding: 2px 6px; border-radius: 6px; }
+  .metrics.on { display: block; }
+  .av-win, .av-launch, .av-fab { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="Ton personnage"></canvas>
+<div class="bubble" id="bubble" role="status" aria-live="polite"></div>
+<form class="ask" id="ask" autocomplete="off"><input id="input" placeholder="Parle-lui… (Échap pour fermer)" aria-label="Message"></form>
+<div class="menu" id="menu" role="menu"></div>
+<div class="mic" id="mic" title="Micro ouvert"></div>
+<div class="metrics" id="metrics"></div>
+<script>window.toast = (m) => window.Desk && window.Desk.say(m);</script>
+<script src="/static/vrm.js"></script>
+<script src="/static/voicestudio.js"></script>
+<script src="/static/avatar.js"></script>
+<script src="/static/desk.js"></script>
+</body>
+</html>

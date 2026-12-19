@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>NoctysAI</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#07070b">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/app.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- Barre latérale -->
+    <nav class="rail sidebar" id="sidebar" aria-label="Navigation">
+      <div class="brand">
+        <div class="agent-mark" id="brand-mark" data-state="idle"><img src="/static/logo.png" alt=""></div>
+        <div class="brand-text"><strong>NoctysAI</strong><span id="brand-status">Démarrage…</span></div>
+        <button class="icon-btn sb-toggle" id="sidebar-toggle" title="Réduire le menu (Ctrl+B)" aria-label="Réduire le menu">‹</button>
+      </div>
+      <button id="new-conversation-btn" class="new-chat" title="Nouvelle conversation (Alt+N)"><span class="btn-icon">＋</span><span class="sb-label">Nouvelle conversation</span></button>
+      <div class="nav-list">
+        <button class="rail-btn" data-tab="today" title="Aujourd'hui : ta journée, les nouvelles de l'IA, tes recettes et routines"><span class="rail-icon">☀</span><span class="rail-label">Aujourd'hui</span></button>
+        <button class="rail-btn active" data-tab="chat" title="Chat"><span class="rail-icon">💬</span><span class="rail-label">Chat</span></button>
+        <button class="rail-btn" data-tab="control" title="Centre de contrôle"><span class="rail-icon">⏼</span><span class="rail-label">Contrôle</span></button>
+        <button class="rail-btn" data-tab="tasks" title="Tâches"><span class="rail-icon">⚙</span><span class="rail-label">Tâches</span></button>
+        <button class="rail-btn" data-tab="memory" title="Mémoire"><span class="rail-icon">◈</span><span class="rail-label">Mémoire</span></button>
+        <button class="rail-btn" data-tab="accounts" title="Gestionnaire de comptes"><span class="rail-icon">⚿</span><span class="rail-label">Comptes</span></button>
+        <button class="rail-btn" data-tab="companion" title="Compagnon : ton personnage sur le bureau, ses émotions, ses actions sur ton PC, l'écoute, les modules"><span class="rail-icon">🧍</span><span class="rail-label">Compagnon</span></button>
+        <button class="rail-btn" data-tab="extensions" title="Extensions"><span class="rail-icon">⧉</span><span class="rail-label">Extensions</span></button>
+        <button class="rail-btn" data-tab="library" title="Bibliothèque : tes documents (PDF, Word, Excel…), retrouvés avec la page exacte"><span class="rail-icon">📚</span><span class="rail-label">Bibliothèque</span></button>
+        <button class="rail-btn" data-tab="files" title="Fichiers"><span class="rail-icon">▤</span><span class="rail-label">Fichiers</span></button>
+        <button class="rail-btn" data-tab="vm" title="Machine virtuelle"><span class="rail-icon">▢</span><span class="rail-label">Machine virtuelle</span></button>
+        <button class="rail-btn" data-tab="aistore" title="Marketplace IA : des milliers de modèles Hugging Face, sans filtre, filtrés selon ta carte graphique"><span class="rail-icon">🛒</span><span class="rail-label">Marketplace IA</span></button>
+        <button class="rail-btn" data-tab="models" title="Modèles"><span class="rail-icon">◎</span><span class="rail-label">Modèles</span></button>
+        <button class="rail-btn" data-tab="system" title="Système : RAM, processeur, carte graphique"><span class="rail-icon">▦</span><span class="rail-label">Système</span></button>
+        <button class="rail-btn" data-tab="safety" title="Sûreté : sauvegardes, coffre, journal de l'IA, check-up"><span class="rail-icon">⛨</span><span class="rail-label">Sûreté</span></button>
+        <button class="rail-btn" data-tab="code" title="Personnalisation"><span class="rail-icon">⌁</span><span class="rail-label">Personnalisation</span></button>
+      </div>
+      <div class="conv-head"><span>Conversations</span></div>
+      <div class="conv-search"><input id="conv-filter" type="text" placeholder="Rechercher…" autocomplete="off" aria-label="Rechercher une conversation"></div>
+      <div class="conv-list" id="conv-list"></div>
+      <select id="conversation-select" hidden></select>
+      <div class="sb-foot">
+        <button class="rail-btn" data-tab="settings" title="Réglages"><span class="rail-icon">⚙︎</span><span class="rail-label">Réglages</span></button>
+        <button id="power-btn" class="icon-btn power-btn" title="Arrêter l'IA" aria-label="Arrêter l'IA">⏻</button>
+      </div>
+    </nav>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="page-title">
+          <h1 id="page-title">Chat</h1>
+          <div class="title-actions" id="chat-actions">
+            <button id="export-conversation-btn" class="icon-btn" title="Exporter en Markdown" aria-label="Exporter">⤓</button>
+            <button id="delete-conversation-btn" class="icon-btn" title="Supprimer cette conversation" aria-label="Supprimer">🗑</button>
+          </div>
+        </div>
+        <div class="header-right">
+          <div class="sys" id="sys">
+            <button class="sys-pill" id="sys-pill" aria-expanded="false"><span class="status-dot" id="sys-dot"></span><span id="sys-text">Connexion…</span><span class="sys-caret">▾</span></button>
+            <div class="sys-pop" id="sys-pop">
+              <div class="sys-row"><span class="status-dot" id="dot-ollama"></span><span class="status-text">Ollama</span><span class="sys-val" id="sys-ollama"></span></div>
+              <div class="sys-row"><span class="status-dot" id="dot-docker"></span><span class="status-text">Sandbox</span><span class="sys-val" id="sandbox-label">…</span></div>
+              <div class="sys-row"><span class="status-dot" id="dot-learning"></span><span class="status-text">Apprentissage libre</span><span class="sys-val" id="sys-learning"></span></div>
+              <div class="sys-row model"><span class="status-text">Modèle chargé</span><span id="model-load" class="model-load">modèle non chargé</span></div>
+              <div class="sys-row"><span class="status-text">Modèle utilisé</span>
+                <select id="model-role">
+                  <option value="general">Général</option>
+                  <option value="coder">Code</option>
+                  <option value="vision">Vision</option>
+                </select></div>
+            </div>
+          </div>
+          <button id="palette-btn" class="palette-btn" title="Palette de commandes (Ctrl+K)"><span>⌕</span><span class="pb-label">Commandes</span><kbd>Ctrl K</kbd></button>
+          <button id="theme-btn" class="icon-btn" title="Thèmes" aria-label="Thèmes">◑</button>
+          <select id="theme-switcher" hidden>
+            <option value="atelier">Atelier</option>
+            <option value="custom">Perso</option>
+          </select>
+          <button id="help-btn" class="icon-btn" title="Guide de l'interface" aria-label="Aide">?</button>
+          <button id="activity-toggle" class="icon-btn" title="Activité en direct" aria-label="Activité"><span>≋</span><span class="act-badge" id="activity-badge"></span></button>
+        </div>
+      </header>
+
+      <main>
+        <!-- Chat -->
+        <div class="tab-panel active" id="panel-chat">
+          <div class="chat-col">
+            <section id="chat"></section>
+          <div id="attachments" class="attachments" style="display:none"></div>
+          <footer id="chat-footer">
+        <div class="composer">
+          <textarea id="input" placeholder="Demande-moi n'importe quoi…" rows="1"></textarea>
+          <div class="composer-bar">
+            <button id="attach-btn" class="icon-btn attach-btn" title="Joindre des fichiers ou des images (ou glisse-les, ou colle une image)">＋</button>
+            <input type="file" id="attach-input" multiple style="display:none">
+            <button id="prompts-btn" class="icon-btn" title="Mes modèles de messages">❝</button>
+            <div class="mode-switch" id="mode-switch" role="radiogroup" aria-label="Mode de réponse">
+              <button type="button" data-mode="rapide" title="Rapide : réponse immédiate, sans réflexion préalable (Alt+1)"><span>⚡</span>Rapide</button>
+              <button type="button" data-mode="auto" title="Auto : réfléchit seulement quand la question le demande (Alt+2)"><span>◐</span>Auto</button>
+              <button type="button" data-mode="ultra" title="Ultra : réflexion, recherches recoupées, tests et relecture — plus lent, plus précis (Alt+3)"><span>✦</span>Ultra</button>
+            </div>
+            <div class="think-ctl" id="think-ctl">
+              <button type="button" id="think-btn" class="cb-toggle" aria-pressed="false" title="Réflexion : l'IA réfléchit avant de répondre (sa réflexion s'affiche au-dessus de la réponse)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.4.3.6.8.6 1.2v1h6v-1c0-.4.2-.9.6-1.2A6 6 0 0 0 12 3z"/></svg>
+                <span id="think-label">Réflexion</span>
+              </button>
+              <button type="button" id="think-caret" class="cb-caret" aria-haspopup="menu" aria-expanded="false" aria-label="Choisir le niveau de réflexion">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="think-menu" id="think-menu" role="menu" hidden>
+                <button type="button" role="menuitemradio" data-level="fast"><b>Réflexion rapide</b><small>quelques secondes, pour les questions simples</small></button>
+                <button type="button" role="menuitemradio" data-level="basic"><b>Réflexion basique</b><small>le bon équilibre, par défaut</small></button>
+                <button type="button" role="menuitemradio" data-level="long"><b>Réflexion longue</b><small>explore plusieurs pistes et vérifie tout : plus lent, plus juste</small></button>
+              </div>
+            </div>
+            <button type="button" id="plan-btn" class="cb-toggle" aria-pressed="false" title="Plan : l'IA propose d'abord un plan, que tu valides avant qu'elle se lance">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+              <span>Plan</span>
+            </button>
+            <span class="composer-spacer"></span>
+            <button id="send" title="Envoyer (Entrée)" aria-label="Envoyer">↑</button>
+            <button id="stop" class="danger-btn" style="display:none" title="Arrêter (Échap)">■ Stop</button>
+          </div>
+        </div>
+      </footer>
+          </div>
+          <aside id="activity" aria-label="Activité en direct">
+            <div class="activity-head"><h2>Activité</h2><button class="btn-ghost-sm" id="activity-clear" title="Vider le flux">Vider</button></div>
+            <div id="activity-log"></div>
+          </aside>
+        </div>
+
+        <!-- Aujourd'hui : la journée, les nouvelles de l'IA, recettes, routines, capture rapide -->
+        <div class="tab-panel" id="panel-today"><div class="panel-inner td-inner" id="td-root"></div></div>
+
+        <!-- Sûreté : sauvegardes, coffre, modes, journal de l'IA, check-up, rapport -->
+        <div class="tab-panel" id="panel-companion"><div class="panel-inner cp-inner" id="cp-root"></div></div>
+        <div class="tab-panel" id="panel-aistore"></div>
+        <div class="tab-panel" id="panel-library"></div>
+        <div class="tab-panel" id="panel-safety"><div class="panel-inner sf-inner" id="sf-root"></div></div>
+
+        <!-- Gestionnaire de comptes -->
+        <div class="tab-panel" id="panel-accounts">
+          <div class="panel-inner acc-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Comptes</h1>
+                <p class="hint">Les comptes que tu confies à l'IA et ceux qu'elle crée pour toi. Les secrets sont chiffrés avec ton compte
+                Windows et l'IA ne les voit jamais : elle les fait taper par le navigateur, et seulement sur le bon site.</p>
+              </div>
+              <div class="ext-stats" id="acc-stats"></div>
+            </div>
+            <div class="acc-toolbar">
+              <div class="acc-search"><input type="text" id="acc-search" placeholder="Rechercher un compte, un identifiant, un tag…" autocomplete="off"></div>
+              <button class="btn-secondary" id="acc-import" title="Export CSV de Chrome, Edge, Firefox, Bitwarden, 1Password, Proton Pass..."><span class="btn-icon">⤒</span>Importer</button>
+              <input type="file" id="acc-import-file" accept=".csv,text/csv" hidden>
+              <button id="acc-new"><span class="btn-icon">＋</span>Ajouter un compte</button>
+            </div>
+            <div class="acc-quicktop" id="acc-quicktop"></div>
+            <div class="acc-audit" id="acc-audit"></div>
+            <div class="acc-tags" id="acc-tags"></div>
+            <div class="acc-grid" id="acc-grid"></div>
+          </div>
+        </div>
+
+        <!-- Tâches -->
+        <div class="tab-panel" id="panel-tasks">
+          <div class="panel-inner tk-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Tâches</h1>
+                <p class="hint">Confie un objectif complet : l'IA le mène seule en arrière-plan, garde un carnet de bord et reprend
+                après un redémarrage. Tu suis tout en direct, et tu peux l'arrêter ou la relancer à tout moment.</p>
+              </div>
+              <div class="ext-stats" id="tk-stats"></div>
+            </div>
+
+            <section class="tk-composer">
+              <textarea id="task-goal" rows="3" placeholder="Décris le résultat attendu et quand c'est fini. Ex : compare le prix d'une RTX 5080 sur 3 sites, puis écris le comparatif dans workspace/comparatif.md"></textarea>
+              <div class="tk-templates" id="tk-templates"></div>
+              <div class="tk-compose-foot">
+                <div class="mk-kinds tk-when" id="tk-when">
+                  <button class="mk-kind active" data-when="now" type="button">Maintenant</button>
+                  <button class="mk-kind" data-when="later" type="button">Plus tard</button>
+                  <button class="mk-kind" data-when="repeat" type="button">Régulièrement</button>
+                </div>
+                <input type="datetime-local" id="tk-at" class="tk-at" hidden>
+                <select id="tk-every" class="tk-at" hidden>
+                  <option value="30">toutes les 30 min</option>
+                  <option value="60" selected>toutes les heures</option>
+                  <option value="180">toutes les 3 h</option>
+                  <option value="720">toutes les 12 h</option>
+                  <option value="1440">chaque jour</option>
+                  <option value="10080">chaque semaine</option>
+                </select>
+                <label class="tk-opt" title="Pas de limite de temps ni d'étapes : la tâche tourne jusqu'à ce qu'elle soit finie ou que tu l'arrêtes">
+                  <input type="checkbox" id="task-infinite" checked><span>Sans limite</span>
+                </label>
+                <span class="tk-spacer"></span>
+                <button id="task-start" type="button"><span class="btn-icon">▶</span><span id="tk-start-label">Lancer</span></button>
+              </div>
+            </section>
+
+            <div class="tk-bar">
+              <div class="mk-kinds" id="tk-filter">
+                <button class="mk-kind active" data-f="all" type="button">Toutes</button>
+                <button class="mk-kind" data-f="running" type="button">En cours</button>
+                <button class="mk-kind" data-f="scheduled" type="button">Programmées</button>
+                <button class="mk-kind" data-f="done" type="button">Terminées</button>
+                <button class="mk-kind" data-f="problem" type="button">À reprendre</button>
+              </div>
+              <button class="btn-ghost-sm" id="tk-clear" type="button">Effacer les terminées</button>
+            </div>
+            <div id="tasks-list" class="tk-list"></div>
+
+            <div class="tk-cols">
+              <section class="tk-box">
+                <div class="tk-box-head"><h3>Routines</h3><span class="hint">relancées toutes seules</span></div>
+                <div id="routines-list" class="tk-mini-list"></div>
+                <div class="routine-form" hidden>
+                  <input id="routine-goal" type="text"><input id="routine-every" type="number" value="60"><button id="routine-add" type="button"></button>
+                </div>
+              </section>
+              <section class="tk-box">
+                <div class="tk-box-head"><h3>Programmes en cours</h3><span class="hint">lancés par l'IA</span></div>
+                <div id="processes-list" class="tk-mini-list"></div>
+              </section>
+              <section class="tk-box tk-learning">
+                <div class="tk-box-head"><h3>Apprentissage libre</h3><span class="hint" id="learning-state">Inactif</span></div>
+                <p class="hint">L'IA choisit ses sujets, cherche, teste du code en sandbox et mémorise ce qu'elle retient, jusqu'à ce que tu l'arrêtes.</p>
+                <div class="learning-controls">
+                  <button id="learning-start" type="button">Démarrer</button>
+                  <button id="learning-stop" class="btn-danger-ghost btn-sm" type="button">Arrêter</button>
+                  <button class="btn-ghost-sm" id="tk-learning-log" type="button">Journal</button>
+                </div>
+                <pre id="learning-log-viewer" hidden>(rien pour l'instant)</pre>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mémoire -->
+        <div class="tab-panel" id="panel-memory">
+          <div class="panel-inner">
+            <section class="lessons-box" id="lessons-box">
+              <div class="lessons-head">
+                <div><h2>Leçons apprises</h2>
+                <p class="hint">Ce que l'IA a retenu de ses erreurs : tes corrections, tes 👎, ses défis ratés. Les leçons utiles au message en cours sont ajoutées à ses instructions, à chaque réponse.</p></div>
+                <div class="lessons-stats" id="lessons-stats"></div>
+              </div>
+              <div class="lessons-add"><input id="lesson-text" type="text" placeholder="Apprends-lui une règle, ex. : Donne toujours les commandes en PowerShell, jamais en bash."><button id="lesson-add" type="button">Ajouter</button></div>
+              <div id="lessons-list" class="lessons-list"></div>
+            </section>
+
+            <h2>Ajouter un souvenir manuellement</h2>
+            <p class="hint">L'agent mémorise aussi tout seul au fil des conversations via l'outil <code>remember</code>.</p>
+            <textarea id="memory-text" rows="2" placeholder="Une information à retenir durablement..."></textarea>
+            <input id="memory-tags" type="text" placeholder="Étiquettes (optionnel, séparées par des virgules)">
+            <button id="memory-add">Mémoriser</button>
+
+            <h2>Ce que l'IA sait de toi</h2>
+            <p class="hint">★ épinglé : l'IA l'a toujours en tête, à chaque réponse. « Corriger » si c'est faux, « Oublier » si tu ne veux plus qu'elle le sache.</p>
+            <div id="memory-list"></div>
+
+            <h2>Documents indexés (RAG)</h2>
+            <p class="hint">
+              Indexe un fichier du workspace (texte, markdown, code, PDF, Word) pour que l'agent puisse
+              le retrouver par similarité sémantique — automatiquement à chaque message, ou via
+              <code>search_documents</code>.
+            </p>
+            <input id="doc-path" type="text" placeholder="Chemin relatif dans workspace/, ex : notes/rapport.pdf">
+            <button id="doc-index-btn">Indexer</button>
+            <div id="documents-list"></div>
+          </div>
+        </div>
+
+        <!-- Extensions -->
+        <div class="tab-panel" id="panel-extensions">
+          <div class="panel-inner ext-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Extensions</h1>
+                <p class="hint">Tout ce qui donne de nouveaux pouvoirs à l'IA. Chaque élément s'active, se coupe,
+                se teste et se modifie ici — les clés restent sur ton PC et ne sont jamais montrées à l'IA.</p>
+              </div>
+              <div class="ext-stats" id="ext-stats"></div>
+            </div>
+
+            <div class="ext-tabs" role="tablist">
+              <button class="ext-tab ext-tab-market" data-ext="market"><span class="ext-tab-icon">◈</span>Marketplace</button>
+              <button class="ext-tab active" data-ext="connectors"><span class="ext-tab-icon">⇄</span>Connecteurs API<span class="ext-count" id="count-connectors"></span></button>
+              <button class="ext-tab" data-ext="mcp"><span class="ext-tab-icon">⌬</span>Serveurs MCP<span class="ext-count" id="count-mcp"></span></button>
+              <button class="ext-tab" data-ext="skills"><span class="ext-tab-icon">✦</span>Skills<span class="ext-count" id="count-skills"></span></button>
+              <button class="ext-tab" data-ext="plugins"><span class="ext-tab-icon">▣</span>Plugins<span class="ext-count" id="count-plugins"></span></button>
+              <button class="ext-tab" data-ext="browser"><span class="ext-tab-icon">◎</span>Navigateur IA</button>
+              <button class="ext-tab" data-ext="languages"><span class="ext-tab-icon">{ }</span>Langages<span class="ext-count" id="count-languages"></span></button>
+              <button class="ext-tab" data-ext="api"><span class="ext-tab-icon">⌘</span>API locale</button>
+              <button class="ext-tab" data-ext="email"><span class="ext-tab-icon">✉</span>Emails</button>
+            </div>
+
+            <!-- Marketplace -->
+            <section class="ext-section" id="ext-market">
+              <div class="mk-hero">
+                <div class="mk-hero-text">
+                  <h2>Tout ce que ton IA peut brancher</h2>
+                  <p class="hint">Intégrations officielles, serveurs MCP, skills, plugins et APIs publiques. Un clic pour installer ;
+                  les clés et les connexions restent sur ton PC.</p>
+                </div>
+                <div class="mk-orbit" id="mk-orbit" aria-hidden="true"></div>
+              </div>
+              <div class="mk-search">
+                <span class="mk-search-icon">⌕</span>
+                <input id="mk-q" type="search" placeholder="Chercher (Gmail, Notion, météo, PDF…) ou coller un lien GitHub, npm ou PyPI" autocomplete="off" spellcheck="false">
+                <kbd>Entrée</kbd>
+              </div>
+              <div class="mk-filters">
+                <div class="mk-kinds" role="tablist" id="mk-kinds">
+                  <button class="mk-kind active" data-kind="all">Tout</button>
+                  <button class="mk-kind" data-kind="integration">Intégrations</button>
+                  <button class="mk-kind" data-kind="skill">Skills</button>
+                  <button class="mk-kind" data-kind="plugin">Plugins</button>
+                  <button class="mk-kind" data-kind="mcp">Registre MCP</button>
+                  <button class="mk-kind" data-kind="api">APIs publiques</button>
+                  <button class="mk-kind" data-kind="installed">Installés</button>
+                </div>
+                <div class="mk-cats" id="mk-cats"></div>
+              </div>
+              <div class="mk-note" id="mk-note"></div>
+              <div class="mk-grid" id="mk-grid"></div>
+            </section>
+
+            <!-- Connecteurs -->
+            <section class="ext-section active" id="ext-connectors">
+              <p class="ext-lead">Branche n'importe quel service web. L'IA l'appelle avec <code>call_api("nom", "GET", "/chemin")</code> ;
+              la clé est ajoutée toute seule à chaque appel.</p>
+              <h3 class="ext-h">Ajouter</h3>
+              <div class="ext-gallery" id="connector-templates"></div>
+              <h3 class="ext-h">Mes connecteurs</h3>
+              <div class="ext-list" id="connectors-list"></div>
+            </section>
+
+            <!-- MCP -->
+            <section class="ext-section" id="ext-mcp">
+              <p class="ext-lead">Le standard ouvert utilisé par Claude, ChatGPT et Cursor : des centaines de serveurs prêts à
+              l'emploi (fichiers, GitHub, navigateurs, bases de données...). Leurs outils sont donnés à l'IA via
+              <code>call_mcp_tool</code>.</p>
+              <div class="ext-toolbar">
+                <h3 class="ext-h">Ajouter</h3>
+                <button class="btn-secondary btn-sm" id="mcp-import-btn"><span>⤒</span> Importer un JSON</button>
+              </div>
+              <div class="ext-gallery" id="mcp-templates"></div>
+              <h3 class="ext-h">Mes serveurs</h3>
+              <div class="ext-list" id="mcp-list"></div>
+            </section>
+
+            <!-- Skills -->
+            <section class="ext-section" id="ext-skills">
+              <p class="ext-lead">Des méthodes de travail que l'IA charge quand une demande correspond à leur description
+              (même format que les skills de Claude). Quand ta demande correspond clairement à un skill, il est chargé d'office.
+              Elle peut aussi en écrire elle-même.</p>
+              <div class="ext-toolbar">
+                <h3 class="ext-h">Mes skills</h3>
+                <div class="ext-toolbar-actions">
+                  <button class="btn-sm btn-secondary" id="skill-builtins-btn" title="Ajoute les 47 méthodes prêtes à l'emploi (code, recherche, prix, Excel, Windows, SEO…), sans toucher à celles que tu as modifiées">Installer tous les skills intégrés</button>
+                  <button class="btn-sm" id="skill-new-btn"><span>＋</span> Nouveau skill</button>
+                </div>
+              </div>
+              <div class="ext-list" id="skills-list"></div>
+            </section>
+
+            <!-- Plugins -->
+            <section class="ext-section" id="ext-plugins">
+              <p class="ext-lead">Des outils en Python qui s'exécutent dans la sandbox. Installe-les depuis GitHub, écris-les
+              toi-même, ou laisse l'IA s'en fabriquer (<code>create_tool</code>).</p>
+              <div class="gh-wizard" id="gh-wizard">
+                <div class="gh-head">
+                  <b>Créer un outil depuis GitHub</b>
+                  <span class="hint">N'importe quel projet : colle son adresse, ou cherche par mots-clés. L'IA lit le projet et écrit l'outil ; tu le vérifies et le testes avant de l'ajouter.</span>
+                </div>
+                <div class="ext-install">
+                  <input id="gh-input" type="text" placeholder="https://github.com/utilisateur/projet   ou   « convertir des pdf en texte »">
+                  <button id="gh-go" type="button">Créer l'outil</button>
+                  <button class="btn-secondary" id="gh-search" type="button">Chercher sur GitHub</button>
+                  <button class="btn-secondary" id="plugin-new-btn" type="button"><span>＋</span> Écrire un plugin</button>
+                </div>
+                <div id="gh-results" class="gh-results"></div>
+                <div id="gh-proposal" class="gh-proposal" hidden></div>
+              </div>
+              <div class="ext-install" hidden>
+                <input id="plugin-repo" type="text">
+                <button id="plugin-install">Installer</button>
+              </div>
+              <h3 class="ext-h">Plugins installés</h3>
+              <div class="ext-list" id="plugins-list"></div>
+            </section>
+
+            <!-- API locale -->
+            <section class="ext-section" id="ext-api">
+              <p class="ext-lead">Ton IA, avec tous ses outils, utilisable depuis d'autres applications de ton PC qui
+              parlent « OpenAI » (Open WebUI, Continue dans VS Code, SillyTavern, tes propres scripts...).</p>
+              <div class="api-card">
+                <div class="api-row">
+                  <div><strong>API activée</strong><small>répond uniquement sur ce PC (127.0.0.1)</small></div>
+                  <label class="switch"><input type="checkbox" id="api-enabled"><span></span></label>
+                </div>
+                <div class="api-row">
+                  <div><strong>Adresse de base</strong></div>
+                  <div class="copy-field"><code id="api-base"></code><button class="btn-ghost-sm" data-copy="api-base">Copier</button></div>
+                </div>
+                <div class="api-row">
+                  <div><strong>Modèle</strong></div>
+                  <div class="copy-field"><code id="api-model">agent-ia</code><button class="btn-ghost-sm" data-copy="api-model">Copier</button></div>
+                </div>
+                <div class="api-row">
+                  <div><strong>Clé d'API</strong><small>vide = pas de clé demandée</small></div>
+                  <div class="copy-field">
+                    <input type="text" id="api-key" placeholder="(aucune)" spellcheck="false">
+                    <button class="btn-ghost-sm" id="api-key-gen">Générer</button>
+                  </div>
+                </div>
+                <div class="api-actions">
+                  <button id="api-save">Enregistrer</button>
+                  <button class="btn-secondary" id="api-test"><span>▶</span> Tester</button>
+                  <span class="hint" id="api-state"></span>
+                </div>
+              </div>
+              <h3 class="ext-h">Applications compatibles</h3>
+              <div class="api-apps">
+                <div class="api-app"><span data-logo="gh:open-webui|fav:openwebui.com" data-label="Open WebUI"></span><div><b>Open WebUI</b><small>Réglages → Connexions → OpenAI : l'adresse de base ci-dessus et ta clé.</small></div></div>
+                <div class="api-app"><span data-logo="fav:continue.dev|gh:continuedev" data-label="Continue"></span><div><b>Continue (VS Code)</b><small>config : provider « openai », apiBase = l'adresse de base, model = agent-ia.</small></div></div>
+                <div class="api-app"><span data-logo="fav:sillytavern.app|gh:sillytavern" data-label="SillyTavern"></span><div><b>SillyTavern</b><small>API « Chat Completion » → Custom (OpenAI-compatible) → l'adresse de base.</small></div></div>
+                <div class="api-app"><span data-logo="si:obsidian" data-label="Obsidian"></span><div><b>Obsidian (Copilot, Text Generator)</b><small>Fournisseur « OpenAI compatible » avec l'adresse de base.</small></div></div>
+                <div class="api-app"><span data-logo="si:n8n|fav:n8n.io" data-label="n8n"></span><div><b>n8n</b><small>Nœud « OpenAI Chat Model », identifiants avec l'URL de base personnalisée.</small></div></div>
+                <div class="api-app"><span data-logo="si:python" data-label="Python"></span><div><b>Tes scripts</b><small>N'importe quelle bibliothèque OpenAI (Python, JavaScript, curl) : exemples ci-dessous.</small></div></div>
+              </div>
+              <h3 class="ext-h">Exemples</h3>
+              <div class="snippet"><div class="snippet-head"><span>Python (bibliothèque openai)</span><button class="btn-ghost-sm" data-copy="snippet-py">Copier</button></div><pre id="snippet-py"></pre></div>
+              <div class="snippet"><div class="snippet-head"><span>curl</span><button class="btn-ghost-sm" data-copy="snippet-curl">Copier</button></div><pre id="snippet-curl"></pre></div>
+            </section>
+
+            <!-- Emails -->
+            <section class="ext-section" id="ext-browser">
+              <div class="lg-head">
+                <div>
+                  <h3 class="lg-title">Navigateur IA</h3>
+                  <p class="ext-lead">L'IA mène seule une tâche sur de vrais sites : chercher, cliquer, remplir des filtres, parcourir
+                  plusieurs pages, comparer, rapporter. Basé sur <a href="https://github.com/browser-use/browser-use" target="_blank" rel="noopener">browser-use</a>,
+                  avec le modèle que tu utilises. Tu suis chaque étape en direct. Il s'arrête de lui-même devant une connexion, un CAPTCHA ou un paiement.</p>
+                </div>
+                <div id="ba-state" class="ba-state"></div>
+              </div>
+              <div id="ba-install" class="lg-job" hidden></div>
+              <div class="ba-form">
+                <textarea id="ba-task" rows="3" placeholder="Ex. : Sur LDLC et Materiel.net, trouve les RTX 5080 en stock, relève le prix et le lien de chacune, puis dis-moi la moins chère."></textarea>
+                <div class="ba-opts">
+                  <label>Étapes max <input id="ba-steps" type="number" min="3" max="60" value="25"></label>
+                  <label class="ba-check"><input id="ba-window" type="checkbox"> Montrer la fenêtre du navigateur</label>
+                  <button id="ba-run" type="button">Lancer</button>
+                </div>
+              </div>
+              <div id="ba-last" class="ba-last"></div>
+            </section>
+
+            <section class="ext-section" id="ext-languages">
+              <div class="lg-head">
+                <div>
+                  <h3 class="lg-title">Bibliothèque des langages</h3>
+                  <p class="ext-lead">Les langages que l'IA peut compiler et exécuter dans sa sandbox (outil <code>run_code</code>).
+                  Coche ceux que tu veux, puis « Installer » : la sandbox est reconstruite avec eux, en quelques minutes.</p>
+                </div>
+                <div class="lg-actions">
+                  <input type="search" id="lg-q" class="mk-search-input" placeholder="Filtrer : rust, web, fonctionnel…" aria-label="Filtrer les langages">
+                  <button id="lg-check" class="btn-secondary">Vérifier les versions</button>
+                  <button id="lg-save">Installer la sélection</button>
+                </div>
+              </div>
+              <div id="lg-job" class="lg-job" hidden></div>
+              <div id="lg-grid" class="lg-grid"></div>
+            </section>
+
+            <section class="ext-section" id="ext-email">
+              <p class="ext-lead">Comme les connecteurs mail de Claude ou ChatGPT, mais sur ton propre compte : renseigne
+              tes identifiants dans <code>config.yaml</code> (section <code>email</code> — utilise un <em>mot de passe
+              d'application</em>, jamais ton vrai mot de passe). L'IA lit et envoie avec <code>read_emails</code> et
+              <code>send_email</code>.</p>
+              <div id="email-status" class="ext-card">Vérification...</div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Fichiers -->
+        <div class="tab-panel" id="panel-files">
+          <div class="files-layout">
+            <div class="files-browser">
+              <div class="files-toolbar">
+                <button id="files-up" class="icon-btn" title="Dossier parent">↑</button>
+                <span id="files-path" class="files-path">workspace/</span>
+                <button id="files-refresh" class="icon-btn" title="Actualiser">↻</button>
+                <button id="files-new" class="icon-btn" title="Nouveau fichier">+</button>
+              </div>
+              <div class="files-tabs">
+                <button id="files-tab-files" class="files-tab active">Fichiers</button>
+                <button id="files-tab-history" class="files-tab" title="Toutes les modifications de fichiers, annulables">Historique</button>
+              </div>
+              <div id="files-list"></div>
+            </div>
+            <div class="files-preview">
+              <div class="files-preview-head">
+                <span id="preview-name" class="hint">Sélectionne un fichier</span>
+                <div class="preview-actions">
+                  <button id="preview-edit" class="ghost-btn" style="display:none">Modifier</button>
+                  <button id="preview-save" style="display:none">Enregistrer</button>
+                  <button id="preview-cancel" class="ghost-btn" style="display:none">Annuler</button>
+                  <button id="preview-undo" class="danger-btn" style="display:none">Annuler ce changement</button>
+                  <a id="preview-download" class="button-link" style="display:none">Télécharger</a>
+                </div>
+              </div>
+              <pre id="preview-content"></pre>
+              <div id="preview-diff" class="diff-view" style="display:none"></div>
+              <textarea id="preview-editor" spellcheck="false" style="display:none"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modèles -->
+        <div class="tab-panel" id="panel-models">
+          <div class="panel-inner mdl-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Modèles</h1>
+                <p class="hint">Les cerveaux de ton IA : qui fait quoi, ce qui est chargé dans la carte graphique, leur vitesse réelle,
+                et un catalogue choisi pour ta machine.</p>
+              </div>
+              <div id="mdl-vram" class="mdl-vram"></div>
+            </div>
+            <div class="mdl-tabs" role="tablist" aria-label="Où tournent les modèles">
+              <button type="button" role="tab" data-t="local" aria-selected="true"><b>Sur ce PC</b><small>Ollama, privé, sans internet</small></button>
+              <button type="button" role="tab" data-t="api" aria-selected="false"><b>Par API</b><small>Z.ai, OpenRouter, Groq, Gemini… gratuits ou payants</small></button>
+            </div>
+            <div id="mdl-api" class="api-view" hidden></div>
+            <div id="mdl-local">
+            <div id="mdl-machine" class="mdl-machine"></div>
+            <div id="mdl-alerts" class="mdl-alerts"></div>
+            <section id="noctys-family" class="nf-wrap" aria-label="Famille Noctys sans filtre"></section>
+            <section id="mdl-hero" class="mdl-hero" hidden></section>
+            <div class="mdl-section-head"><h3>Rôles</h3><span class="hint">Le routage choisit tout seul entre général et code à chaque message.</span></div>
+            <div id="mdl-roles" class="mdl-roles"></div>
+            <div class="mdl-section-head"><h3>Modèle par mode</h3><span class="hint">Rapide, Auto, Ultra (sous la zone de message) : chaque mode prend le modèle qui lui va. Automatique = l'app choisit selon la vitesse mesurée et l'intelligence.</span></div>
+            <div id="mdl-modes" class="mdl-modes"></div>
+            <div class="mdl-section-head"><h3>Installés</h3><span class="hint" id="mdl-count"></span></div>
+            <div id="mdl-installed" class="mdl-grid"></div>
+            <div class="mdl-section-head"><h3>Catalogue</h3>
+              <div id="mdl-filter" class="seg-switch" role="group" aria-label="Type de modèles">
+                <button type="button" data-f="uncensored">Non censurés</button><button type="button" data-f="official">Officiels</button><button type="button" data-f="all">Tous</button>
+              </div>
+              <span class="hint">Chaque carte montre où le modèle tiendra : sur la carte graphique (rapide) ou en partie dans la RAM (plus lent).</span></div>
+            <div class="mdl-sortbar">
+              <span class="mdl-sort-label">Meilleur pour</span>
+              <div id="mdl-sort" class="seg-switch" role="group" aria-label="Trier les modèles par usage">
+                <button type="button" data-s="best">Recommandé</button><button type="button" data-s="code">Code</button><button type="button" data-s="chat">Discussion</button><button type="button" data-s="reasoning">Raisonnement</button><button type="button" data-s="vision">Images</button><button type="button" data-s="speed">Vitesse</button>
+              </div>
+              <button type="button" id="mdl-pick" class="mdl-pick">Choisir pour moi</button>
+            </div>
+            <div id="mdl-pick-box" class="mdl-pick-box" hidden></div>
+            <div id="mdl-catalog" class="mdl-grid"></div>
+            <div class="mdl-section-head"><h3>Chercher sur Hugging Face</h3>
+              <span class="hint">Des milliers de modèles GGUF, téléchargés directement par Ollama. Choisis la taille qui tient dans ta carte.</span></div>
+            <div class="hf-search">
+              <div class="mk-search">
+                <span class="mk-search-icon">⌕</span>
+                <input id="hf-q" type="search" placeholder="qwen, gemma, mistral, llama, deepseek, coder..." autocomplete="off" spellcheck="false">
+                <label class="hf-unc"><input type="checkbox" id="hf-unc" checked><span>Non censurés</span></label>
+              </div>
+              <div id="hf-results" class="hf-results"></div>
+            </div>
+            <div class="mdl-section-head"><h3>Autre modèle</h3><span class="hint">Nom tel qu'affiché sur ollama.com/library, ou hf.co/dépôt:quantification.</span></div>
+            <div class="inline-form">
+              <input id="model-pull-name" type="text" placeholder="ex : huihui_ai/Qwen3.8-abliterated:27b-q4_K_M">
+              <button id="model-pull-btn">Télécharger</button>
+            </div>
+            <div id="pulls-list" class="mdl-pulls"></div>
+            <div id="roles-list" hidden></div><div id="models-list" hidden></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Centre de contrôle -->
+        <div class="tab-panel" id="panel-control">
+          <div class="panel-inner ctl-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Centre de contrôle</h1>
+                <p class="hint">Tout ce qui fait tourner ton IA, au même endroit : allume, éteins, vérifie d'un coup d'œil.</p>
+              </div>
+              <div class="ctl-actions">
+                <button id="ctl-start-all"><span class="btn-icon">▶</span>Tout démarrer</button>
+                <button id="ctl-sleep" class="btn-secondary"><span class="btn-icon">☾</span>Mode veille</button>
+                <button id="ctl-off" class="danger-btn"><span class="btn-icon">⏻</span>Tout fermer</button>
+              </div>
+            </div>
+            <div id="ctl-summary" class="ctl-summary"></div>
+            <div id="ctl-groups" class="ctl-groups"></div>
+          </div>
+        </div>
+
+        <!-- Système -->
+        <div class="tab-panel" id="panel-system">
+          <div class="panel-inner sys-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Système</h1>
+                <p class="hint">Ta machine en direct. Ferme ce qui ne sert à rien et garde toute la puissance pour l'IA.</p>
+              </div>
+              <button id="sys-ia-mode" class="sys-ia-btn"><span class="sys-ia-dot"></span><span class="sys-ia-text">Activer le Mode IA</span></button>
+            </div>
+            <div id="sys-gauges" class="sys-gauges"></div>
+            <section class="sys-card sys-ram">
+              <div class="sys-card-head"><h3>Où part ta mémoire vive</h3><span id="sys-ram-total" class="hint"></span></div>
+              <div id="sys-ram-bar" class="sys-ram-bar"></div>
+              <div id="sys-ram-legend" class="sys-ram-legend"></div>
+            </section>
+            <div class="sys-columns">
+              <section class="sys-card">
+                <div class="sys-card-head"><h3>Optimiser</h3></div>
+                <div id="sys-actions" class="sys-actions"></div>
+              </section>
+              <section class="sys-card">
+                <div class="sys-card-head"><h3>Modèles en mémoire graphique</h3></div>
+                <div id="sys-models"></div>
+                <div class="sys-card-head sys-sub"><h3>Mémoire de Docker</h3><span class="hint">Docker peut prendre jusqu'à la moitié de ta RAM : fixe-lui une limite.</span></div>
+                <div id="sys-wsl"></div>
+              </section>
+            </div>
+            <section class="sys-card no-tilt" id="sys-procs-card">
+              <div class="sys-card-head">
+                <h3>Programmes ouverts</h3>
+                <div class="sys-proc-tools">
+                  <input id="sys-proc-search" type="text" placeholder="Rechercher un programme…" autocomplete="off">
+                  <div id="sys-proc-filters" class="sys-filters"></div>
+                </div>
+              </div>
+              <p class="hint sys-legend-hint">« Fermer » ferme toutes ses fenêtres. Coche ☆ pour qu'il soit fermé à chaque activation du Mode IA.
+              Les composants de l'IA et les programmes indispensables à Windows sont protégés.</p>
+              <div id="sys-procs" class="sys-procs"></div>
+            </section>
+            <section class="sys-card">
+              <div class="sys-card-head"><h3>Diagnostic</h3><button id="sys-diag-run" class="btn-secondary btn-sm">Relancer</button></div>
+              <div id="sys-diag" class="sys-diag"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Machine virtuelle -->
+        <div class="tab-panel" id="panel-vm">
+          <div class="panel-inner panel-inner-wide">
+            <h2>Machine virtuelle de l'IA</h2>
+            <p class="hint">
+              Un ordinateur Linux complet qui appartient à l'IA : elle y est administratrice, a internet, installe ce
+              qu'elle veut, code, héberge, navigue. Tout est conservé d'une fois sur l'autre (programmes, fichiers,
+              sessions du navigateur). Ton vrai Windows n'est jamais touché. Tu vois tout en direct ici et tu peux
+              reprendre la main à tout moment.
+            </p>
+            <div class="vm-controls">
+              <button id="vm-start">Démarrer la VM</button>
+              <button id="vm-stop" class="danger-btn">Arrêter la VM</button>
+              <button id="vm-info" class="btn-secondary">Infos</button>
+              <button id="vm-reset" class="btn-secondary" title="Repart d'une VM neuve">Remettre à neuf</button>
+              <button id="vm-popout" class="btn-secondary" title="Ouvre l'écran de la VM dans une fenêtre à part">Plein écran</button>
+              <span class="hint" id="vm-state">Inactive</span>
+            </div>
+            <div class="vm-apps" id="vm-apps">
+              <button class="btn-secondary btn-sm" data-vm-app="vscode"><span class="btn-icon">⌁</span>VS Code</button>
+              <button class="btn-secondary btn-sm" data-vm-app="terminal"><span class="btn-icon">▸_</span>Terminal</button>
+              <button class="btn-secondary btn-sm" data-vm-app="chromium"><span class="btn-icon">◎</span>Chromium</button>
+              <button class="btn-secondary btn-sm" data-vm-app="firefox"><span class="btn-icon">◉</span>Firefox</button>
+              <button class="btn-secondary btn-sm" data-vm-app="files"><span class="btn-icon">▤</span>Fichiers</button>
+              <span class="hint">Le dossier <code>workspace/vm_shared</code> est partagé avec la VM. Clic droit sur le bureau de la VM : menu des applications.</span>
+            </div>
+            <pre id="vm-info-box" class="vm-info-box" hidden></pre>
+            <div id="vm-frame-wrapper">
+              <p class="hint" id="vm-placeholder">Démarre la VM pour afficher son écran ici.</p>
+              <iframe id="vm-frame" style="display:none"></iframe>
+            </div>
+          </div>
+        </div>
+
+        <!-- Réglages -->
+        <div class="tab-panel" id="panel-settings">
+          <div class="panel-inner">
+            <h2>Modèle</h2>
+            <div class="settings-grid">
+              <label>Modèle principal<small>conversation et tâches</small></label>
+              <select data-key="model.roles.general" class="setting model-select"></select>
+              <label>Modèle pour le code<small>choisi automatiquement pour les messages techniques</small></label>
+              <select data-key="model.roles.coder" class="setting model-select"></select>
+              <label>Modèle pour les images</label>
+              <select data-key="model.roles.vision" class="setting model-select"></select>
+              <label>Modèle de mémoire<small>petit modèle d'« embedding »</small></label>
+              <select data-key="model.roles.embedding" class="setting model-select"></select>
+              <label>Créativité<small>bas = précis et constant, haut = varié et inventif</small></label>
+              <div class="range-row"><input type="range" min="0" max="1.5" step="0.05" data-key="model.temperature" class="setting"><span class="range-value"></span></div>
+              <label>Raisonner avant de répondre<small>meilleures réponses, un peu plus lent</small></label>
+              <label class="switch"><input type="checkbox" data-key="model.think" class="setting"><span></span></label>
+              <label>Relecture avant envoi<small>l'IA relit sa réponse (exactitude, clarté, rien d'oublié) avant de l'envoyer ; « auto » le fait pour les demandes complexes</small></label>
+              <select data-key="chat.self_check" class="setting"><option value="auto">Auto (demandes complexes)</option><option value="always">Toujours</option><option value="off">Jamais (plus rapide)</option></select>
+              <label>Choisir le modèle tout seul<small>pour chaque demande, le meilleur de tes modèles installés (code, discussion, raisonnement, images) qui tient sur ta carte ; changer de modèle prend quelques secondes</small></label>
+              <label class="switch"><input type="checkbox" data-key="model.auto_pick" class="setting"><span></span></label>
+              <label>Montrer la réflexion dans la conversation<small>ce que l'IA pense et les sites qu'elle consulte, en direct, au-dessus de la réponse (aucun coût en plus)</small></label>
+              <label class="switch"><input type="checkbox" id="trace-toggle"><span></span></label>
+              <label>Raisonner dans les tâches de fond</label>
+              <label class="switch"><input type="checkbox" data-key="model.think_in_tasks" class="setting"><span></span></label>
+              <label>Mémoire de travail (contexte)<small>plus grand = retient plus de choses, utilise plus de mémoire graphique</small></label>
+              <select data-key="model.performance.num_ctx" class="setting" data-type="int">
+                <option value="8192">8 192 tokens — très léger</option>
+                <option value="16384">16 384 tokens</option>
+                <option value="32768">32 768 tokens — recommandé</option>
+                <option value="65536">65 536 tokens — si « ollama ps » montre de la marge</option>
+                <option value="131072">131 072 tokens — beaucoup de mémoire</option>
+              </select>
+              <label>Longueur max d'une réponse<small>raisonnement compris</small></label>
+              <select data-key="model.performance.num_predict" class="setting" data-type="int">
+                <option value="4096">4 096 tokens</option>
+                <option value="8192">8 192 tokens</option>
+                <option value="16384">16 384 tokens — recommandé</option>
+                <option value="32768">32 768 tokens</option>
+              </select>
+            </div>
+
+            <h2>Intelligence de l'IA</h2>
+            <p class="hint ui-prefs-sub">Sa personnalité, sa façon de répondre et ses réglages fins. Laisse « auto » si tu ne sais pas : chaque modèle garde ses valeurs conseillées.</p>
+            <div class="settings-grid">
+              <label>Personnalité<small>le ton et la longueur de ses réponses</small></label>
+              <select data-key="chat.personality" class="setting">
+                <option value="equilibre">Équilibrée (par défaut)</option><option value="concis">Concise : droit au but</option>
+                <option value="detaille">Détaillée : explique tout</option><option value="pedagogue">Pédagogue : comme un prof</option>
+                <option value="expert">Experte : technique, sans vulgariser</option><option value="creatif">Créative : idées originales</option>
+                <option value="amical">Amicale : décontractée, avec humour</option><option value="direct">Directe : avis tranchés</option>
+              </select>
+              <label>Langue des réponses</label>
+              <select data-key="chat.language" class="setting"><option value="auto">Celle de mon message</option><option value="francais">Toujours en français</option></select>
+              <label>Émojis</label>
+              <select data-key="chat.emojis" class="setting"><option value="auto">Comme elle le sent</option><option value="non">Aucun</option><option value="peu">Quelques-uns</option><option value="beaucoup">Beaucoup</option></select>
+              <label>Propositions de suite<small>2 ou 3 relances cliquables sous chaque réponse</small></label>
+              <label class="switch"><input type="checkbox" data-key="chat.followups" class="setting"><span></span></label>
+              <label>Demander avant d'agir<small>confirmation avant de supprimer, envoyer, publier ou payer quoi que ce soit</small></label>
+              <label class="switch"><input type="checkbox" data-key="agent.confirm_risky" class="setting"><span></span></label>
+              <label>Se souvenir de moi<small>retient seule tes préférences durables (matériel, goûts, projets)</small></label>
+              <label class="switch"><input type="checkbox" data-key="agent.auto_remember" class="setting"><span></span></label>
+              <label>Apprendre de mes corrections<small>quand tu la corriges ou notes une réponse 👎, elle en tire une leçon qu'elle appliquera ensuite</small></label>
+              <label class="switch"><input type="checkbox" data-key="agent.learn_from_corrections" class="setting"><span></span></label>
+              <label>S'entraîner quand je ne l'utilise pas<small>après 30 min sans message, elle passe jusqu'à 6 défis ratés ou nouveaux (une fois par jour) et apprend de ses erreurs ; utilise la carte graphique pendant ce temps</small></label>
+              <label class="switch"><input type="checkbox" data-key="agent.idle_training" class="setting"><span></span></label>
+              <label>Citer ses sources<small>une liste de liens sous chaque réponse venue du web</small></label>
+              <label class="switch"><input type="checkbox" data-key="agent.show_sources" class="setting"><span></span></label>
+              <label>Persévérance<small>nombre d'étapes (recherches, outils, tests) qu'elle peut enchaîner pour une réponse : ×0,5 à ×3</small></label>
+              <div class="range-row"><input type="range" min="0.5" max="3" step="0.25" data-key="agent.step_factor" class="setting"><span class="range-value"></span></div>
+              <label>Top-p<small>diversité du vocabulaire (0,05 à 1) ; vide = auto</small></label>
+              <input type="text" inputmode="decimal" placeholder="auto" data-key="model.sampling.top_p" data-allow-empty="1" class="setting">
+              <label>Top-k<small>nombre de mots candidats à chaque pas (1 à 200) ; vide = auto</small></label>
+              <input type="text" inputmode="numeric" placeholder="auto" data-key="model.sampling.top_k" data-allow-empty="1" class="setting">
+              <label>Min-p<small>coupe les mots trop improbables (0 à 0,5) ; vide = auto</small></label>
+              <input type="text" inputmode="decimal" placeholder="auto" data-key="model.sampling.min_p" data-allow-empty="1" class="setting">
+              <label>Pénalité de répétition<small>évite qu'elle tourne en boucle (0,8 à 1,6) ; vide = auto</small></label>
+              <input type="text" inputmode="decimal" placeholder="auto" data-key="model.sampling.repeat_penalty" data-allow-empty="1" class="setting">
+              <label>Graine<small>un nombre fixe = mêmes réponses pour la même question ; vide = hasard</small></label>
+              <input type="text" inputmode="numeric" placeholder="hasard" data-key="model.sampling.seed" data-allow-empty="1" class="setting">
+            </div>
+
+            <h2>Sandbox</h2>
+            <div class="settings-grid">
+              <label>Durée max d'un script<small>en secondes ; les programmes longue durée n'ont pas de limite</small></label>
+              <input type="number" min="10" max="3600" step="10" data-key="sandbox.timeout_seconds" class="setting" data-type="int">
+              <label>Internet pour le code exécuté</label>
+              <label class="switch"><input type="checkbox" data-key="sandbox.network_enabled" class="setting"><span></span></label>
+              <label>Internet pour les plugins</label>
+              <label class="switch"><input type="checkbox" data-key="sandbox.plugins_network" class="setting"><span></span></label>
+            </div>
+
+            <h2>Comportement</h2>
+            <div class="settings-grid">
+              <label>Rappel automatique de la mémoire<small>avant chaque réponse, l'IA retrouve ce qu'elle sait sur le sujet</small></label>
+              <label class="switch"><input type="checkbox" data-key="autonomy.auto_recall_memory" class="setting"><span></span></label>
+              <label>Reprendre les tâches au redémarrage<small>pour les tâches sans limite</small></label>
+              <label class="switch"><input type="checkbox" data-key="autonomy.resume_on_restart" class="setting"><span></span></label>
+              <label>Notifications Windows<small>quand une tâche se termine ou qu'une réponse est prête pendant que tu fais autre chose</small></label>
+              <label class="switch"><input type="checkbox" id="notify-toggle"><span></span></label>
+            </div>
+
+            <h2>Réponses et recherche</h2>
+            <div class="user-prompt-box">
+              <label for="user-prompt"><b>Mes consignes pour l'IA</b><small>Ton prompt système personnel, ajouté à celui de base dans chaque conversation. Écris comme tu parlerais : « mets plus d'émojis », « sois plus clair », « tutoie-moi »…</small></label>
+              <textarea id="user-prompt" data-key="chat.user_prompt" class="setting" data-allow-empty="1" rows="4" maxlength="4000"
+                placeholder="Ex. : Réponds avec des émojis. Va droit au but, puis détaille si je le demande. Explique le code ligne par ligne."></textarea>
+              <div class="up-chips" id="up-chips" aria-label="Idées de consignes à ajouter">
+                <button type="button">Mets plus d'émojis 😄</button>
+                <button type="button">Sois plus clair et plus simple</button>
+                <button type="button">Réponses courtes, droit au but</button>
+                <button type="button">Réponses très détaillées</button>
+                <button type="button">Tutoie-moi, ton amical et décontracté</button>
+                <button type="button">Ton professionnel et précis</button>
+                <button type="button">Utilise des titres et des listes</button>
+                <button type="button">Explique comme à un débutant</button>
+                <button type="button">Commente toujours ton code</button>
+                <button type="button">Donne toujours tes sources</button>
+              </div>
+              <div class="up-foot"><span id="up-count">0 / 4000</span><button type="button" id="up-save" class="btn-sm">Enregistrer mes consignes</button></div>
+            </div>
+            <div class="settings-grid">
+              <label>Mode par défaut<small>rapide = instantané · auto = réfléchit si besoin · ultra = précision maximale</small></label>
+              <select data-key="chat.default_mode" class="setting">
+                <option value="rapide">⚡ Rapide</option><option value="auto">◐ Auto</option><option value="ultra">✦ Ultra</option>
+              </select>
+              <label>Moteur de recherche<small>DuckDuckGo marche sans rien ; Brave ou Tavily (clé gratuite) donnent de meilleurs résultats</small></label>
+              <select data-key="search.provider" class="setting">
+                <option value="auto">Automatique (le meilleur configuré)</option>
+                <option value="duckduckgo">DuckDuckGo</option><option value="brave">Brave Search</option>
+                <option value="tavily">Tavily</option><option value="searxng">Mon SearXNG</option>
+              </select>
+              <label>Profondeur des recherches<small>par défaut, quand l'IA ne la précise pas</small></label>
+              <select data-key="search.default_depth" class="setting">
+                <option value="rapide">Rapide — 2 requêtes, 4 pages</option><option value="auto">Auto — 4 requêtes, 7 pages</option>
+                <option value="ultra">Ultra — 7 requêtes, 14 pages, tous les moteurs</option>
+              </select>
+              <label>Clé Brave Search<small>brave.com/search/api — offre gratuite</small></label>
+              <input type="password" data-key="search.brave_key" class="setting" data-allow-empty="1" placeholder="(aucune)" autocomplete="off">
+              <label>Clé Tavily<small>tavily.com — offre gratuite</small></label>
+              <input type="password" data-key="search.tavily_key" class="setting" data-allow-empty="1" placeholder="(aucune)" autocomplete="off">
+              <label>Adresse SearXNG<small>ton instance, avec le format JSON activé</small></label>
+              <input type="text" data-key="search.searxng_url" class="setting" data-allow-empty="1" placeholder="http://localhost:8888">
+            </div>
+
+            <h2>Règles de l'IA</h2>
+            <p class="hint">Ses habitudes de travail, ajoutées à chacune de ses réponses. Elle peut aussi les faire évoluer
+            elle-même, ainsi que certains réglages (créativité, raisonnement, mode et recherche par défaut). Tout est
+            journalisé ci-dessous et s'annule d'un clic. Ses limites de sécurité, elles, ne changent pas.</p>
+            <div class="settings-grid">
+              <label>L'IA peut modifier ses règles et réglages</label>
+              <label class="switch"><input type="checkbox" data-key="autonomy.allow_self_rules" class="setting"><span></span></label>
+            </div>
+            <div id="rules-list" class="rules-list"></div>
+            <div class="rule-add">
+              <input type="text" id="rule-new" placeholder="Nouvelle règle, ex : « Donne toujours un exemple concret »">
+              <button id="rule-add-btn" class="btn-sm"><span class="btn-icon">＋</span>Ajouter</button>
+            </div>
+            <h3>Journal des changements</h3>
+            <div id="rules-journal" class="rules-journal"></div>
+
+            <div class="settings-actions">
+              <button id="settings-save">Enregistrer</button>
+              <button id="settings-reset" class="ghost-btn">Revenir aux réglages d'origine</button>
+              <span class="hint" id="settings-state"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Code & Thèmes -->
+        <div class="tab-panel" id="panel-code">
+          <div class="panel-inner studio-inner">
+            <div class="ext-hero">
+              <div>
+                <h1>Personnalisation</h1>
+                <p class="hint">Tout l'aspect de l'interface, réglé en direct : couleurs, fond animé, matière, texte, mise en page,
+                bulles et effets 3D. Enregistre-le comme thème, exporte-le ou partage-le.</p>
+              </div>
+              <div class="seg-switch studio-tabs" id="studio-tabs" role="tablist">
+                <button type="button" class="on" data-s="design">Apparence</button><button type="button" data-s="code">Code de l'IA</button>
+              </div>
+            </div>
+            <section id="studio-design" class="studio">
+              <div class="studio-controls" id="studio-controls"></div>
+              <aside class="studio-side">
+                <div class="studio-sticky">
+                  <div class="studio-preview" id="studio-preview"></div>
+                  <div class="studio-actions">
+                    <input id="studio-name" class="studio-name" type="text" maxlength="40" placeholder="Nom du thème" aria-label="Nom du thème">
+                    <div class="studio-btns">
+                      <button type="button" id="studio-save">Enregistrer le thème</button>
+                      <button type="button" class="btn-secondary" id="studio-export">Exporter</button>
+                      <button type="button" class="btn-secondary" id="studio-import">Importer</button>
+                      <button type="button" class="ghost-btn" id="studio-revert">Annuler les changements</button>
+                    </div>
+                    <p class="hint studio-state" id="studio-state">Aucun changement.</p>
+                    <input type="file" id="studio-import-file" accept=".json,application/json" hidden>
+                  </div>
+                </div>
+              </aside>
+            </section>
+            <section id="studio-code" class="studio-code" hidden>
+              <div class="sc-grid">
+                <div class="sc-box">
+                  <div class="sc-head"><h3>Code source de l'IA</h3><select id="code-files"></select></div>
+                  <pre id="code-viewer"></pre>
+                </div>
+                <div class="sc-box">
+                  <div class="sc-head"><h3>Auto-modifications</h3><span class="hint" id="selfedit-state"></span></div>
+                  <div id="selfedit-list" class="sc-list"></div>
+                  <details class="sc-raw"><summary>Journal brut</summary><pre id="changelog-viewer"></pre></details>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <!-- Guide de l'interface -->
+  <div id="help-overlay" class="help-overlay">
+    <div class="help-card">
+      <button id="help-close" class="icon-btn help-close">✕</button>
+      <h2>Comment ça marche</h2>
+      <dl>
+        <dt>💬 Chat</dt>
+        <dd>Parle normalement à l'IA. Sous la zone de message, choisis le mode : ⚡ Rapide (immédiat),
+        ◐ Auto (réfléchit si besoin) ou ✦ Ultra (recherches recoupées, tests, relecture — plus lent).
+        Ctrl+K ouvre la palette de commandes, Ctrl+B réduit le menu, Ctrl+J affiche l'activité en direct. Le flux de droite montre en direct tout ce qu'elle fait (recherches, code
+        exécuté...). Le sélecteur en haut te permet de garder plusieurs conversations séparées.</dd>
+
+        <dt>⚙ Tâches</dt>
+        <dd>« Mode apprentissage libre » : l'IA choisit seule ce qu'elle explore, en continu, jusqu'à
+        ce que tu l'arrêtes. En dessous, tu peux aussi lui confier une tâche précise et longue
+        ("cherche X jusqu'à Y, puis fais Z") qui tournera en arrière-plan.</dd>
+
+        <dt>◈ Mémoire</dt>
+        <dd>Ce que l'IA retient d'une session à l'autre, et les documents (PDF, Word, texte) que tu
+        lui donnes à indexer pour qu'elle les retrouve automatiquement.</dd>
+
+        <dt>⧉ Extensions</dt>
+        <dd>Connecteurs vers n'importe quelle API (GitHub, Notion, Gmail, Telegram...), serveurs MCP,
+        skills (méthodes de travail), plugins Python, et l'API locale pour utiliser ton IA depuis
+        d'autres applications. Tout s'active, se teste et se modifie en un clic.</dd>
+
+        <dt>⌁ Code & Thèmes</dt>
+        <dd>Change l'apparence (ou crée ton propre thème), et regarde ce que l'IA a modifié dans son
+        propre code — chaque changement est journalisé et réversible.</dd>
+
+        <dt>▤ Fichiers</dt>
+        <dd>Tout ce que l'IA a créé dans son workspace : parcours les dossiers, lis un fichier, télécharge-le.</dd>
+
+        <dt>↶ Annuler ce que l'IA a fait</dt>
+        <dd>Chaque fichier qu'elle crée, modifie ou supprime est sauvegardé. Le changement s'affiche en
+        couleurs dans le flux d'activité avec un bouton « Annuler », et tout l'historique est dans
+        l'onglet Fichiers.</dd>
+
+        <dt>◎ Modèles</dt>
+        <dd>Les modèles installés, lequel sert à quoi, et un bouton pour en télécharger de nouveaux.</dd>
+
+        <dt>✋ À toi de jouer</dt>
+        <dd>Quand l'IA rencontre un CAPTCHA, un code à recevoir, un paiement ou un choix personnel, elle
+        s'arrête et affiche une carte dans le chat. Fais l'étape dans l'onglet VM, puis « C'est fait ».</dd>
+
+        <dt>▢ VM</dt>
+        <dd>Un bureau virtuel complet, isolé, que l'IA contrôle entièrement (souris, clavier, elle
+        ouvre des applications, VS Code, un navigateur qu'elle pilote) — jamais ton vrai bureau Windows.
+        Tu regardes en direct, et tu peux reprendre la main à tout moment, dans la même fenêtre.</dd>
+      </dl>
+      <button id="help-dismiss">Compris, ne plus afficher au démarrage</button>
+    </div>
+  </div>
+
+  <!-- Fenêtre d'édition des extensions -->
+  <div id="ext-modal" class="help-overlay">
+    <div class="help-card ext-modal-card">
+      <button class="icon-btn help-close" id="ext-modal-close">✕</button>
+      <div class="ext-modal-head">
+        <span class="ext-mono" id="ext-modal-mono"></span>
+        <div><h2 id="ext-modal-title"></h2><p class="hint" id="ext-modal-sub"></p></div>
+      </div>
+      <form id="ext-modal-form" autocomplete="off"></form>
+      <div class="ext-modal-result" id="ext-modal-result"></div>
+      <div class="power-actions">
+        <button type="button" class="ghost-btn" id="ext-modal-cancel">Annuler</button>
+        <button type="button" id="ext-modal-save">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Palette de commandes -->
+  <div id="palette" class="palette-overlay">
+    <div class="palette-card" role="dialog" aria-label="Palette de commandes">
+      <div class="palette-search"><span>⌕</span><input id="palette-input" placeholder="Que veux-tu faire ? (onglet, mode, thème, VM, modèle de message…)" autocomplete="off"></div>
+      <div id="palette-list" class="palette-list"></div>
+      <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> naviguer</span><span><kbd>Entrée</kbd> valider</span><span><kbd>Échap</kbd> fermer</span></div>
+    </div>
+  </div>
+
+  <!-- Galerie de thèmes -->
+  <div id="themes" class="palette-overlay">
+    <div class="themes-card">
+      <div class="themes-head"><h2>Thèmes</h2><button class="icon-btn" id="themes-close">✕</button></div>
+      <div id="themes-grid" class="themes-grid"></div>
+      <p class="hint">« Personnaliser » sur n'importe quel thème ouvre l'éditeur : toutes les couleurs, le fond animé, les arrondis, la police et la transparence, avec un aperçu en direct. L'IA peut aussi créer des thèmes ou en installer depuis GitHub.</p>
+    </div>
+  </div>
+
+  <!-- Modèles de messages -->
+  <div id="prompts-pop" class="prompts-pop">
+    <div class="prompts-head"><strong>Mes modèles de messages</strong><button class="btn-ghost-sm" id="prompt-save-current">＋ Enregistrer le message actuel</button></div>
+    <div id="prompts-list"></div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <!-- Arrêt de l'IA -->
+  <div id="power-overlay" class="help-overlay">
+    <div class="help-card power-card">
+      <h2>Tout fermer ?</h2>
+      <p class="hint">Ferme le serveur, tous les programmes lancés par l'IA, la sandbox, la machine virtuelle
+      et le modèle. Les tâches sans limite reprendront toutes seules au prochain lancement.</p>
+      <div class="power-opts">
+        <label class="power-opt"><input type="checkbox" id="power-ollama" checked><span><b>Ollama</b><small>libère toute la mémoire de la carte graphique</small></span></label>
+        <label class="power-opt"><input type="checkbox" id="power-docker" checked><span><b>Docker Desktop</b><small>libère la mémoire utilisée par les conteneurs</small></span></label>
+        <label class="power-opt"><input type="checkbox" id="power-window" checked><span><b>Cette fenêtre</b><small>se ferme d'elle-même à la fin</small></span></label>
+      </div>
+      <div class="power-actions">
+        <button id="power-cancel" class="ghost-btn">Annuler</button>
+        <button id="power-confirm" class="danger-btn">Tout fermer</button>
+      </div>
+    </div>
+  </div>
+  <div id="stopped-screen" class="stopped-screen">
+    <img class="mark" src="/static/logo.png" alt="">
+    <h2>L'IA est arrêtée</h2>
+    <p class="hint" id="stopped-detail"></p>
+    <p class="hint">Tu peux fermer cette fenêtre. Pour la relancer : icône « NoctysAI » du bureau.</p>
+  </div>
+
+  <script src="/static/net.js"></script>
+  <script src="/static/logos.js"></script>
+  <script src="/static/markdown.js"></script>
+  <script src="/static/prefsync.js"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/extensions.js"></script>
+  <script src="/static/market.js"></script>
+  <script src="/static/hfmodels.js"></script>
+  <script src="/static/features.js"></script>
+  <script src="/static/shell.js"></script>
+  <script src="/static/convkeep.js"></script>
+  <script src="/static/noctysfamily.js"></script>
+  <script src="/static/panelguard.js"></script>
+  <script src="/static/reactive.js"></script>
+  <script src="/static/aistore.js"></script>
+  <script src="/static/legal.js"></script>
+  <script src="/static/vmphotos.js"></script>
+  <script src="/static/machinetier.js"></script>
+  <script src="/static/library.js"></script>
+  <script src="/static/globalsearch.js"></script>
+  <script src="/static/templates.js"></script>
+  <script src="/static/mobilepc.js"></script>
+  <script src="/static/team.js"></script>
+  <script src="/static/codeproj.js"></script>
+  <script src="/static/packs.js"></script>
+  <script src="/static/videostudio.js"></script>
+  <script src="/static/components.js"></script>
+  <script src="/static/pccontrol.js"></script>
+  <script src="/static/bg3d.js"></script>
+  <script src="/static/accounts.js"></script>
+  <script src="/static/whisper.js"></script>
+  <script src="/static/modelpicker.js"></script>
+  <script src="/static/control.js"></script>
+  <script src="/static/glass.js"></script>
+  <script src="/static/spotify-web.js"></script>
+  <script src="/static/spotify.js"></script>
+  <script src="/static/tilt.js"></script>
+  <script src="/static/themes.js"></script>
+  <script src="/static/chatbar.js"></script>
+  <script src="/static/tasks.js"></script>
+  <script src="/static/languages.js"></script>
+  <script src="/static/sidebar.js"></script>
+  <script src="/static/lab.js"></script>
+  <script src="/static/topbar.js"></script>
+  <script src="/static/trace.js"></script>
+  <script src="/static/composer.js"></script>
+  <script src="/static/crashcard.js"></script>
+  <script src="/static/apimodels.js"></script>
+  <script src="/static/browseragent.js"></script>
+  <script src="/static/canvas.js"></script>
+  <script src="/static/messages.js"></script>
+  <script src="/static/learning.js"></script>
+  <script src="/static/plan.js"></script>
+  <script src="/static/voice.js"></script>
+  <script src="/static/arena.js"></script>
+  <script src="/static/prefs.js"></script>
+  <script src="/static/wallpaper.js"></script>
+  <script src="/static/presets.js"></script>
+  <script src="/static/studio.js"></script>
+  <script src="/static/challenges.js"></script>
+  <script src="/static/projects.js"></script>
+  <script src="/static/composerbar.js"></script>
+  <script src="/static/ghtools.js"></script>
+  <script src="/static/vmdock.js"></script>
+  <script src="/static/activitydock.js"></script>
+  <script src="/static/offline.js"></script>
+  <script src="/static/assistants.js"></script>
+  <script src="/static/voicestudio.js"></script>
+  <script src="/static/vrm.js"></script>
+  <script src="/static/avatar.js"></script>
+  <script src="/static/marketplace.js"></script>
+  <script src="/static/flow.js"></script>
+  <script src="/static/screen2host.js"></script>
+  <script src="/static/imgedit.js"></script>
+  <script src="/static/images.js"></script>
+  <script src="/static/updates.js"></script>
+  <script src="/static/bprofiles.js"></script>
+  <script src="/static/menucustom.js"></script>
+  <script src="/static/safety.js"></script>
+  <script src="/static/today.js"></script>
+  <script src="/static/character.js"></script>
+  <script src="/static/voicelearn.js"></script>
+  <script src="/static/companion.js"></script>
+  <script src="/static/userprofile.js"></script>
+  <script src="/static/modemodels.js"></script>
+  <script src="/static/room.js"></script>
+  <script src="/static/ctlextra.js"></script>
+  <script src="/static/accapture.js"></script>
+  <script src="/static/livedock.js"></script>
+</body>
+</html>

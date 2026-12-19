@@ -1,0 +1,133 @@
+# Configuration de l'agent local
+
+model:
+  ollama_url: "http://localhost:11434"
+  # Par défaut : Qwen 3.5 9B « abliterated » (refus retirés, huihui_ai) — rapide et polyvalent (outils, code,
+  # raisonnement, français) et il laisse de la marge sur la carte graphique, donc jamais de plantage « EOF ».
+  # L'installateur choisit selon ta carte ; les plus gros (Qwen 3.8 27B, 14 Go) restent proposés dans
+  # l'onglet Modèles comme « plus intelligent, plus lent » : sur une carte de 16 Go ils tiennent tout juste.
+  roles:
+    general: "huihui_ai/qwen3.5-abliterated:9b"
+    coder: "huihui_ai/qwen3.5-abliterated:9b"
+    vision: "huihui_ai/qwen3.5-abliterated:9b"
+    embedding: "nomic-embed-text"                         # petit modèle séparé pour la mémoire
+  temperature: 0.6
+  think: true              # raisonne avant de répondre en chat (visible en direct dans « Activité »)
+  auto_pick: false          # choisit tout seul le meilleur modèle installé selon la demande (code, discussion…)
+  think_in_tasks: true     # idem dans les tâches de fond (meilleure qualité, un peu plus lent)
+  keep_alive: "1h"         # garde le modèle chargé en mémoire entre deux messages
+  performance:
+    num_ctx: 32768         # mémoire de travail du modèle (tokens). Qwen 3.8 a peu de couches d'attention
+                           # classique, donc son cache reste petit : 65536 possible si « ollama ps »
+                           # montre encore 100 % GPU
+    num_predict: 16384     # longueur max d'une réponse (raisonnement compris) : assez pour écrire de gros fichiers
+    num_thread: 8          # cœurs physiques du 9800X3D : plus efficace que 16 threads pour la partie en RAM
+    top_p: 0.95            # réglages d'échantillonnage recommandés par Qwen pour le mode thinking
+    top_k: 20
+    # Pas de num_gpu : Ollama répartit seul entre GPU et RAM si un modèle plus gros est choisi.
+  # Réglages propres à un modèle (morceau du nom -> options), appliqués par-dessus ceux du dessus.
+  # Qwen 3.8 est réglé d'office comme dans ses évaluations officielles (température 1.0, top_p 0.95,
+  # top_k 20). Exemple pour en ajouter :  gemma-4: {temperature: 0.8}
+  presets: {}
+
+server:
+  host: "127.0.0.1"
+  port: 8787
+
+workspace_dir: "./workspace"
+plugins_dir: "./plugins"
+memory_file: "./memory/store.json"
+
+sandbox:
+  use_docker: true          # passe à false si Docker n'est pas installé (mode restreint fallback)
+  image: "local-agent-sandbox"
+  timeout_seconds: 120       # durée max d'une exécution (script, tests, plugin)
+  plugins_network: true      # les plugins ont accès à internet (utile pour ceux qui appellent des API)
+  network_enabled: false     # true si tu veux que le code exécuté ait accès internet (install_package passe outre pour fonctionner)
+
+ui:
+  default_theme: "atelier"      # thème au premier lancement (ensuite : sélecteur de thèmes de l'interface)
+
+chat:
+  default_mode: "auto"          # rapide | auto | ultra (modifiable sous la zone de message, ou par l'IA)
+  self_check: "auto"            # relecture avant envoi : off | auto (demandes complexes) | always
+  personality: "equilibre"      # equilibre | concis | detaille | pedagogue | expert | creatif | amical | direct
+  language: "auto"              # auto (langue de ton message) | francais (toujours en français)
+  emojis: "auto"                # auto | non | peu | beaucoup
+  followups: true               # propositions de suite cliquables sous chaque réponse
+  user_prompt: ""               # tes consignes personnelles (ex. : « mets plus d'émojis », « sois plus clair »)
+
+search:
+  # Moteur de la recherche (outil research). DuckDuckGo marche sans rien configurer.
+  # Pour des résultats encore meilleurs, crée une clé gratuite et colle-la dans Réglages → Recherche :
+  #   Brave Search API (https://brave.com/search/api/)  ou  Tavily (https://tavily.com)
+  # ou indique l'adresse de ton propre SearXNG (format JSON activé).
+  provider: "auto"              # auto | duckduckgo | brave | tavily | searxng
+  brave_key: ""
+  tavily_key: ""
+  searxng_url: ""
+  default_depth: "auto"         # rapide | auto | ultra
+
+agent:
+  step_factor: 1.0              # multiplie le nombre d'étapes (outils) autorisées par réponse
+  confirm_risky: true           # demande avant une action irréversible (supprimer, envoyer, publier, payer)
+  auto_remember: true           # retient tout seul tes préférences durables
+  show_sources: true            # cite ses sources (liens) pour ce qui vient du web
+  learn_from_corrections: true  # quand tu la corriges, elle en tire une leçon durable
+  idle_training: false          # après 30 min sans message, s'entraîne sur ses défis (1 session de 6 défis par jour)
+
+autonomy:
+  auto_recall_memory: true    # l'agent cherche automatiquement des souvenirs pertinents avant chaque réponse
+  max_autonomous_steps: 300            # tâches standard (les tâches « sans limite » ignorent ces deux valeurs)
+  autonomous_time_budget_seconds: 7200
+  resume_on_restart: true              # les tâches sans limite reprennent seules après un redémarrage
+  allow_self_rules: true               # l'IA peut modifier ses propres règles et certains réglages (journalisé)
+
+vm:
+  # Bureau virtuel isolé que l'agent contrôle entièrement. Construit via :
+  #   docker build -t local-agent-vm-desktop ./vm_sandbox
+  container_name: "local-agent-vm"
+  image: "local-agent-vm-desktop"
+  vnc_web_port: 6080     # ouvre http://localhost:6080/vnc.html pour regarder/reprendre la main
+  vnc_raw_port: 5900     # pour un client VNC classique (optionnel)
+  browser_port: 9223     # pilotage du navigateur Chromium de la VM par l'IA (127.0.0.1 uniquement)
+  shared_dir: "./workspace/vm_shared"   # dossier partagé entre la VM et le workspace de l'agent
+  home_volume: "local-agent-vm-home"    # /root de la VM, persistant (programmes, réglages, sessions)
+  resolution: "1920x1080"              # taille de l'écran de la VM (Full HD, net et fluide)
+  memory: ""                           # limite de RAM (ex: "8g"), vide = pas de limite
+  cpus: ""                             # limite de processeurs (ex: "6"), vide = pas de limite
+  gpu: false                           # true = la VM voit la carte graphique (NVIDIA Container Toolkit requis)
+
+email:
+  # Laisse address/app_password vides pour désactiver. Jamais ton vrai mot de passe :
+  # génère un "mot de passe d'application" dédié dans les paramètres de sécurité de ton compte.
+  imap_host: "imap.gmail.com"
+  imap_port: 993
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 587
+  address: ""
+  app_password: ""
+
+learning_mode:
+  # Mode exploration libre : l'agent choisit lui-même ses sujets, apprend sur le web, teste du
+  # code, et mémorise. Tourne jusqu'à ce que tu l'arrêtes depuis l'onglet Tâches.
+  infinite: true                     # sans aucune limite ; false = garde-fous ci-dessous
+  max_steps: 100000
+  time_budget_seconds: 2592000      # 30 jours
+  cycle_pause_seconds: 2             # petite pause entre deux cycles, pour ne pas marteler Ollama
+
+api:
+  # API compatible OpenAI pour tes autres applications : http://localhost:8787/v1 , modèle « agent-ia ».
+  # Seules les applications de ce PC peuvent l'appeler. key vide = pas de clé exigée.
+  enabled: true
+  key: ""
+
+app:
+  offline: false               # mode hors connexion : aucun outil internet, modèles en ligne remplacés par le modèle local
+  stop_on_close: true          # fermer la fenêtre de l'IA arrête tout (programmes, VM, Ollama, Docker)
+  close_stop_ollama: true
+  close_stop_docker: true
+
+update:
+  mode: demander               # demander | auto (installe quand l'IA ne fait rien) | jamais
+  github: "imnoctys/NoctysAI"  # dépôt officiel « propriétaire/dépôt » : versions publiées vérifiées par SHA-256

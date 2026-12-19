@@ -1,0 +1,48 @@
+# Environnements et caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+
+# Données personnelles : jamais dans le dépôt
+memory/*
+!memory/.gitkeep
+logs/*
+!logs/.gitkeep
+workspace/*
+!workspace/.gitkeep
+conversations/
+tasks/*
+!tasks/.gitkeep
+voices/
+_mises_a_jour/
+_backups/
+sauvegardes/
+stockage.json
+langages.json
+lancement.json
+*.avant-maj
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets*.json
+credentials*.json
+
+# Modèles et gros fichiers
+*.gguf
+*.safetensors
+*.vrm
+*.vrma
+*.onnx
+*.zip
+dist/
+
+build/
+
+# Lanceur compilé du Setup (refait par GitHub Actions à partir de setup.c)
+outils/setup_exe/*.exe

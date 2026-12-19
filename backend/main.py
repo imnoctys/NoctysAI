@@ -712,6 +712,11 @@ async def system_shutdown(payload: dict | None = None):
         pc_actions.control(False)
     except Exception:
         pass
+    try:
+        if discord_bot.task and not discord_bot.task.done():
+            await discord_bot.stop(); done.append("bot Discord arrêté")
+    except Exception:
+        pass
     # Fermeture totale : le script d'arrêt (Windows) attend que ce serveur se ferme, puis ferme
     # tout le reste (programmes lancés, conteneurs, fenêtre de l'IA, Ollama, Docker Desktop).
     script = ROOT / "outils" / "arret.ps1"
@@ -8379,6 +8384,88 @@ async def _lighter_default_once():
 @app.on_event("startup")
 async def _lighter_default_start():
     asyncio.create_task(_lighter_default_once())
+
+
+
+# ---------- Discord : bot officiel piloté par l'IA (page désactivée par défaut) ----------
+from tools.discord_bot import DiscordBot, DiscordError
+import noctys_models as _nm_discord
+
+
+def _discord_prompt() -> str:
+    return _nm_discord.STYLE.format(title="NoctysAI", extra="").strip()
+
+
+discord_bot = DiscordBot(DATA / "memory" / "discord.json", llm=llm, system_prompt=_discord_prompt,
+                         audit=lambda a, d: audit_log.add(a, {}, True, 0, d))
+
+
+@app.get("/discord/status")
+def discord_status():
+    return discord_bot.status()
+
+
+@app.post("/discord/config")
+def discord_config(payload: dict, request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        r = discord_bot.set_config(payload or {})
+    except DiscordError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    if "token" in (payload or {}):
+        audit_log.add("discord_token", {}, True, 0, "jeton du bot Discord " + ("enregistré" if r["has_token"] else "effacé"))
+    return r
+
+
+@app.post("/discord/test")
+async def discord_test(request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        return await discord_bot.test()
+    except DiscordError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    except Exception as e:
+        return JSONResponse({"error": f"Discord injoignable : {type(e).__name__}"}, status_code=502)
+
+
+@app.post("/discord/start")
+def discord_start(request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        r = discord_bot.start()
+    except DiscordError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    audit_log.add("discord_start", {}, True, 0, "bot Discord démarré")
+    return r
+
+
+@app.post("/discord/stop")
+async def discord_stop():
+    # Pas de garde : arrêter est toujours permis (comme /pc/stop)
+    r = await discord_bot.stop()
+    audit_log.add("discord_stop", {}, True, 0, "bot Discord arrêté")
+    return r
+
+
+@app.on_event("startup")
+async def _discord_autostart():
+    cfg = discord_bot.config()
+    if cfg.get("enabled") and cfg.get("autostart"):
+        try:
+            discord_bot.start()
+        except Exception:
+            pass
+
+
+@app.on_event("shutdown")
+async def _discord_shutdown():
+    try:
+        await discord_bot.stop()
+    except Exception:
+        pass
 
 
 # Doit rester TOUT EN BAS : tout ce qui est défini après uvicorn.run() ne serait jamais chargé quand main.py est lancé.

@@ -14,3 +14,4 @@ cryptography>=42  # coffre et sauvegardes chiffrées (Sûreté)
 qrcode>=7.4  # QR code pour relier un téléphone (quelques Ko)
 pywebview>=5.0 ; sys_platform == "win32"   # la vraie fenêtre NoctysAI (sans elle : fenêtre de navigateur)
 pystray>=0.19 ; sys_platform == "win32"    # icône près de l'horloge
+websockets>=12

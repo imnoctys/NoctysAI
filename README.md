@@ -1,4 +1,4 @@
-# NoctysAI 1.1 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.2 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -53,6 +53,19 @@ montre franchement par une lueur qui va et vient, au lieu d'inventer un pourcent
 l'erreur en clair s'il n'y arrive pas. Tu peux aussi le lancer seul.
 
 Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une étape), le détail de chaque prérequis est en bas de ce fichier, section **Installation manuelle**.
+
+## Nouveautés de la version 2027.01.23
+
+NoctysAI **1.2**.
+
+- **Discord** (page désactivée par défaut : Réglages → Pages du menu). Ton IA répond sur tes serveurs avec un **compte bot officiel** :
+  - quand on la mentionne, dans les salons choisis ou partout ;
+  - modèle au choix, personnalité et surnom libres, mémoire courte par salon ;
+  - limite de réponses par minute, « est en train d'écrire… », démarrage automatique en option ;
+  - journal d'activité ; jeton chiffré, jamais montré à l'IA ; aucune mention @everyone envoyée par l'IA.
+  - Les comptes personnels ne sont pas pilotés (interdit par Discord, risque de bannissement).
+- **Publication en un clic** depuis l'onglet Actions de GitHub (« Run workflow »), sans créer de tag à la main.
+- Fermer NoctysAI arrête aussi le bot Discord.
 
 ## Nouveautés de la version 2027.01.22
 

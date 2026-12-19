@@ -2,9 +2,11 @@ name: Publication
 # Pousse un tag « v1.1 » (fichier RELEASE, le nom de version) ou « v2027.01.22 » (fichier VERSION, le numéro daté) :
 # les vérifications passent, puis Setup-NoctysAI.exe, le zip et leurs empreintes SHA-256 sont publiés.
 # Les installations de NoctysAI se mettent à jour toutes seules (elles comparent le numéro daté du zip).
+# Ou, sans tag : onglet Actions → « Publication » → « Run workflow » (le tag v<RELEASE> est créé tout seul).
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -15,9 +17,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: Le tag correspond au fichier RELEASE ou VERSION
+        if: github.event_name == 'push'
         run: test "v$(cat RELEASE)" = "${GITHUB_REF_NAME}" || test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
       - name: Nom de la publication
-        run: echo "REL_NAME=NoctysAI v$(cat RELEASE) ($(cat VERSION))" >> "$GITHUB_ENV"
+        run: |
+          echo "REL_NAME=NoctysAI v$(cat RELEASE) ($(cat VERSION))" >> "$GITHUB_ENV"
+          echo "REL_TAG=v$(cat RELEASE)" >> "$GITHUB_ENV"
       - name: Dépendances
         run: pip install uv && uv pip install --system -r requirements.txt
       - name: Vérifications
@@ -38,6 +43,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           name: ${{ env.REL_NAME }}
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || env.REL_TAG }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
           body_path: NOTES.md
           files: |
             dist/Setup-NoctysAI-*.exe

@@ -199,6 +199,8 @@
 
   // ---------- Fenêtre « Nouveautés » ----------
   const NEWS = [
+    ["🎮", "Discord : ton IA sur tes serveurs", "Nouvelle page, désactivée par défaut (Réglages → Pages du menu). Ton IA répond sur Discord avec un compte bot officiel : modèle au choix, personnalité, mémoire par salon, anti-spam et journal. Le jeton est chiffré."],
+    ["🚀", "Publier en un clic", "Sur GitHub, onglet Actions → « Publication » → « Run workflow » : le Setup et le zip sont construits et publiés tout seuls."],
     ["🚀", "NoctysAI 1.1 sur GitHub", "Le code est publié sur github.com/imnoctys/NoctysAI. Chaque version y arrive avec Setup-NoctysAI.exe, le zip et leurs empreintes SHA-256, et ton NoctysAI se met à jour tout seul depuis là."],
     ["⚡", "Modèle par défaut rapide et polyvalent", "Qwen 3.5 9B sans filtre (ou NoctysIA:Uncensored-9B) devient le modèle conseillé et par défaut : il répond vite, utilise les outils, code et ne sature plus la carte. Les plus gros restent proposés (« tient tout juste »)."],
     ["🛠️", "Fini les plantages « EOF »", "Si le moteur plante, même avec un petit modèle, NoctysAI relance Ollama en mode compatibilité (sans Flash Attention) et le garde. Les défis prennent aussi un modèle qui tient sur la carte, et un plus léger après un plantage."],

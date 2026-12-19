@@ -5981,3 +5981,31 @@ input:focus-visible + .cp-sw { outline: 2px solid var(--accent); outline-offset:
 .ch-shop-row { display: flex; flex-direction: column; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 10px; color: inherit; text-decoration: none; }
 .ch-shop-row:hover { border-color: var(--accent); }
 .ch-shop-row small { color: var(--muted, #aaa); }
+
+/* ---------- Page Discord ---------- */
+.dc-inner { max-width: 760px; }
+.dc-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.dc-title { display: flex; align-items: center; gap: 0.7rem; } .dc-title h2 { margin: 0; }
+.dc-state { font-size: 0.75rem; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--border); }
+.dc-on { color: #3ba55d; border-color: #3ba55d; } .dc-wait { color: #faa61a; border-color: #faa61a; }
+.dc-err { color: #ed4245; border-color: #ed4245; } .dc-off { opacity: 0.7; }
+div.dc-err { padding: 0.6rem 0.8rem; border-radius: 10px; margin-top: 0.6rem; border: 1px solid #ed4245; }
+.dc-intro { opacity: 0.85; margin: 0.4rem 0 0; }
+.dc-steps { margin: 0; padding-left: 1.2rem; line-height: 1.7; }
+.dc-line { display: flex; gap: 0.5rem; flex-wrap: wrap; } .dc-line input { flex: 1; min-width: 220px; }
+.dc-row { display: grid; grid-template-columns: 170px 1fr; gap: 0.3rem 0.8rem; align-items: center; }
+.dc-row .dc-hint { grid-column: 2; }
+.dc-hint { opacity: 0.65; font-size: 0.8rem; }
+.dc-check { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
+.dc-log { max-height: 280px; overflow: auto; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; }
+.dc-log-row { display: flex; gap: 0.6rem; } .dc-log-row time { opacity: 0.55; font-variant-numeric: tabular-nums; flex: none; }
+@media (max-width: 640px) { .dc-row { grid-template-columns: 1fr; } .dc-row .dc-hint { grid-column: 1; } }
+.rail-btn[data-off] { display: none !important; }
+.dc-inner input:not([type=checkbox]), .dc-inner select, .dc-inner textarea {
+  background: var(--panel-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-s);
+  padding: 0.45rem 0.6rem; font: inherit; font-size: 0.88rem; }
+.dc-inner input:focus-visible, .dc-inner select:focus-visible, .dc-inner textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.dc-inner textarea { resize: vertical; font-family: var(--font-sans); }
+.dc-inner .mob-box h3 { font-size: 1rem; }
+.dc-inner .dc-steps a { color: var(--accent-soft); }
+.dc-check input { accent-color: var(--accent); }

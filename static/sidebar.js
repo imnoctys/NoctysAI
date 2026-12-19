@@ -7,7 +7,7 @@
   if (!nav) return;
   const GROUPS = [
     ["work", "Espace de travail", ["today", "chat", "tasks", "library", "files", "memory"]],
-    ["powers", "Pouvoirs", ["companion", "extensions", "accounts", "vm"]],
+    ["powers", "Pouvoirs", ["companion", "extensions", "accounts", "vm", "discord"]],
     ["machine", "Machine", ["control", "aistore", "models", "system", "safety", "code"]],
   ];
   let folded = {};

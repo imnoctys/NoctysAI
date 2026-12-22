@@ -200,6 +200,11 @@
   // ---------- Fenêtre « Nouveautés » ----------
   // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "1.5",
+    ["🖤", "Interface V2", "Une toute nouvelle interface : barre noire avec le chat qui te suit du regard, page de discussion épurée, plus de dégradés ni d'étoiles. Elle est activée par défaut."],
+    ["🔁", "V1 ou V2, au choix", "La V1 est toujours là, avec tes thèmes et tes fonds animés. Change avec Ctrl+Maj+U, dans Réglages, ou dans le menu ⋯ → Apparence."],
+    ["🌗", "Sombre, clair ou comme Windows", "La V2 a aussi un mode clair et six couleurs. Menu ⋯ → Apparence."],
+    ["🧭", "Toutes tes pages au même endroit", "Bouton « Tout » (ou Ctrl+Espace) : cherche une page, ouvre-la avec Entrée, épingle celles que tu utilises dans la barre de gauche."],
     "1.4",
     ["🐈‍⬛", "Un vrai Setup", "Une seule fenêtre et un seul bouton. Le chat te suit du regard et se remplit pendant l'installation. Le modèle conseillé pour ta carte est déjà choisi, et le même Setup met à jour ou répare NoctysAI."],
     ["🚪", "NoctysAI.exe", "L'icône ouvre maintenant un vrai programme, avec un écran d'ouverture dès le double-clic et une seule icône dans la barre des tâches."],

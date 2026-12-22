@@ -8,6 +8,11 @@
 <meta name="theme-color" content="#07070b">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/v2.css">
+<script>/* avant l'affichage : version de l'interface et luminosité, sans clignotement */
+(function (r) { var g = function (k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, t = g("v2Tone", "dark");
+  r.dataset.ui = g("uiMode", "v2") === "v1" ? "v1" : "v2"; r.dataset.tab = "chat"; r.dataset.v2acc = g("v2Acc", "violet");
+  r.dataset.v2tone = t === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t; })(document.documentElement);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
@@ -1122,6 +1127,7 @@
   <script src="/static/modemodels.js"></script>
   <script src="/static/room.js"></script>
   <script src="/static/ctlextra.js"></script>
+  <script src="/static/v2.js"></script>
   <script src="/static/accapture.js"></script>
   <script src="/static/livedock.js"></script>
   <script src="/static/discord.js"></script>

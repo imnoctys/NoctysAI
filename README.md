@@ -1,4 +1,4 @@
-# NoctysAI 1.4 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.5 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -55,6 +55,21 @@ montre franchement par une lueur qui va et vient, au lieu d'inventer un pourcent
 l'erreur en clair s'il n'y arrive pas. Tu peux aussi le lancer seul.
 
 Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une étape), le détail de chaque prérequis est en bas de ce fichier, section **Installation manuelle**.
+
+## Nouveautés de la version 2027.01.26
+
+NoctysAI **1.5**.
+
+- **Interface V2** : une interface entièrement redessinée, activée par défaut.
+  - Barre noire à gauche avec le chat du logo : il suit la souris et montre ce que fait l'IA.
+  - Discussion épurée : la question, la réponse, quelques idées. Les outils avancés sont rangés dans « + ».
+  - Les 12 icônes du haut deviennent un seul menu ⋯, avec des mots.
+  - Réglages avec un sommaire. Plus de dégradés, d'étoiles ni d'émojis décoratifs.
+- **V1 ou V2 au choix** : l'ancienne interface reste disponible avec tes thèmes et fonds animés (Ctrl+Maj+U, Réglages, ou menu ⋯ puis Apparence).
+- **Sombre, clair ou comme Windows**, et six couleurs d'accent, dans la V2.
+- **Page « Tout »** (Ctrl+Espace) : cherche une page, ouvre-la, épingle-la dans la barre.
+- **Moins gourmande** : les fonds animés sont arrêtés en V2, ce qui libère la carte graphique.
+- Code : `static/v2.css` et `static/v2.js`, sans changement de la V1.
 
 ## Nouveautés de la version 2027.01.25
 

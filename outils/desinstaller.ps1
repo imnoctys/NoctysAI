@@ -2,7 +2,7 @@
 #  - arrete NoctysAI, retire les icones (bureau, menu Demarrer, demarrage) et l'inscription Windows ;
 #  - tes donnees (conversations, memoire, fichiers, coffre) sont GARDEES par defaut : deplacees dans Documents\NoctysAI-donnees ;
 #  - les modeles d'Ollama ne sont pas touches (Ollama est un programme a part).
-param([switch]$Silencieux, [switch]$GarderDonnees, [string]$Racine = '')
+param([switch]$Silencieux, [switch]$GarderDonnees, [switch]$ToutEffacer, [string]$Racine = '')
 $ErrorActionPreference = 'SilentlyContinue'
 if (-not $Racine) { $Racine = Split-Path -Parent $PSScriptRoot }
 $Racine = (Resolve-Path $Racine).Path
@@ -15,7 +15,7 @@ if ($PSScriptRoot -like "$Racine*") {
     $copie = Join-Path $env:TEMP 'noctys-desinstaller.ps1'
     Copy-Item $PSCommandPath $copie -Force
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$copie`"", '-Racine', "`"$Racine`"")
-    if ($Silencieux) { $a += '-Silencieux' }; if ($GarderDonnees) { $a += '-GarderDonnees' }
+    if ($Silencieux) { $a += '-Silencieux' }; if ($GarderDonnees) { $a += '-GarderDonnees' }; if ($ToutEffacer) { $a += '-ToutEffacer' }
     Start-Process powershell.exe -ArgumentList $a
     exit 0
 }
@@ -32,7 +32,7 @@ if (-not $Silencieux) {
         $c = [System.Windows.Forms.MessageBox]::Show("Tout effacer, y compris tes conversations et ta memoire ? Ce n'est pas reversible.", 'NoctysAI', 'YesNo', 'Warning')
         if ($c -ne 'Yes') { $garder = $true }
     }
-} elseif (-not $GarderDonnees) { $garder = $true }
+} elseif ($ToutEffacer -and -not $GarderDonnees) { $garder = $false }      # demande et confirme dans la fenetre de NoctysAI.exe
 
 # 1. Arret
 $port = 8787
@@ -64,6 +64,7 @@ Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NoctysAI'
 Remove-Item $Racine -Recurse -Force
 Remove-Item (Join-Path $env:LOCALAPPDATA 'NoctysAI') -Recurse -Force
 
+if ($garder) { Write-Output "DONNEES=$dest" }
 if (-not $Silencieux) {
     $msg = 'NoctysAI est desinstallee.'
     if ($garder) { $msg += "`n`nTes donnees sont dans :`n$dest" }

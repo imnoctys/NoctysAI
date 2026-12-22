@@ -1,4 +1,4 @@
-# NoctysAI 1.3 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.4 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -6,7 +6,9 @@
 
 1. Télécharge **Setup-NoctysAI-….exe** dans les [Releases](https://github.com/imnoctys/NoctysAI/releases/latest).
 2. Double-clique dessus. Windows peut afficher « Windows a protégé votre ordinateur » (le fichier n'est pas signé) : **Informations complémentaires → Exécuter quand même**.
-3. L'assistant d'installation te guide : conditions, dossier, modèle (celui conseillé pour ta carte graphique est en haut), options.
+3. Coche les deux cases et clique sur **Installer**. Le modèle conseillé pour ta carte graphique est déjà choisi ; modèle, dossier et options se changent en un clic.
+
+NoctysAI est déjà là ? Le même Setup la met à jour (ou la répare) en gardant tout.
 
 Sans le .exe : télécharge le zip, extrais-le, puis lance **« Installer NoctysAI.bat »**. Les mises à jour suivantes arrivent toutes seules depuis ce dépôt (empreinte SHA-256 vérifiée).
 
@@ -53,6 +55,25 @@ montre franchement par une lueur qui va et vient, au lieu d'inventer un pourcent
 l'erreur en clair s'il n'y arrive pas. Tu peux aussi le lancer seul.
 
 Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une étape), le détail de chaque prérequis est en bas de ce fichier, section **Installation manuelle**.
+
+## Nouveautés de la version 2027.01.25
+
+NoctysAI **1.4**.
+
+- **Un vrai Setup, comme une app** : une seule fenêtre, un seul bouton.
+  - Programme natif (`NoctysAI.exe`, 0,6 Mo), sans fenêtre PowerShell ni navigateur. Le chat du logo suit la souris du regard et se remplit pendant l'installation.
+  - Carte graphique, mémoire et place libre sont lues tout de suite : le modèle conseillé est déjà choisi.
+  - Progression réelle (Go reçus, débit, temps restant), aussi dans la barre des tâches. Arrêter puis reprendre garde ce qui est téléchargé.
+  - Suit le thème clair ou sombre de Windows, les écrans haute définition, le clavier (Tab, Entrée, Échap).
+- **Installation plus légère** : Docker, Git et Node.js ne s'installent plus sans te demander.
+- **Mise à jour et réparation** dans la même fenêtre, avec la liste des nouveautés avant de lancer.
+- **Écran d'ouverture** : NoctysAI s'annonce dès le double-clic, puis laisse la place à l'interface.
+- **Désinstallation propre** depuis Paramètres → Applications, avec le choix de garder tes données.
+- **Python** : s'il manque, il est installé sans droits administrateur (uv, téléchargé depuis GitHub en HTTPS ; winget en secours).
+- **Fenêtre « Nouveautés »** : seulement la version en cours, les précédentes à la demande (elle affichait 232 lignes, ouverte tout en bas).
+- Relancer l'icône ne confond plus NoctysAI avec un dossier du même nom ouvert dans l'Explorateur.
+- `Installer NoctysAI.bat` ouvre la même fenêtre. Si Windows bloque le programme non signé, l'ancien assistant et `NoctysAI.vbs` prennent le relais.
+- Fabrication : `outils/setup_exe/` (C++), compilé avec Zig par `outils/fabriquer_setup.py`.
 
 ## Nouveautés de la version 2027.01.24
 
@@ -159,7 +180,7 @@ NoctysAI **1.1** : première publication sur GitHub.
 
 ## Nouveautés de la version 2027.01.18
 
-- **Setup-NoctysAI.exe**. Un petit lanceur Windows en C (`outils/setup_exe/setup.c`, compilé avec Zig depuis n'importe quel système) avec le zip collé à la fin.
+- **Setup-NoctysAI.exe**. Un petit lanceur Windows en C (`outils/setup_exe/`, compilé avec Zig depuis n'importe quel système) avec le zip collé à la fin.
   - Il extrait le zip, puis ouvre `outils/setup_exe.ps1` : choix du dossier, puis nouvelle installation (installation graphique) ou mise à jour (`maj_manuelle.ps1`, garde tout).
   - Fabrication : `python outils/fabriquer_setup.py`. GitHub Actions le joint à chaque version, avec son `.sha256`.
   - Il n'est pas signé : Windows SmartScreen peut demander « Informations complémentaires → Exécuter quand même ».

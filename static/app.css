@@ -3031,7 +3031,11 @@ html.zen .app { --sb-w: 0px; }
   background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
 .news-item h3 { margin: .55rem 0 .25rem; font-size: .95rem; }
 .news-item p { margin: 0; font-size: .82rem; line-height: 1.5; color: var(--text-dim); }
-.news-box > button { justify-self: end; }
+.news-box { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.news-grid { overflow: auto; align-content: start; max-height: 62vh; }
+.news-sep { grid-column: 1 / -1; margin: .9rem 0 .1rem; font-size: 1rem; }
+.news-foot { display: flex; justify-content: flex-end; gap: .6rem; background: none; border: 0; padding: 0; position: static; height: auto; }
+.news-foot .news-more { margin-right: auto; background: transparent; border: 1px solid var(--border); color: var(--text); box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .news-item, .cursor-glow { animation: none; } }
 .chat-col { position: relative; }
 .tg-surprise { background: linear-gradient(120deg, var(--fx-a, var(--accent)), var(--fx-c, var(--accent))) !important; color: #fff !important; border: 0 !important; }

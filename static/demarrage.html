@@ -5,57 +5,46 @@
 <title>NoctysAI — démarrage</title>
 <link rel="icon" href="favicon.png">
 <style>
-  :root { --bg: #15161b; --panel: #1d1f26; --text: #ebe8e2; --dim: #9a9ba3; --accent: #ff8a3d; --border: #2b2e37; --danger: #ef5b5b; }
+  /* La suite de l'écran d'ouverture de NoctysAI.exe : même chat, même fond noir, puis l'interface. */
   * { box-sizing: border-box; }
-  body {
-    margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: var(--bg); color: var(--text); font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  }
-  .card { width: min(440px, 90vw); text-align: center; }
-  .mark { width: 96px; height: 96px; margin: 0 auto 1.4rem; display: block; animation: pulse 1.8s ease-in-out infinite; }
-  @keyframes pulse { 50% { transform: scale(0.92); opacity: 0.75; } }
-  h1 { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.4rem; }
-  p { color: var(--dim); font-size: 0.88rem; line-height: 1.55; margin: 0.3rem 0; }
-  .bar { height: 3px; background: var(--border); border-radius: 3px; overflow: hidden; margin: 1.4rem 0 0.8rem; }
-  .bar span { display: block; height: 100%; width: 35%; background: var(--accent); border-radius: 3px;
-              animation: slide 1.4s ease-in-out infinite; }
-  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
-  .time { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.78rem; color: var(--dim); }
-  .slow { display: none; margin-top: 1.2rem; padding: 0.8rem 1rem; border: 1px solid var(--border);
-          border-radius: 10px; background: var(--panel); text-align: left; }
-  .slow code { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.8rem; color: var(--text); }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #000; color: #fff; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; user-select: none; }
+  svg { width: min(300px, 60vw); display: block; }
+  #lid { transform-box: fill-box; transform-origin: 50% 65%; animation: blink 5.2s infinite; }
+  @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.07); } }
+  p { margin: 34px 24px 18px; color: #b4b4be; font-size: 15px; min-height: 1.4em; text-align: center; max-width: 46ch; line-height: 1.5; }
+  .bar { width: 140px; height: 3px; border-radius: 2px; background: #2e2e34; overflow: hidden; }
+  .bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #fff; animation: slide 1.3s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { #lid, .bar i { animation: none; } .bar i { width: 100%; opacity: .5; } }
 </style>
 </head>
 <body>
-  <div class="card">
-    <img class="mark" src="logo.png" alt="">
-    <h1>Démarrage de ton IA…</h1>
-    <p id="hint">Ollama, la sandbox et le serveur se lancent. Cette fenêtre s'ouvrira toute seule sur l'interface.</p>
-    <div class="bar"><span></span></div>
-    <div class="time" id="time">0 s</div>
-    <div class="slow" id="slow">
-      <p><strong>Le premier lancement est plus long</strong> : les bibliothèques Python s'installent (1 à 3 minutes).</p>
-      <p>Si rien ne se passe au bout de 5 minutes, ouvre le fichier <code>logs\lancement.log</code> dans le dossier
-      de l'IA : il dit ce qui bloque.</p>
-    </div>
-  </div>
+  <svg viewBox="30 100 452 332" aria-hidden="true">
+    <defs><clipPath id="eye"><path d="M414.2 280.5L413 287.2L408 299.8L402.8 309.5L392.8 322.5L390.2 325L382.8 330L372.8 335L365.2 337.8L351.5 340.8L334 341.5L322.8 340.8L314.5 339.2L314.5 338L327.5 324L338 315L348.5 307.8L381.5 291.2L395.2 285L411 279.8L413 279.5Z"/></clipPath></defs>
+    <path fill="#fff" d="M472.8 109.8L471.5 109.8L362.5 165L350.2 159.2L337 154L321 149L309.5 146.2L282.5 142.2L270.8 141.5L251.2 141.5L225.5 144L201 149L181.8 155L169 160L154.2 166.8L38.2 114.2L36 113.8L35.8 114.8L43.2 135.8L55 165.5L84 228.5L84 230.2L57.2 278.5L56.8 281L65.2 294.2L80 314.2L94.2 331.2L111.5 349.5L111.2 350.5L87.5 350.2L66.2 352L39 357L36.5 358.2L66.8 355.8L89.5 355.8L105.8 357L122 359.5L127.5 363.8L128.2 365.2L103 373.2L84.5 380.2L75.2 384.5L79 384L104.8 377L135.5 371L153 383.8L170 394.8L194.8 407.8L209.2 413.8L221 417.5L233.5 420.5L249.5 422.5L263 422.5L277 420.8L294.5 416.5L311 410.5L330.5 401.2L343.8 393.8L359.2 383.8L376.2 371.2L381.5 371.8L403.2 376L436.8 384.5L433.8 382.8L417.5 376.2L402.8 371L385.5 366L384.5 364.8L391.2 359.2L417.5 356L446 355.8L476 358.2L473.2 357L460.5 354.2L446 352L425 350.2L402.2 350.5L401.5 349.8L420 330.5L436.8 309.8L449.5 291L457 276.8L456.8 274.8L428.8 228L428.8 226.2L437.8 206.5L454.5 166.8L463.8 140.2Z"/>
+    <path d="M116 268L118 266.8L119.5 266.8L124.8 269.8L159 299.5L166.2 294.5L190.2 275.5L191.8 275.8L194.2 278.2L198.2 286L198 287.8L170 308L169.2 309.5L199.5 341.5L200 343.2L199.2 344.5L196.8 346.8L194.5 347.5L192.5 347.5L189 346L170 329.8L157.2 317.8L155.2 318.2L131.2 334.5L128.5 334L125.5 331.2L125 329.2L147.5 309.5L147.8 308.2L133 292.5L119.5 276.8L115.5 271L115.2 269.5Z"/><path d="M237 374L238.8 372L244 369.2L249 367.8L256.2 367L262.8 367.8L268.5 369.5L274.2 372.8L275.2 374.8L272.2 378L265.2 382.8L258.5 386.2L255.8 386.8L250.8 384.8L244.2 380.8L238 376Z"/>
+    <g id="lid"><path d="M414.2 280.5L413 287.2L408 299.8L402.8 309.5L392.8 322.5L390.2 325L382.8 330L372.8 335L365.2 337.8L351.5 340.8L334 341.5L322.8 340.8L314.5 339.2L314.5 338L327.5 324L338 315L348.5 307.8L381.5 291.2L395.2 285L411 279.8L413 279.5Z"/><g clip-path="url(#eye)"><path id="slit" fill="#fff" d="M346 278L350 308.8L356.8 330.2L357.5 330.5L362.5 321.2L366.5 311L370 299.5L374 278Z"/></g></g>
+  </svg>
+  <p id="hint" role="status">Ouverture de NoctysAI</p>
+  <div class="bar"><i></i></div>
 <script>
-  // Cette page est ouverte directement depuis le disque, avant que le serveur existe.
-  // Elle tente de joindre le serveur chaque seconde ; dès qu'il répond, elle bascule sur l'interface.
-  const url = "http://127.0.0.1:8787/";
-  const start = Date.now();
+  // Ouverte directement depuis le disque, avant que le serveur existe : bascule sur l'interface dès qu'il répond.
+  const port = +new URLSearchParams(location.search).get("port") || 8787;
+  const url = `http://127.0.0.1:${port}/`, start = Date.now(), hint = document.getElementById("hint");
+  const steps = [[4, "Réveil d'Ollama et du serveur"], [15, "Encore un instant"], [30, "Le premier lancement est plus long : une à trois minutes"],
+                 [180, "C'est anormalement long. Ferme la fenêtre et relance NoctysAI. Si ça recommence, le fichier logs\\serveur-erreurs.log dit ce qui bloque."]];
   async function check() {
-    const s = Math.round((Date.now() - start) / 1000);
-    document.getElementById("time").textContent = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
-    if (s > 25) document.getElementById("slow").style.display = "block";
-    try {
-      await fetch(url + "status", { mode: "no-cors", cache: "no-store" });  // réussit dès que le serveur écoute
-      location.replace(url);
-      return;
-    } catch (e) { /* pas encore prêt */ }
-    setTimeout(check, 1000);
+    const s = (Date.now() - start) / 1000, m = steps.filter((x) => s >= x[0]).pop();
+    if (m && hint.textContent !== m[1]) hint.textContent = m[1];
+    try { await fetch(url + "status", { mode: "no-cors", cache: "no-store" }); location.replace(url); return; } catch (_) { /* pas encore prêt */ }
+    setTimeout(check, 400);
   }
   check();
+  addEventListener("mousemove", (e) => {
+    const x = Math.max(-1, Math.min(1, (e.clientX / innerWidth - .5) * 2)), y = Math.max(-1, Math.min(1, (e.clientY / innerHeight - .5) * 2));
+    document.getElementById("slit").setAttribute("transform", `translate(${x * 20 - 2} ${y * 5})`);
+  });
 </script>
 </body>
 </html>

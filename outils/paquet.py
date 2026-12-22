@@ -40,6 +40,10 @@ def main() -> int:
             if f.is_file() and wanted(rel):
                 z.write(f, "NoctysAI/" + rel.as_posix())
                 n += 1
+        exe = ROOT / "outils" / "setup_exe" / "NoctysAI.exe"      # compilé par outils/fabriquer_setup.py
+        if exe.exists():
+            z.write(exe, "NoctysAI/NoctysAI.exe")
+            n += 1
         for d in EMPTY_DIRS:
             if not (ROOT / d / ".gitkeep").exists():
                 z.writestr(f"NoctysAI/{d}/.gitkeep", "")

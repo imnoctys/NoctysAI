@@ -112,7 +112,7 @@ def write_acceptance(data_dir: str):
 def run_install(cfg: dict):
     I.CHOICES.update({"model": cfg.get("model", ""), "model_title": cfg.get("model_title", ""), "model_size": float(cfg.get("model_size") or 0),
                       "mode": "app", "data_dir": cfg.get("data_dir", "")})
-    I.CHOICES["options"].update({k: bool(cfg.get("options", {}).get(k, True)) for k in ("docker", "mcp")})
+    I.CHOICES["options"].update({k: bool(cfg.get("options", {}).get(k, True)) for k in ("docker", "mcp", "git")})
     comps = [str(k) for k in (cfg.get("components") or [])]
     if "agent_web" in comps and "navigateur" not in comps:
         comps.insert(0, "navigateur")
@@ -182,8 +182,15 @@ def step_autostart(state):
     if not I.IS_WIN:
         return state.end("skip", "seulement sous Windows")
     startup = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+    exe = ROOT / "NoctysAI.exe"
+    cible, args = "wscript.exe", f'"{ROOT / "NoctysAI.vbs"}"'
+    try:
+        if exe.exists() and subprocess.run([str(exe), "/essai"], timeout=15, creationflags=0x08000000).returncode == 0:
+            cible, args = str(exe), ""
+    except (OSError, subprocess.SubprocessError):
+        pass      # Windows refuse le programme (contrôle intelligent des applications) : script habituel
     ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{startup / 'NoctysAI.lnk'}');"
-          f"$s.TargetPath='wscript.exe';$s.Arguments='\"{ROOT / 'NoctysAI.vbs'}\"';$s.WorkingDirectory='{ROOT}';"
+          f"$s.TargetPath='{cible}';$s.Arguments='{args}';$s.WorkingDirectory='{ROOT}';"
           f"$ico='{ROOT / 'static' / 'agent.ico'}';if(Test-Path $ico){{$s.IconLocation=$ico}};$s.Save()")
     code, _ = I.capture(["powershell", "-NoProfile", "-Command", ps], timeout=30)
     state.progress(frac=1.0)

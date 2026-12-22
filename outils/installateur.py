@@ -2078,8 +2078,11 @@ class Installer:
         self.step_machine()
         self.step_donnees()
         self.step_python()
-        self.step_program("git", ["git"], "Git.Git", "Git", "https://git-scm.com/download/win", "warn",
-                          "non installé, seuls les plugins GitHub manqueront")
+        if not opt.get("git", True):
+            self.skipped("git")
+        else:
+            self.step_program("git", ["git"], "Git.Git", "Git", "https://git-scm.com/download/win", "warn",
+                              "non installé, seuls les plugins GitHub manqueront")
         self.step_ollama()
         if opt["docker"]:
             self.step_program("docker", ["docker"], "Docker.DockerDesktop", "Docker Desktop",

@@ -198,7 +198,14 @@
   }
 
   // ---------- Fenêtre « Nouveautés » ----------
+  // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "1.4",
+    ["🐈‍⬛", "Un vrai Setup", "Une seule fenêtre et un seul bouton. Le chat te suit du regard et se remplit pendant l'installation. Le modèle conseillé pour ta carte est déjà choisi, et le même Setup met à jour ou répare NoctysAI."],
+    ["🚪", "NoctysAI.exe", "L'icône ouvre maintenant un vrai programme, avec un écran d'ouverture dès le double-clic et une seule icône dans la barre des tâches."],
+    ["🪶", "Installation plus légère", "Docker, Git et Node.js ne s'installent plus sans te demander : tu les actives si tu en as besoin."],
+    ["🧹", "Désinstallation propre", "Depuis Paramètres → Applications, avec le choix de garder ou non tes conversations, ta mémoire et tes fichiers."],
+    "1.3",
     ["🧍", "Personnages 3D refaits à neuf", "Nouveau moteur (three.js et three-vrm) : couleurs et contours fidèles, cheveux et vêtements qui bougent, vrais gestes des bras, marche, danse. Il lit tous les .vrm, et les .glb de Mixamo, Ready Player Me ou Blender."],
     ["📚", "Tes personnages ne disparaissent plus", "Modèles et animations sont rangés dans ton dossier utilisateur, plus dans le navigateur : tu les retrouves partout, même après une mise à jour. Le personnage du bureau montre enfin celui que tu as choisi."],
     ["💃", "Animations Mixamo directement", "Télécharge un mouvement en .fbx et glisse-le dans Animations : aucune conversion. Les .bvh et .vrma marchent aussi, sur tous les personnages."],
@@ -208,8 +215,10 @@
     ["✈", "Telegram : ton IA dans ta poche", "Nouvelle page, désactivée par défaut (Réglages → Pages du menu). Écris, envoie une photo ou un vocal depuis ton téléphone. Le bot est privé : il ne répond qu'aux téléphones reliés avec un code. Il t'envoie aussi tes rappels et la fin des longues tâches."],
     ["🎮", "Un bot Discord plus malin", "Il regarde les images, connaît ce que tu lui apprends sur ton serveur, ignore qui tu veux et comprend !aide et !oublie. Si Discord refuse le jeton, il s'arrête et t'explique pourquoi."],
     ["⚡", "Vitesse réelle des modèles", "Le menu du modèle affiche la vitesse mesurée sur ton PC, et le tri « Les plus rapides » s'en sert."],
+    "1.2",
     ["🎮", "Discord : ton IA sur tes serveurs", "Nouvelle page, désactivée par défaut (Réglages → Pages du menu). Ton IA répond sur Discord avec un compte bot officiel : modèle au choix, personnalité, mémoire par salon, anti-spam et journal. Le jeton est chiffré."],
     ["🚀", "Publier en un clic", "Sur GitHub, onglet Actions → « Publication » → « Run workflow » : le Setup et le zip sont construits et publiés tout seuls."],
+    "1.1",
     ["🚀", "NoctysAI 1.1 sur GitHub", "Le code est publié sur github.com/imnoctys/NoctysAI. Chaque version y arrive avec Setup-NoctysAI.exe, le zip et leurs empreintes SHA-256, et ton NoctysAI se met à jour tout seul depuis là."],
     ["⚡", "Modèle par défaut rapide et polyvalent", "Qwen 3.5 9B sans filtre (ou NoctysIA:Uncensored-9B) devient le modèle conseillé et par défaut : il répond vite, utilise les outils, code et ne sature plus la carte. Les plus gros restent proposés (« tient tout juste »)."],
     ["🛠️", "Fini les plantages « EOF »", "Si le moteur plante, même avec un petit modèle, NoctysAI relance Ollama en mode compatibilité (sans Flash Attention) et le garde. Les défis prennent aussi un modèle qui tient sur la carte, et un plus léger après un plantage."],
@@ -438,20 +447,35 @@
       m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-label", "Nouveautés");
       const box = el("div", "news-box");
       const head = el("header", "news-head");
-      head.append(el("h2", "", "Nouveautés"), el("span", "news-v", "version " + v));
+      head.append(el("h2", "", "Nouveautés"), el("span", "news-v", "Version " + (d.release || v)));
       const grid = el("div", "news-grid");
-      NEWS.forEach(([i, t, d2], k) => {
-        const c = el("article", "news-item"); c.style.animationDelay = (k * 45) + "ms";
-        c.append(el("span", "news-ic", i), el("h3", "", t), el("p", "", d2)); grid.appendChild(c);
-      });
+      const groups = [];
+      NEWS.forEach(n => { if (typeof n === "string") groups.push([n]); else if (groups.length) groups[groups.length - 1].push(n); });
+      let shown = 0;
+      const more = el("button", "ghost news-more", "Versions précédentes"); more.type = "button";
+      const next = () => {
+        const g = groups[shown++]; if (!g) return;
+        if (shown > 1) grid.appendChild(el("h3", "news-sep", "Version " + g[0]));
+        // Le groupe « 1.1 » contient aussi tout l'historique d'avant la publication : ses 12 premières lignes suffisent
+        g.slice(1, 13).forEach(([i, t, d2], k) => {
+          const c = el("article", "news-item"); c.style.animationDelay = (k * 45) + "ms";
+          c.append(el("span", "news-ic", i), el("h3", "", t), el("p", "", d2)); grid.appendChild(c);
+        });
+        more.hidden = shown >= groups.length;
+      };
+      next();
+      more.addEventListener("click", () => { const y = grid.scrollHeight; next(); grid.scrollTo({ top: y - 8, behavior: "smooth" }); });
       const ok = el("button", "", "C'est parti"); ok.type = "button";
-      const close = () => { m.remove(); try { localStorage.setItem("newsSeen", v); } catch (_) {} };
+      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+      document.addEventListener("keydown", onKey, true);
+      const close = () => { document.removeEventListener("keydown", onKey, true); m.remove(); try { localStorage.setItem("newsSeen", v); } catch (_) {} };
       ok.addEventListener("click", close);
       m.addEventListener("mousedown", (e) => { if (e.target === m) close(); });
-      box.append(head, grid, ok);
+      const foot = el("footer", "news-foot"); foot.append(more, ok);
+      box.append(head, grid, foot);
       m.appendChild(box);
       document.body.appendChild(m);
-      ok.focus();
+      ok.focus({ preventScroll: true });
     }).catch(() => {});
   }
   window.showNews = showNews;

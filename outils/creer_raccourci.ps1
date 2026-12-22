@@ -14,6 +14,13 @@ $icoStable = Join-Path $icoDir 'NoctysAI.ico'
 if (Test-Path $ico) { Copy-Item $ico $icoStable -Force }
 if (-not (Test-Path $icoStable)) { $icoStable = $ico }
 
+# NoctysAI.exe (ecran d'ouverture, une seule icone dans la barre des taches) ; si Windows refuse de le lancer, NoctysAI.vbs
+$exe = Join-Path $Racine 'NoctysAI.exe'; $exeOk = $false
+if (Test-Path $exe) {
+    Unblock-File -LiteralPath $exe
+    try { $t = Start-Process -FilePath $exe -ArgumentList '/essai' -PassThru -Wait -ErrorAction Stop; $exeOk = ($t.ExitCode -eq 0) } catch {}
+}
+
 # Bureau : le vrai (OneDrive peut le deplacer) + l'ancien emplacement s'il est different et visible
 $bureaux = @([Environment]::GetFolderPath('Desktop'))
 $classique = Join-Path $env:USERPROFILE 'Desktop'
@@ -30,7 +37,9 @@ foreach ($b in $bureaux + @([Environment]::GetFolderPath('Programs'))) {
 }
 $faits = 0
 foreach ($chemin in $cibles) {
-    if ($SiAbsent -and (Test-Path $chemin)) {
+    $ancienneCible = $false
+    if (Test-Path $chemin) { $ancienneCible = $exeOk -and ($shell.CreateShortcut($chemin).TargetPath -like '*wscript.exe') }
+    if ($SiAbsent -and (Test-Path $chemin) -and -not $ancienneCible) {
         # Existe deja : on repare seulement l'icone si elle pointe vers un fichier disparu
         $r = $shell.CreateShortcut($chemin)
         $icoActuelle = ($r.IconLocation -split ',')[0]
@@ -38,14 +47,15 @@ foreach ($chemin in $cibles) {
         continue
     }
     $r = $shell.CreateShortcut($chemin)
-    $r.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
-    $r.Arguments = '"' + $vbs + '"'
+    if ($exeOk) { $r.TargetPath = $exe; $r.Arguments = '' }
+    else { $r.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'; $r.Arguments = '"' + $vbs + '"' }
     $r.WorkingDirectory = $Racine
     $r.IconLocation = "$icoStable,0"
     $r.Description = 'NoctysAI - ton IA locale'
     $r.Save()
     $faits++
 }
+if ($exeOk) { Start-Process -FilePath $exe -ArgumentList '/identite' -Wait }      # identite « NoctysAI.App » sur les raccourcis
 # Windows garde les anciennes icones en cache : on lui demande de les relire
 if ($faits -gt 0) { Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden }
 if (-not $Silencieux) { Write-Host "Icone 'NoctysAI' prete sur le bureau et dans le menu Demarrer." }

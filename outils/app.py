@@ -13,7 +13,7 @@ et au plus 2 processus de rendu.
 - Fermer la fenêtre arrête l'IA et libère la mémoire (ou la laisse tourner : lancement.json → "fermer": "arriere_plan").
 - Sans pywebview : fenêtre « app » de Chrome/Brave/Chromium (jamais Edge), sinon le navigateur par défaut.
 
-Lancement : NoctysAI.vbs (icône du bureau) → venv\\Scripts\\pythonw.exe outils\\app.py
+Lancement : NoctysAI.exe (icône du bureau ; NoctysAI.vbs en secours) → venv\\Scripts\\pythonw.exe outils\\app.py
 """
 from __future__ import annotations
 
@@ -98,6 +98,26 @@ def up(url: str, timeout: float = 1.5) -> bool:
         return False
 
 
+def app_hwnd() -> int:
+    """La fenêtre de l'application, et pas un dossier « NoctysAI » ouvert dans l'Explorateur (même titre)."""
+    import ctypes
+    from ctypes import wintypes
+    u32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _):
+        t, c = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
+        u32.GetWindowTextW(h, t, 64)
+        if t.value == "NoctysAI":
+            u32.GetClassNameW(h, c, 64)
+            if c.value != "CabinetWClass":
+                found.append(h)
+                return False
+        return True
+    u32.EnumWindows(each, 0)
+    return found[0] if found else 0
+
+
 # ---------- une seule instance ----------
 def single_instance() -> bool:
     if not IS_WIN:
@@ -107,7 +127,7 @@ def single_instance() -> bool:
     k32.CreateMutexW(None, False, "NoctysAI.App.Instance")
     if k32.GetLastError() == 183:   # ERROR_ALREADY_EXISTS : on ramène la fenêtre existante
         u32 = ctypes.windll.user32
-        hwnd = u32.FindWindowW(None, "NoctysAI")
+        hwnd = app_hwnd()
         if hwnd:
             u32.ShowWindow(hwnd, 9)   # SW_RESTORE
             u32.SetForegroundWindow(hwnd)
@@ -195,7 +215,7 @@ def save_geometry(win):
 
 def splash_url() -> str:
     f = ROOT / "static" / "demarrage.html"
-    return f.as_uri() if f.exists() else URL
+    return f"{f.as_uri()}?port={port()}" if f.exists() else URL
 
 
 def post(path: str, body: bytes = b"{}"):
@@ -217,7 +237,7 @@ def bring_front(win=None):
     if IS_WIN:
         import ctypes
         u32 = ctypes.windll.user32
-        hwnd = u32.FindWindowW(None, "NoctysAI")
+        hwnd = app_hwnd()
         if hwnd:
             u32.ShowWindow(hwnd, 9)
             u32.SetForegroundWindow(hwnd)
@@ -326,7 +346,7 @@ def run_webview() -> bool:
     g = geometry()
     first = URL if up(URL + "health") else splash_url()
     win = webview.create_window("NoctysAI", first, width=g["width"], height=g["height"], x=g.get("x"), y=g.get("y"),
-                                min_size=(820, 560), background_color="#05050a", text_select=True)
+                                min_size=(820, 560), background_color="#000000", text_select=True)
 
     state = {"quitting": False, "icon": None}
 
@@ -378,7 +398,7 @@ def set_window_icon(title: str):
         u = ctypes.windll.user32
         ico = str(ROOT / "static" / "agent.ico")
         for _ in range(20):
-            hwnd = u.FindWindowW(None, title)
+            hwnd = app_hwnd()
             if hwnd:
                 break
             time.sleep(0.15)

@@ -12,6 +12,7 @@ Discord : un bot officiel (compte « bot » créé sur discord.com/developers) p
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import random
 import re
@@ -41,11 +42,25 @@ DEFAULTS = {
     "typing": True,           # « est en train d'écrire… » pendant la génération
     "memory": 12,             # messages gardés par salon
     "autostart": False,       # relancer le bot au démarrage de NoctysAI
+    "knowledge": "",          # ce que le bot doit savoir (règles du serveur, horaires, projets…)
+    "blocked": [],            # identifiants d'utilisateurs ignorés
+    "images": True,           # regarder les images jointes (modèle qui lit les images)
 }
 
 
 class DiscordError(Exception):
     pass
+
+
+# Codes de fermeture après lesquels Discord interdit de se reconnecter : insister ferait bloquer le jeton
+FATAL_CLOSE = {
+    4004: "Jeton refusé par Discord (il a peut-être été régénéré).",
+    4010: "Connexion refusée par Discord.", 4011: "Ce bot est sur trop de serveurs pour une seule connexion.",
+    4012: "Version de l'API Discord refusée : mets NoctysAI à jour.", 4013: "Autorisations demandées invalides : mets NoctysAI à jour.",
+    4014: "Active « Message Content Intent » dans l'onglet Bot du portail développeur, puis redémarre le bot.",
+}
+IMAGE_HOSTS = ("https://cdn.discordapp.com/", "https://media.discordapp.net/")
+COMMANDS = "`!aide` cette aide, `!oublie` oublier la discussion de ce salon"
 
 
 def _clean_token(t: str) -> str:
@@ -73,11 +88,12 @@ def split_message(text: str, limit: int = 1900) -> list[str]:
 
 
 class DiscordBot:
-    def __init__(self, path: Path, llm=None, system_prompt=None, audit=None):
+    def __init__(self, path: Path, llm=None, system_prompt=None, audit=None, offline=None):
         self.path = Path(path)
         self.llm = llm
         self.system_prompt = system_prompt  # fonction () -> str (consignes de l'IA sans filtre)
         self.audit = audit                  # fonction (action, détail) -> None
+        self.offline = offline or (lambda: False)
         self.task: asyncio.Task | None = None
         self.state = "arrêté"
         self.error = ""
@@ -91,6 +107,7 @@ class DiscordBot:
         self._resume_url = ""
         self._stop = asyncio.Event()
         self._busy: set[str] = set()
+        self._acked = True
 
     # ---------- configuration ----------
     def _load(self) -> dict:
@@ -126,15 +143,16 @@ class DiscordBot:
             d["token"] = seal(t) if t else ""
             if not t:
                 self.me = {}
-        for k in ("enabled", "dm", "typing", "autostart"):
+        for k in ("enabled", "dm", "typing", "autostart", "images"):
             if k in p:
                 d[k] = bool(p[k])
         if "mode" in p and p["mode"] in ("mention", "salons", "tout"):
             d["mode"] = p["mode"]
-        if "channels" in p:
-            raw = p["channels"] if isinstance(p["channels"], list) else re.split(r"[\s,;]+", str(p["channels"]))
-            d["channels"] = [c for c in (str(x).strip() for x in raw) if re.fullmatch(r"\d{15,22}", c)][:50]
-        for k, n in (("model", 120), ("persona", 2000), ("name", 40)):
+        for k in ("channels", "blocked"):
+            if k in p:
+                raw = p[k] if isinstance(p[k], list) else re.split(r"[\s,;]+", str(p[k]))
+                d[k] = [c for c in (str(x).strip() for x in raw) if re.fullmatch(r"\d{15,22}", c)][:100]
+        for k, n in (("model", 120), ("persona", 2000), ("name", 40), ("knowledge", 6000)):
             if k in p:
                 d[k] = str(p[k] or "")[:n]
         if "per_minute" in p:
@@ -158,7 +176,7 @@ class DiscordBot:
         tok = self._token()
         if not tok:
             raise DiscordError("Aucun jeton de bot enregistré.")
-        headers = {"Authorization": f"Bot {tok}", "User-Agent": "NoctysAI (https://github.com/imnoctys/NoctysAI, 1.2)"}
+        headers = {"Authorization": f"Bot {tok}", "User-Agent": "NoctysAI (https://github.com/imnoctys/NoctysAI, 1.3)"}
         async with httpx.AsyncClient(timeout=20) as c:
             for _ in range(3):
                 r = await c.request(method, API + url, headers=headers, **kw)
@@ -182,6 +200,8 @@ class DiscordBot:
         d = self._load()
         if not d.get("enabled"):
             raise DiscordError("Active d'abord la page Discord (interrupteur en haut).")
+        if self.offline():
+            raise DiscordError("Le mode hors ligne est activé : NoctysAI n'ouvre aucune connexion.")
         if not self._token():
             raise DiscordError("Colle d'abord le jeton de ton bot.")
         if self.task and not self.task.done():
@@ -218,18 +238,27 @@ class DiscordBot:
         import websockets
         backoff = 2.0
         while not self._stop.is_set():
-            url = self._resume_url or GATEWAY
+            url, t0 = self._resume_url or GATEWAY, time.time()
             try:
                 async with websockets.connect(url, max_size=2 ** 23, open_timeout=20) as ws:
-                    backoff = 2.0
                     await self._session_loop(ws)
+                    backoff = 2.0
             except asyncio.CancelledError:
                 raise
             except DiscordError as e:
                 self.error, self.state = str(e), "erreur"
                 self._note(f"Arrêt : {e}")
                 return
-            except Exception as e:  # coupure réseau : on se reconnecte
+            except Exception as e:  # coupure réseau : on se reconnecte, sauf refus définitif
+                code = getattr(getattr(e, "rcvd", None), "code", None) or getattr(e, "code", None)
+                if code in FATAL_CLOSE:
+                    self.error, self.state = FATAL_CLOSE[code], "erreur"
+                    self._note(f"Arrêt : {self.error}")
+                    return
+                if code in (4007, 4009):   # session périmée : repartir d'une session neuve
+                    self._session, self._seq, self._resume_url = "", None, ""
+                if time.time() - t0 > 60:   # la connexion tenait : ce n'est qu'une coupure
+                    backoff = 2.0
                 self.state = "reconnexion…"
                 self._note(f"Connexion perdue ({type(e).__name__}), nouvelle tentative.")
             if self._stop.is_set():
@@ -254,6 +283,9 @@ class DiscordBot:
                 if msg.get("s") is not None:
                     self._seq = msg["s"]
                 op, t, data = msg.get("op"), msg.get("t"), msg.get("d")
+                if op == 11:
+                    self._acked = True
+                    continue
                 if op == 7:   # Discord demande une reconnexion
                     return
                 if op == 9:   # session invalide
@@ -281,16 +313,17 @@ class DiscordBot:
                     asyncio.create_task(self._on_message(data))
         finally:
             hb.cancel()
-        # La passerelle a fermé : codes 4004 (jeton), 4014 (intent non autorisé) = inutile de réessayer
-        code = getattr(ws, "close_code", None)
-        if code == 4004:
-            raise DiscordError("Jeton refusé par Discord.")
-        if code == 4014:
-            raise DiscordError("Active « Message Content Intent » dans l'onglet Bot du portail développeur, puis redémarre.")
+        if getattr(ws, "close_code", None) in FATAL_CLOSE:
+            raise DiscordError(FATAL_CLOSE[ws.close_code])
 
     async def _heartbeat(self, ws, interval: float) -> None:
         await asyncio.sleep(interval * random.random())
+        self._acked = True
         while True:
+            if not self._acked:            # Discord ne répond plus : connexion morte, on en ouvre une autre
+                await ws.close(4000)
+                return
+            self._acked = False
             await ws.send(json.dumps({"op": 1, "d": self._seq}))
             await asyncio.sleep(interval)
 
@@ -299,8 +332,9 @@ class DiscordBot:
         author = m.get("author") or {}
         if author.get("bot") or not self.me or author.get("id") == self.me.get("id"):
             return False
-        content = (m.get("content") or "").strip()
-        if not content:
+        if str(author.get("id")) in cfg.get("blocked", []):
+            return False
+        if not (m.get("content") or "").strip() and not m.get("attachments"):
             return False
         is_dm = not m.get("guild_id")
         if is_dm:
@@ -331,7 +365,9 @@ class DiscordBot:
                 "Réponds comme dans une vraie discussion Discord : naturel, court sauf si on te demande du détail, "
                 "markdown Discord autorisé, pas de formule d'assistant. Plusieurs personnes peuvent parler : chaque "
                 "message commence par le pseudo de son auteur. "
-                + (f"Ta personnalité : {cfg['persona']}" if cfg.get("persona") else "")).strip()
+                "Sur Discord tu peux seulement discuter : aucun outil, aucune action sur le PC. "
+                + (f"Ta personnalité : {cfg['persona']} " if cfg.get("persona") else "")
+                + (f"\n\nCe que tu sais du serveur, à utiliser quand c'est utile :\n{cfg['knowledge']}" if cfg.get("knowledge") else "")).strip()
 
     async def _on_message(self, m: dict) -> None:
         cfg = self._load()
@@ -345,6 +381,17 @@ class DiscordBot:
             if keep and text and not author.get("bot"):
                 hist.append({"role": "user", "content": f"{who} : {text[:1500]}"})
             return
+        if text.lower() in ("!oublie", "!reset", "!aide", "!help"):
+            forget = text.lower() in ("!oublie", "!reset")
+            if forget:
+                hist.clear()
+            if self._rate_ok(cfg):
+                self._sent.append(time.time())
+                try:
+                    await self._api("POST", f"/channels/{ch}/messages", json={"content": "C'est oublié." if forget else COMMANDS})
+                except DiscordError as e:
+                    self._note(f"Réponse impossible : {e}", channel=ch)
+            return
         if not self._rate_ok(cfg) or ch in self._busy:
             self._note(f"Message de {who} ignoré (limite de messages par minute).", channel=ch)
             return
@@ -354,9 +401,17 @@ class DiscordBot:
         try:
             if cfg.get("typing"):
                 typing = asyncio.create_task(self._typing(ch))
+            image = await self._image(m) if cfg.get("images") else None
+            if m.get("attachments") and not text:
+                text = "(image jointe)" if image else "(pièce jointe que tu ne peux pas ouvrir)"
             messages = [{"role": "system", "content": self._prompt(cfg, m)}, *(list(hist) if keep else []),
                         {"role": "user", "content": f"{who} : {text[:4000]}"}]
-            reply = await self.llm.chat(messages, model=cfg.get("model") or None, think=False)
+            if image:
+                past = "\n".join(h["content"][:300] for h in list(hist)[-6:])
+                reply = await self.llm.chat_with_images(f"{messages[0]['content']}\n\nDébut de la discussion :\n{past}\n\n"
+                                                        f"{who} envoie l'image jointe : {text[:2000]}", [image])
+            else:
+                reply = await self.llm.chat(messages, model=cfg.get("model") or None, think=False)
             reply = re.sub(r"(?s)<think>.*?</think>", "", reply or "").strip()
             # Jamais de mention de masse envoyée par l'IA
             reply = reply.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere")
@@ -374,11 +429,22 @@ class DiscordBot:
             if self.audit:
                 self.audit("discord_reply", f"salon {ch}, {len(reply)} caractères")
         except Exception as e:
-            self._note(f"Réponse impossible : {e}", channel=ch)
+            self._note(f"Réponse impossible : {e or type(e).__name__}", channel=ch)
         finally:
             if typing:
                 typing.cancel()
             self._busy.discard(ch)
+
+    async def _image(self, m: dict) -> str | None:
+        """Première image jointe (8 Mo au plus, serveurs de fichiers de Discord uniquement), en base64."""
+        for a in m.get("attachments") or []:
+            url = str(a.get("url", ""))
+            if str(a.get("content_type", "")).startswith("image/") and int(a.get("size") or 0) <= 8_000_000 and url.startswith(IMAGE_HOSTS):
+                async with httpx.AsyncClient(timeout=30) as c:
+                    r = await c.get(url)
+                if r.status_code == 200 and len(r.content) <= 8_000_000:
+                    return base64.b64encode(r.content).decode()
+        return None
 
     async def _typing(self, ch: str) -> None:
         try:

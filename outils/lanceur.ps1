@@ -124,7 +124,14 @@ try {
 # ---------- 3. Docker ----------
 Step 3 'Docker (sandbox et machine virtuelle)'
 $dockerUp = $false
-if (Get-Command docker -ErrorAction SilentlyContinue) { & docker info *> $null; $dockerUp = ($LASTEXITCODE -eq 0) }
+# « docker info » peut rester bloque longtemps : seulement si Docker tourne, et 4 secondes au plus
+if ((Get-Command docker -ErrorAction SilentlyContinue) -and (Get-Process -Name 'com.docker.backend' -ErrorAction SilentlyContinue)) {
+    try {
+        $di = Start-Process -FilePath 'docker' -ArgumentList 'info' -WindowStyle Hidden -PassThru
+        $null = $di.Handle
+        if ($di.WaitForExit(4000)) { $dockerUp = ($di.ExitCode -eq 0) } else { $di.Kill() }
+    } catch {}
+}
 if ($dockerUp) { Say 'ok' 'Docker deja en marche.' }
 elseif (Get-Process -Name 'Docker Desktop', 'com.docker.backend' -ErrorAction SilentlyContinue) {
     Say 'ok' 'Docker Desktop demarre deja (on ne le relance pas).'
@@ -140,11 +147,16 @@ Say 'info' 'Images de la sandbox et de la VM : mises a jour en arriere-plan (jou
 Step 4 'Environnement Python'
 $envLog = Join-Path $Root 'logs\environnement.log'
 if ($Silent) {
-    & cmd.exe /c ('"' + (Join-Path $Root 'setup_env.bat') + '"') *> $envLog
+    # Redirige par cmd : PowerShell transformerait chaque ligne d'information en fausse erreur
+    $ep = Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -PassThru -ArgumentList ('/c ""' + (Join-Path $Root 'setup_env.bat') + '" > "' + $envLog + '" 2>&1"')
+    $null = $ep.Handle
+    $ep.WaitForExit()
+    $envCode = $ep.ExitCode
 } else {
     & cmd.exe /c ('"' + (Join-Path $Root 'setup_env.bat') + '"')
+    $envCode = $LASTEXITCODE
 }
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Py)) {
+if ($envCode -ne 0 -or -not (Test-Path $Py)) {
     Say 'fail' "L'environnement Python n'est pas pret."
     if ($Silent) { Show-AgentError "Le lancement a echoue pendant la preparation de Python. Le journal va s'ouvrir : l'erreur est a la fin." $envLog }
     else { Read-Host '  Appuie sur Entree pour fermer' }

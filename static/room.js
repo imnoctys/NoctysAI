@@ -171,6 +171,10 @@
     SPOTS.bureau = { x: chair.x, z: chair.z, yaw: PI, pose: "assis", seat: seatOf(chair, 0.47), via: [chair.x, chair.z + 0.6] };
     SPOTS.pouf = { x: pouf.x, z: pouf.z, yaw: 0.45, pose: "assis", seat: seatOf(pouf, /ottoman/i.test(seatSlug) ? 0.38 : 0.44), via: [pouf.x + 0.5, pouf.z + 0.45] };
     SPOTS.etagere = { x: shelf.x + (shelf.w || 0.4) / 2 + 0.55, z: shelf.z, yaw: -PI / 2 };
+    // meuble retiré ou pas encore chargé : il s'adapte (debout au bureau, à genoux par terre) au lieu de flotter
+    if (!got.lit) { SPOTS.lit = { x: -1.7, z: -1.1, yaw: 0.6, pose: "dort" }; SPOTS.bord_lit = { x: -1.7, z: -1.1, yaw: 0.6, pose: "assis_sol" }; }
+    if (!got.chaise) SPOTS.bureau = { x: desk.x, z: desk.z + desk.d / 2 + 0.32, yaw: PI };
+    if (!got.pouf) SPOTS.pouf = { x: 0.1, z: 0.9, yaw: 0.45, pose: "assis_sol" };
     SPOTS.plante = { x: plant.x - 0.25, z: plant.z + 0.7, yaw: Math.atan2(0.25, -0.7) };
     notify();
   }
@@ -211,7 +215,9 @@
   const listeners = new Set();
   const notify = () => listeners.forEach(f => { try { f(st); } catch (_) {} });
 
+  let asked = false;
   function roomState() {
+    if (!asked) { asked = true; loadProps(); }   // les meubles arrivent quel que soit l'endroit où la chambre s'affiche
     if (!LAY) LAY = layout();
     const s = sky();
     const dyn = { sky: { color: s.sky, em: s.em },

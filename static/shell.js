@@ -189,7 +189,7 @@
   // ---------- Titre de la page ----------
   const titleEl = $("#page-title");
   const TAB_NAMES = { control: "Centre de contrôle", system: "Système", accounts: "Comptes", chat: "Chat", tasks: "Tâches", memory: "Mémoire", extensions: "Extensions", files: "Fichiers",
-                      vm: "Machine virtuelle", aistore: "Marketplace IA", library: "Bibliothèque", models: "Modèles", code: "Personnalisation", settings: "Réglages", discord: "Discord" };
+                      vm: "Machine virtuelle", aistore: "Marketplace IA", library: "Bibliothèque", models: "Modèles", code: "Personnalisation", settings: "Réglages", discord: "Discord", telegram: "Telegram" };
   let currentTab = "chat";
   function updateTitle() {
     const text = currentTab === "chat"

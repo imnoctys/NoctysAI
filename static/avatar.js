@@ -138,13 +138,13 @@
       ["chapeau", "Chapeau"], ["couronne", "Couronne"], ["aureole", "Auréole"], ["cornes", "Cornes"], ["oreilles_chat", "Oreilles de chat"], ["antenne", "Antenne"],
       ["noeud", "Nœud"], ["fleur", "Fleur"], ["boucles", "Boucles d'oreilles"], ["collier", "Collier"], ["echarpe", "Écharpe"], ["masque", "Masque de nuit"], ["taches", "Taches de rousseur"], ["joues", "Joues roses"], ["cicatrice", "Cicatrice"], ["monocle", "Monocle"]],
     expression: [["neutre", "Neutre"], ["sourire", "Souriante"], ["joie", "Joyeuse"], ["malice", "Malicieuse"], ["serieux", "Sérieuse"], ["timide", "Timide"], ["surprise", "Surprise"], ["blase", "Blasée"]],
-    bg: [["aucun", "Transparent"], ["theme", "Couleurs du thème"], ["nuit", "Nuit"], ["aube", "Aube"], ["ocean", "Océan"], ["foret", "Forêt"], ["neon", "Néon"], ["studio", "Studio photo"], ["sakura", "Sakura"], ["espace", "Espace"]],
+    bg: [["aucun", "Transparent"], ["theme", "Couleurs du thème"], ["nuit", "Nuit"], ["aube", "Aube"], ["ocean", "Océan"], ["foret", "Forêt"], ["neon", "Néon"], ["studio", "Studio photo"], ["sakura", "Sakura"], ["espace", "Espace"], ["neige", "Neige"], ["pluie", "Pluie"], ["image", "Mon image…"]],
   };
   const DEFAULT = { name: "Nyx", kind: "humain", skin: "#f8d0b4", faceShape: "ovale", headSize: 1, jaw: 1, cheek: 1,
     eyeShape: "mignon", eyeColor: "#8e6bbf", eyeSize: 1, eyeGap: 1, eyeY: 0, brows: "naturels", browColor: "", nose: "petit", noseSize: 1,
     mouthW: 1, lipColor: "#c8696b", lipThick: 1, hair: "carre", hairColor: "#3a2416", hairShine: 0.5, beard: "aucune",
     outfit: "sweat", outfitColor: "#7c3aed", outfitColor2: "#f5f5f5", acc: ["casque"], accColor: "#1f2937", expression: "sourire",
-    bg: "theme", toon: true, rim: "#9b8cff", light: "#fff5ea", track: 1, blink: 1, energy: 1, subtitles: true, autoSpeak: false, model: "", frame: "buste" };
+    bg: "theme", toon: true, rim: "#9b8cff", light: "#fff5ea", track: 1, blink: 1, energy: 1, subtitles: true, autoSpeak: false, model: "", frame: "auto", adapt: true };
   const PRESETS = [
     { name: "Nyx", desc: "Assistante au casque", over: {} },
     { name: "Léo", desc: "Lunettes et chemise", over: { skin: "#e0a882", hair: "court", hairColor: "#1c1410", eyeShape: "amande", eyeColor: "#3b2a20", outfit: "chemise", outfitColor: "#f5f5f5", outfitColor2: "#2563eb", acc: ["lunettes_carrees"], beard: "courte", faceShape: "carre", expression: "sourire", lipColor: "#a0474f" } },
@@ -179,11 +179,22 @@
   // =============================================================== personnage
   let A = Object.assign({}, DEFAULT);
   try { Object.assign(A, JSON.parse(localStorage.getItem("avatarCfg") || "{}")); } catch (_) {}
-  const saveCfg = () => { try { localStorage.setItem("avatarCfg", JSON.stringify(A)); } catch (_) {} };
+  const modern = () => { if (A.frame === "buste" && !A.frameChosen) A.frame = "auto"; }; modern();   // avant la 1.3, « buste » était imposé
+  // Le personnage choisi est aussi gardé par le serveur : toutes les fenêtres (et celle du bureau) montrent le même
+  const share = (at) => fetch("/personnage3d", { method: "POST", headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: JSON.stringify({ at, avatarCfg: A, avatarTune: TUNE, voiceProfile: localStorage.getItem("voiceProfile") || "" }) }).catch(() => {});
+  const saveCfg = () => { const at = Date.now(); try { localStorage.setItem("avatarCfg", JSON.stringify(A)); localStorage.setItem("avatarAt", String(at)); } catch (_) {} share(at); };
+  async function syncCfg() {
+    let r; try { r = await (await fetch("/personnage3d", { cache: "no-store" })).json(); } catch (_) { return; }
+    const mine = +(localStorage.getItem("avatarAt") || 0);
+    if (r.avatarCfg && r.at > mine) {
+      A = Object.assign({}, DEFAULT, r.avatarCfg); modern(); TUNE = r.avatarTune || {};
+      try { localStorage.setItem("avatarCfg", JSON.stringify(A)); localStorage.setItem("avatarTune", JSON.stringify(TUNE)); localStorage.setItem("avatarAt", String(r.at)); if (r.voiceProfile && window.AVATAR_EMBED) localStorage.setItem("voiceProfile", r.voiceProfile); } catch (_) {}
+    } else if (!window.AVATAR_EMBED && localStorage.getItem("avatarCfg") && (!r.at || mine > r.at)) share(mine || 1);
+  }
   // Réglages propres à chaque modèle importé (lèvres, suivi, cadrage, sens)
   let TUNE = {}; try { TUNE = JSON.parse(localStorage.getItem("avatarTune") || "{}"); } catch (_) {}
   const tuneOf = (id) => Object.assign({ lip: 1, track: 1, zoom: 1, y: 0, flip: false }, TUNE[id] || {});
-  const saveTune = (id, t) => { TUNE[id] = t; try { localStorage.setItem("avatarTune", JSON.stringify(TUNE)); } catch (_) {} };
+  const saveTune = (id, t) => { TUNE[id] = t; try { localStorage.setItem("avatarTune", JSON.stringify(TUNE)); } catch (_) {} saveCfg(); };
 
   // État animé
   const S = { yaw: 0, pitch: 0, gx: 0, gy: 0, open: 0, wide: 0.5, blink: 0, nextBlink: 2, breath: 0, mood: null, moodUntil: 0, busy: false, talk: 0, wave: 0 };
@@ -274,6 +285,8 @@
   window.handleExtraEvent = function (msg) {
     try {
       const t = msg && msg.type;
+      if (t === "tool_start" && msg.payload) { const n = String(msg.payload.tool || ""); S.toolG = /python|code|shell|file|write|edit|terminal|git|install/i.test(n) ? "ordinateur" : /search|web|research|read|doc|librar|memory/i.test(n) ? "lire" : /music|spotify/i.test(n) ? "rythme" : "reflechir"; S.toolUntil = performance.now() + 15000; }
+      if (t === "stream_start" || t === "error") S.toolUntil = 0;
       if (t === "thinking_chunk" || t === "tool_start" || t === "thought") { S.busy = true; S.mood = "reflexion"; S.moodUntil = performance.now() + 2500; }
       else if (t === "stream_start") { S.mood = null; S.busy = false; }
       else if (t === "error") { S.mood = "triste"; S.moodUntil = performance.now() + 4000; }
@@ -290,7 +303,9 @@
     if (/\?\s*$/.test(t.trim())) return "timide";
     return "sourire";
   }
-  addEventListener("agent-idle", () => { S.busy = false;
+  addEventListener("agent-idle", () => { S.busy = false; S.toolUntil = 0; const w1 = performance.now(); const md = moodNow(), pickG = (l) => l[Math.floor(Math.random() * l.length)];
+    const rg = md === "joie" ? pickG(["applaudir", "victoire", "rythme", "coeur", "courage"]) : md === "surprise" ? "surprise" : md === "triste" ? "timide" : md === "timide" ? "pointer" : Math.random() < 0.3 ? "oui" : "";
+    if (rg && A.adapt !== false) doGesture(rg, 2800); void w1;
     { const w0 = [...document.querySelectorAll("#chat .msg-wrap.agent .bubble")].pop(); S.mood = moodFromText(w0 && (w0.dataset.raw || w0.innerText)); }
     S.moodUntil = performance.now() + 2600;
     // La voix ne parle toute seule QUE si tu l'as demandé : mode voix, ou « Lire chaque réponse » coché (avatar ou réglages)
@@ -299,6 +314,37 @@
       let auto = false; try { auto = !!JSON.parse(localStorage.getItem("uiPrefs") || "{}").autoSpeak; } catch (_) {}
       if (w && !auto && !(window.VoiceMode && window.VoiceMode.on())) { const b = w.querySelector(".bubble"); window.Speech.speak(b.dataset.raw || b.innerText, w.querySelector('[data-act="speak"]')); }
     } });
+
+  const moodNow = () => { const w = [...document.querySelectorAll("#chat .msg-wrap.agent .bubble")].pop(); return w ? moodFromText(w.dataset.raw || w.innerText) : ""; };
+  // =============================================================== adaptation à ce qui se passe
+  // Son corps suit ce que fait l'IA (elle code, elle lit, elle réfléchit), toi (tu écris, tu t'absentes), la musique et l'heure ;
+  // sa lumière suit le thème et le moment de la journée.
+  const doGesture = (g, ms) => { S.doG = g; S.doUntil = performance.now() + (ms || 3000); };
+  let lastAct = performance.now(), playing = false;
+  ["pointermove", "keydown", "wheel", "pointerdown"].forEach(ev => addEventListener(ev, () => { const t = performance.now(); if (t - lastAct > 300000) { S.doG = "saluer"; S.doUntil = t + 3200; } lastAct = t; }, { passive: true }));
+  setInterval(async () => { if (!on || document.hidden || window.AVATAR_EMBED || A.adapt === false) return; try { playing = !!(await (await fetch("/music/now")).json()).playing; } catch (_) { playing = false; } }, 12000);
+  function bodyFor(c) {
+    if (c.adapt === false) return { idle: true };
+    const t = performance.now(), g = (x) => ({ pose: "debout", gesture: x });
+    if (S.talk) return { pose: "debout" };
+    if (t < (S.toolUntil || 0)) return g(S.toolG);
+    if (S.busy) return g("reflechir");
+    if (t < (S.doUntil || 0)) return g(S.doG);
+    if (window.VoiceMode && window.VoiceMode.on && window.VoiceMode.on()) return g("ecouter");
+    if (playing) return g("rythme");
+    if (t - lastAct > 600000) return g("somnole");
+    return { idle: true };
+  }
+  const themeRim = () => { const m = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(); return /^#[0-9a-f]{6}$/i.test(m) ? m : null; };
+  let tint = { at: 0 };
+  function lightFor(c) {
+    if (c.adapt === false) return { rim: hex(c.rim), color: hex(c.light) };
+    if (performance.now() - tint.at > 3000) {
+      const h = new Date().getHours() + new Date().getMinutes() / 60, k = h >= 21 || h < 6 ? [0.86, 0.88, 1] : h >= 17.5 || h < 8 ? [1, 0.93, 0.86] : [1, 1, 1];
+      tint = { at: performance.now(), color: hex(c.light).map((v, i) => v * k[i]), rim: hex(c.rim === DEFAULT.rim ? themeRim() || c.rim : c.rim) };
+    }
+    return tint;
+  }
 
   // =============================================================== dessin du personnage
   // État animé commun au personnage dessiné et aux modèles importés
@@ -603,19 +649,28 @@
           const again = el("button", "btn-sm", "Réessayer"); again.type = "button";
           again.addEventListener("click", () => { failed.delete(c.model); tries[c.model] = 0; key = null; build(); }); em.appendChild(again);
         } else em.innerHTML = "<b>Choisis ton personnage</b><span>Des personnages VRM gratuits (style VRoid) qui parlent, clignent et te suivent des yeux.</span>";
+        if (window.AVATAR_EMBED) { em.innerHTML = "<b>Aucun personnage choisi</b><span>Choisis-en un dans NoctysAI : il apparaîtra ici tout seul.</span>"; cv.after(em); cur = { stop() { em.remove(); } }; onInfo && onInfo(null); return; }
         const go = el("button", lastErr ? "btn-ghost-sm" : "btn-sm", "Ouvrir le marketplace 3D"); go.type = "button";
         go.addEventListener("click", () => window.Market && window.Market.open("reco"));
         em.appendChild(go); cv.after(em);
+        // personnages déjà présents dans Téléchargements, sur le Bureau ou dans Documents : un clic suffit
+        fetch("/avatars/local", { headers: { "X-Agent-UI": "1" } }).then(r => r.json()).then(r => { const l = (r.items || []).filter(x => /\.vrm$/i.test(x.name)).slice(0, 4); if (!l.length || !em.isConnected || window.AVATAR_EMBED) return;
+          em.appendChild(el("span", "", "Déjà sur ton PC :")); l.forEach(x => { const b = el("button", "btn-ghost-sm", x.title || x.name.replace(/\.vrm$/i, "")); b.type = "button"; b.addEventListener("click", () => { b.disabled = true; b.textContent = "Import…"; importLocalPath(x.path, true); }); em.appendChild(b); }); }).catch(() => {});
         cur = { stop() { em.remove(); } }; onInfo && onInfo(null); return;
       }
       const loading = el("div", "av-loading", "Chargement du modèle…"); cv.after(loading);
       try {
         const rec = await window.VRM.store.get(want);
-        if (!rec) throw new Error("Modèle introuvable (supprimé ?).");
+        if (!rec) {   // absent de la bibliothèque : on prend un autre personnage, ou on propose d'en choisir un
+          loading.remove(); const other = (await window.VRM.store.list())[0];
+          if (A.model === want) { A.model = other ? other.id : ""; if (!window.AVATAR_EMBED) saveCfg(); }
+          failed.set(want, "Il n'est plus dans ta bibliothèque."); key = null; return;
+        }
         if (!alive || key !== want) { loading.remove(); return; }
-        const v = window.VRM.View(cv, rec.buf, { anim: (dt, canvasEl) => animFor(dt, canvasEl, cfgFn()), light: () => { const cc = cfgFn(); return { rim: hex(cc.rim), color: hex(cc.light) }; },
+        const v = window.VRM.View(cv, rec.buf, { anim: (dt, canvasEl) => animFor(dt, canvasEl, cfgFn()), light: () => lightFor(cfgFn()),
           frame: () => cfgFn().frame || "buste", toon: () => cfgFn().toon !== false, playAnim: () => cfgFn().playAnim !== false,
-          tune: () => tuneOf(want), room: extra.room || null, orbit: extra.orbit,
+          tune: () => tuneOf(want), room: extra.room ? () => { const r = extra.room(); return r && (r.pose || "debout") === "debout" && performance.now() < (S.doUntil || 0) ? Object.assign({}, r, { gesture: S.doG }) : r; } : null, body: extra.body || (() => bodyFor(cfgFn())),
+          backdrop: () => { const b = extra.frame ? "" : cfgFn().bg; return window.VRM.DECORS.includes(b) ? b : ""; }, orbit: extra.orbit,
           onSnapshot: (url) => { if (!rec.thumbLocal) { rec.thumbLocal = true; window.VRM.store.update(want, { thumb: url, thumbLocal: true }).then(() => document.dispatchEvent(new CustomEvent("avatar-models-changed"))); } } });
         cur = v;
         const info = await v.ready;
@@ -643,17 +698,26 @@
   let on = false, win = null, view = null, winRoom = localStorage.getItem("avatarRoom") === "1";
   function paintRoomBtn() { if (!win) return; win.classList.toggle("room-host", winRoom); win.classList.toggle("in-room", winRoom); const b = win.querySelector("[data-a=room]"); b && b.classList.toggle("on", winRoom); }
   const winRoomFn = () => (winRoom && window.Room ? window.Room.roomState() : null);
-  function paintBg(node, c) { node.style.background = c.bg === "aucun" ? "transparent" : (BG[c.bg] || BG.theme); }
+  // ton image en décor : réduite et gardée sur ce PC
+  function pickBg(done) {
+    const f = el("input"); f.type = "file"; f.accept = "image/*";
+    f.addEventListener("change", async () => {
+      try { const im = await createImageBitmap(f.files[0]), k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        localStorage.setItem("avatarBgImg", c.toDataURL("image/jpeg", 0.8)); done(); } catch (_) { toast("Cette image n'a pas pu être lue.", "error"); }
+    }); f.click();
+  }
+  function paintBg(node, c) { node.style.background = c.bg === "aucun" ? "transparent" : c.bg === "image" && localStorage.getItem("avatarBgImg") ? `center / cover no-repeat url("${localStorage.getItem("avatarBgImg")}")` : (BG[c.bg] || BG.theme); }
   function buildWin() {
     win = el("div", "av-win");
     win.innerHTML = `<div class="av-bar"><b class="av-name"></b><span class="av-state"></span><span class="av-sp"></span>
       <button type="button" data-a="room" title="Sa chambre 3D (elle y vit sa vie)">🏠</button><button type="button" data-a="size" title="Taille">⤢</button><button type="button" data-a="studio" title="Personnaliser">✎</button><button type="button" data-a="market" title="Marketplace 3D : changer de modèle">🛒</button><button type="button" data-a="voice" title="Studio voix">🔊</button><button type="button" data-a="close" title="Quitter le mode 3D">×</button></div>
       <canvas class="av-canvas" aria-label="Avatar 3D de l'IA"></canvas><div class="av-sub" aria-live="polite"></div>
-      <div class="av-hint">Glisser : tourner · molette : zoom · clic droit : monter / descendre · double-clic : recentrer</div>`;
+      <div class="av-hint">Glisser : tourner · molette : zoom</div>`;
     document.body.appendChild(win);
     const sizes = ["s", "m", "l", "xl"];
     win.dataset.size = localStorage.getItem("avatarSize") || "m";
-    win.querySelector("[data-a=size]").addEventListener("click", () => { const i = (sizes.indexOf(win.dataset.size) + 1) % sizes.length; win.dataset.size = sizes[i]; localStorage.setItem("avatarSize", sizes[i]); });
+    win.querySelector("[data-a=size]").addEventListener("click", () => { const i = (sizes.indexOf(win.dataset.size) + 1) % sizes.length; win.dataset.size = sizes[i]; localStorage.setItem("avatarSize", sizes[i]); setTimeout(keepIn, 260); });
+    addEventListener("resize", keepIn);
     win.querySelector("[data-a=studio]").addEventListener("click", studio);
     win.querySelector("[data-a=room]").addEventListener("click", () => { winRoom = !winRoom; localStorage.setItem("avatarRoom", winRoom ? "1" : "0"); paintRoomBtn(); });
     paintRoomBtn();
@@ -661,7 +725,7 @@
     win.querySelector("[data-a=voice]").addEventListener("click", () => window.VoiceStudio && window.VoiceStudio.open(`Bonjour, je suis ${A.name}. Tu m'entends bien ?`));
     win.querySelector("[data-a=close]").addEventListener("click", () => setOn(false));
     // Double-clic sur le personnage : recentrer la caméra (le bouton ✎ ouvre la personnalisation)
-    win.addEventListener("click", (e) => { const c = e.target.closest(".av-canvas"); if (c && !c._dragMoved) { S.mood = "joie"; S.moodUntil = performance.now() + 1500; } });
+    win.addEventListener("click", (e) => { const c = e.target.closest(".av-canvas"); if (c && !c._dragMoved) { S.mood = "joie"; S.moodUntil = performance.now() + 2200; doGesture(["rire", "saluer", "coeur", "surprise", "timide", "tourner"][Math.floor(Math.random() * 6)], 2400); } });
     // Glisser un fichier .vrm / .glb sur l'avatar : il est importé et utilisé tout de suite
     win.addEventListener("dragover", (e) => { e.preventDefault(); win.classList.add("drop"); });
     win.addEventListener("dragleave", () => win.classList.remove("drop"));
@@ -682,6 +746,13 @@
     addEventListener("voice-chunk", (e) => { if (A.subtitles) { sub.textContent = e.detail.text; sub.classList.add("on"); } });
     addEventListener("voice-end", () => { sub.classList.remove("on"); });
   }
+  // la fenêtre reste toujours entièrement visible : changement de taille, d'écran ou de résolution
+  function keepIn() {
+    if (!win || win.hidden) return; const r = win.getBoundingClientRect();
+    if (r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight) return;
+    win.style.right = win.style.bottom = "auto";
+    win.style.left = Math.max(8, Math.min(r.left, innerWidth - r.width - 8)) + "px"; win.style.top = Math.max(8, Math.min(r.top, innerHeight - r.height - 8)) + "px";
+  }
   function paintWin() {
     if (!win) return;
     win.querySelector(".av-name").textContent = A.name || "IA";
@@ -692,7 +763,7 @@
     on = !!v; localStorage.setItem("avatarOn", on ? "1" : "0");
     document.documentElement.classList.toggle("avatar-on", on);
     btn && btn.classList.toggle("on", on);
-    if (on) { if (!win) buildWin(); paintWin(); win.hidden = false; if (!view) view = View(win.querySelector(".av-canvas"), () => A, null, { room: winRoomFn });
+    if (on) { if (!win) buildWin(); paintWin(); win.hidden = false; keepIn(); if (!view) view = View(win.querySelector(".av-canvas"), () => A, null, { room: winRoomFn });
       if (!A.model && window.VRM) window.VRM.store.list().then(l => { if (!A.model && !l.length && window.Market) firstModel(); else if (!A.model && l.length) { A.model = l[0].id; saveCfg(); } }).catch(() => {}); }
     else if (win) { win.hidden = true; if (view) { view.stop(); view = null; } }
   }
@@ -826,8 +897,10 @@
       x.addEventListener("click", async () => { if (!confirm(`Supprimer « ${m.name} » de l'app ?`)) return; await window.VRM.store.del(m.id); if (draft.model === m.id) draft.model = ""; if (A.model === m.id) { A.model = ""; saveCfg(); } refresh(); });
       b.append(u, x); row.appendChild(b); });
     cur.appendChild(row);
-    const fr = el("div", "av-chips"); [["visage", "Cadrage visage"], ["buste", "Buste"], ["corps", "Corps entier"]].forEach(([k, l]) => { const b = el("button", "av-chip" + ((draft.frame || "buste") === k ? " on" : ""), l); b.type = "button"; b.addEventListener("click", () => { draft.frame = k; tab("models"); }); fr.appendChild(b); });
+    const fr = el("div", "av-chips"); [["auto", "Cadrage automatique"], ["visage", "Visage"], ["buste", "Buste"], ["corps", "Corps entier"]].forEach(([k, l]) => { const b = el("button", "av-chip" + ((draft.frame || "auto") === k ? " on" : ""), l); b.type = "button"; b.addEventListener("click", () => { draft.frame = k; draft.frameChosen = true; tab("models"); }); fr.appendChild(b); });
     cur.appendChild(fr);
+    const ad = el("label", "av-adapt"), ac = el("input"); ac.type = "checkbox"; ac.checked = draft.adapt !== false; ac.addEventListener("change", () => { draft.adapt = ac.checked; });
+    ad.append(ac, el("span", "", "S'adapter à ce qui se passe : ses gestes suivent l'IA, toi, la musique et l'heure ; sa lumière suit le thème")); cur.appendChild(ad);
     // --- importer
     const im = sec("Importer un modèle (.vrm VRoid, .glb)");
     const drop = el("label", "av-drop"); drop.innerHTML = "<b>Glisse ici un .vrm, .glb, .zip, .gltf ou .obj</b><span>ou clique pour le choisir (plusieurs fichiers d'un dossier, c'est possible aussi). Le modèle est trouvé dans l'archive et branché sur l'IA : lèvres, clignements, regard, émotions.</span>";
@@ -906,7 +979,7 @@
     const sec = (title) => { const s = el("section", "av-sec"); s.appendChild(el("h4", "", title)); box.appendChild(s); return s; };
     const set = (key, v) => { draft[key] = v; refresh(); };
     const chips = (title, key, list) => { const s = sec(title); const w = el("div", "av-chips");
-      list.forEach(([id, label]) => { const b = el("button", "av-chip" + (draft[key] === id ? " on" : ""), label); b.type = "button"; b.addEventListener("click", () => set(key, id)); w.appendChild(b); }); s.appendChild(w); };
+      list.forEach(([id, label]) => { const b = el("button", "av-chip" + (draft[key] === id ? " on" : ""), label); b.type = "button"; b.addEventListener("click", () => key === "bg" && id === "image" ? pickBg(() => set(key, id)) : set(key, id)); w.appendChild(b); }); s.appendChild(w); };
     const swatches = (title, key, list) => { const s = sec(title); const w = el("div", "av-sw");
       list.forEach(cl => { const b = el("button", "av-swatch" + (String(draft[key]).toLowerCase() === cl.toLowerCase() ? " on" : "")); b.type = "button"; b.style.background = cl; b.title = cl; b.setAttribute("aria-label", "Couleur " + cl); b.addEventListener("click", () => set(key, cl)); w.appendChild(b); });
       const pick = el("input"); pick.type = "color"; pick.value = /^#[0-9a-f]{6}$/i.test(draft[key]) ? draft[key] : "#888888"; pick.title = "Couleur personnalisée";
@@ -944,7 +1017,7 @@
       opt("autoSpeak", "Lire chaque réponse à voix haute en mode 3D"); opt("subtitles", "Sous-titres sous l'avatar");
       const v = el("button", "btn-secondary btn-sm", "Régler la voix (studio voix)"); v.type = "button"; v.addEventListener("click", () => window.VoiceStudio && window.VoiceStudio.open()); s.appendChild(v);
     }
-    if (k === "scene") { chips("Fond", "bg", C.bg); swatches("Lumière principale", "light", ["#fff5ea", "#ffffff", "#ffe2b8", "#d6e4ff", "#ffd1f0", "#c8ffd9"]); swatches("Lumière de contour", "rim", ["#9b8cff", "#00d4ff", "#ff4fd8", "#ffb84f", "#7cff9b", "#ffffff", "#000000"]);
+    if (k === "scene") { chips("Décor", "bg", C.bg);  swatches("Lumière principale", "light", ["#fff5ea", "#ffffff", "#ffe2b8", "#d6e4ff", "#ffd1f0", "#c8ffd9"]); swatches("Lumière de contour", "rim", ["#9b8cff", "#00d4ff", "#ff4fd8", "#ffb84f", "#7cff9b", "#ffffff", "#000000"]);
       const s = sec("Rendu"); const l = el("label", "av-opt"); const i = el("input"); i.type = "checkbox"; i.checked = !!draft.toon; i.addEventListener("change", () => { draft.toon = i.checked; }); l.append(i, el("span", "", "Style dessin animé (ombres en aplats)")); s.appendChild(l); }
     if (k === "saved") {
       const list = JSON.parse(localStorage.getItem("avatarSaved") || "[]");
@@ -986,12 +1059,16 @@
     use(id) { if (st && st.classList.contains("visible")) { draft.model = id; modelInfo = null; refresh(); } else { A.model = id; saveCfg(); paintWin(); if (!on) setOn(true); } },
     current: () => (st && st.classList.contains("visible") ? draft.model : A.model),
     portrait: (cfg) => portrait(Object.assign({}, DEFAULT, cfg || A)), catalog: C, presets: PRESETS, config: () => A, speakTest: (t) => queueText(t, 1),
-    rename(n) { if (n) { A.name = String(n).slice(0, 40); saveCfg(); paintWin(); } }, react(mood, ms) { S.mood = mood; S.moodUntil = performance.now() + (ms || 2500); } };
+    rename(n) { if (n) { A.name = String(n).slice(0, 40); saveCfg(); paintWin(); } }, react(mood, ms) { S.mood = mood; S.moodUntil = performance.now() + (ms || 2500); },
+    gesture(g, ms) { doGesture(g, ms || 4000); S.mood = /rire|applau|coeur|victoire|dans|tourn|courage|salu/.test(g) ? "joie" : g === "surprise" ? "surprise" : S.mood; S.moodUntil = performance.now() + (ms || 4000); } };
   // Le deuxième écran affiche le même personnage dans sa propre toile
   // extra.frame : cadrage imposé (« corps » pour le personnage sur le bureau), fond transparent
   // premier lancement : un vrai personnage gratuit (VRoid, CC0) plutôt qu'une silhouette ; le marketplace reste à un clic
   async function firstModel() {
-    if (localStorage.getItem("avatarFirstModel")) return window.Market.open("reco");
+    // déjà proposé une fois, ou des personnages sont déjà sur ce PC : la fenêtre les propose, rien ne s'ouvre tout seul
+    if (localStorage.getItem("avatarFirstModel")) return;
+    const here = await fetch("/avatars/local", { headers: { "X-Agent-UI": "1" } }).then(r => r.json()).catch(() => ({}));
+    if ((here.items || []).some(x => /\.vrm$/i.test(x.name))) return;
     localStorage.setItem("avatarFirstModel", "1");
     if (typeof toast === "function") toast("Je télécharge un personnage gratuit (Sendagaya Shino, CC0, VRoid) en attendant que tu choisisses le tien dans le marketplace 🛒.", "info");
     try { await window.Market.useItem({ source: "vroid", id: "vroid/beta/Sendagaya_Shino.vrm", name: "Sendagaya Shino", author: "VRoid Project",
@@ -1001,6 +1078,7 @@
   window.Avatar.mount = (canvas, extra) => View(canvas, () => (extra && extra.frame ? Object.assign({}, A, { frame: extra.frame, bg: "aucun" }) : A), null, extra);
   window.Avatar.animState = S;
   window.Avatar.state = S;
+  syncCfg(); setInterval(() => { if (!document.hidden) syncCfg(); }, window.AVATAR_EMBED ? 4000 : 20000);
   addEventListener("storage", (e) => { if (e.key === "avatarCfg" && e.newValue) { try { A = Object.assign({}, DEFAULT, JSON.parse(e.newValue)); } catch (_) {} } });
   if (!window.AVATAR_EMBED && localStorage.getItem("avatarOn") === "1") setTimeout(() => setOn(true), 300);
 })();

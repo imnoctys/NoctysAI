@@ -495,7 +495,7 @@ def detect_hardware() -> dict:
     smi = shutil.which("nvidia-smi")
     if smi:
         try:
-            out = subprocess.run([smi, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=6).stdout
+            out = subprocess.run([smi, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, errors="replace", timeout=6).stdout
             line = out.strip().splitlines()[0]
             name, mem = [x.strip() for x in line.split(",")[:2]]
             hw["gpu"], hw["vram_gb"] = name, round(float(mem) / 1024, 1)

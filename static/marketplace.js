@@ -64,7 +64,7 @@
     ["BOOTH : animations .vrma gratuites", "https://booth.pm/en/search/vrma?max_price=0", "Le plus grand choix (créateurs japonais). Gratuites ou payantes, licence sur chaque fiche. VRoid y offre un pack officiel de 7 animations."],
     ["BOOTH : catégorie 3D Motion", "https://booth.pm/en/browse/3D%20Motion%20%26%20Animation", "Toutes les animations 3D vendues sur BOOTH."],
     ["VRoid Hub", "https://hub.vroid.com/", "Teste des .vrma sur des personnages dans le « Photo Booth »."],
-    ["Mixamo (Adobe)", "https://www.mixamo.com/", "Des milliers de mouvements gratuits (compte Adobe). Télécharge en FBX puis convertis en .glb (Blender : Importer FBX → Exporter glTF)."],
+    ["Mixamo (Adobe)", "https://www.mixamo.com/", "Des milliers de mouvements gratuits (compte Adobe). Télécharge en FBX et importe le fichier ici : aucune conversion."],
     ["Format VRM Animation", "https://vrm.dev/en/vrma/", "Documentation officielle et applications compatibles."],
   ];
   async function renderAnims(alt) {
@@ -76,7 +76,7 @@
     const paintMine = async () => {
       const all = window.Character ? (await window.Character.list()).sort((a, b) => a.name.localeCompare(b.name, "fr")) : [];
       list.innerHTML = "";
-      if (!all.length) list.appendChild(el("p", "mk-empty", "Aucune animation : importe un .vrma ci-dessous ou depuis un des sites."));
+      if (!all.length) list.appendChild(el("p", "mk-empty", "Aucune animation : importe un .vrma ou un .fbx de Mixamo ci-dessous ou depuis un des sites."));
       all.forEach(r => { const row = el("div", "mk-arow"); row.append(el("span", "", "🎞"), el("b", "", r.name), el("small", "", `${(r.dur || 0).toFixed(1)} s`));
         const b = (t, ti, fn) => { const x = el("button", "btn-ghost-sm", t); x.type = "button"; x.title = ti; x.addEventListener("click", fn); row.appendChild(x); };
         b("▶", "Jouer", () => { if (window.Avatar && !window.Avatar.on()) window.Avatar.on(true); window.Character.playClip(r, false); });
@@ -86,8 +86,8 @@
       ROLES.forEach(([k, rx, n]) => { const ok = all.some(a => rx.test(a.name)); roles.appendChild(el("span", "mk-role" + (ok ? " ok" : ""), (ok ? "✓ " : "· ") + n)); });
     };
     paintMine();
-    const imp = el("label", "mk-drop2"); const fi = el("input"); fi.type = "file"; fi.multiple = true; fi.accept = ".vrma,.glb"; fi.hidden = true;
-    imp.append(fi, el("b", "", "＋ Importer des .vrma ou .glb"), el("small", "", "Glisse-les ici, ou clique"));
+    const imp = el("label", "mk-drop2"); const fi = el("input"); fi.type = "file"; fi.multiple = true; fi.accept = ".vrma,.fbx,.bvh,.glb"; fi.hidden = true;
+    imp.append(fi, el("b", "", "＋ Importer des .vrma, .fbx, .bvh ou .glb"), el("small", "", "Glisse-les ici, ou clique"));
     fi.addEventListener("change", async () => { await window.Character.importClips([...fi.files]); paintMine(); });
     imp.addEventListener("dragover", (e) => { e.preventDefault(); imp.classList.add("over"); }); imp.addEventListener("dragleave", () => imp.classList.remove("over"));
     imp.addEventListener("drop", async (e) => { e.preventDefault(); imp.classList.remove("over"); await window.Character.importClips([...e.dataTransfer.files]); paintMine(); });
@@ -98,13 +98,13 @@
     const known = new Set((await window.Character.list().catch(() => [])).map(x => x.name));
     const paintDl = async (auto) => {
       const r = await api("/anims/local").catch(() => ({ items: [] })); dlist.innerHTML = "";
-      const items = (r.items || []).filter(x => !known.has(x.name.replace(/\.(vrma|glb)$/i, "")));
+      const items = (r.items || []).filter(x => !known.has(x.name.replace(/\.(vrma|glb|fbx|bvh)$/i, "")));
       if (!items.length) dlist.appendChild(el("p", "mk-empty", "Rien de nouveau. Télécharge une animation sur un site : elle apparaîtra ici toute seule."));
       for (const it of items.slice(0, 12)) { const row = el("div", "mk-arow"); row.append(el("span", "", "⬇"), el("b", "", it.name), el("small", "", new Date(it.ts * 1000).toLocaleDateString("fr-FR")));
         const go = el("button", "btn-sm", "Importer"); go.type = "button";
         go.addEventListener("click", async () => { go.disabled = true; const res = await fetch("/anims/local/file?path=" + encodeURIComponent(it.path), { headers: { "X-Agent-UI": "1" } });
           if (!res.ok) { go.disabled = false; return toast("Fichier refusé.", "error"); } const buf = await res.arrayBuffer();
-          await window.Character.importClips([new File([buf], it.name)]); known.add(it.name.replace(/\.(vrma|glb)$/i, "")); paintMine(); paintDl(); });
+          await window.Character.importClips([new File([buf], it.name)]); known.add(it.name.replace(/\.(vrma|glb|fbx|bvh)$/i, "")); paintMine(); paintDl(); });
         row.appendChild(go); dlist.appendChild(row); }
     };
     paintDl(); animWatch = setInterval(() => { if (root.classList.contains("visible") && SEC === "anims") paintDl(true); }, 6000);

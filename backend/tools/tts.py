@@ -630,9 +630,14 @@ class TTS:
                 msg = d.get("message") if isinstance(d, dict) else str(d)
             except Exception:
                 msg = r.text[:200]
-            if "quota" in (msg or "").lower():
+            low = (msg or "").lower()
+            if "quota" in low:
                 msg = "quota gratuit du mois épuisé. L'IA repasse sur une autre voix."
-            return {"error": f"ElevenLabs : {msg}", "quota": "quota" in (msg or "").lower()}
+            plan = "library voice" in low or "paid" in low or "upgrade your subscription" in low or "free users" in low
+            if plan:
+                msg = ("cette voix vient de la bibliothèque, réservée aux abonnements payants d'ElevenLabs. Avec un compte gratuit, "
+                       "prends une voix de l'onglet « Mes voix ». L'IA repasse sur une autre voix en attendant.")
+            return {"error": f"ElevenLabs : {msg}", "quota": plan or "quota" in low}
         j = r.json()
         words = []
         al = j.get("alignment") or {}

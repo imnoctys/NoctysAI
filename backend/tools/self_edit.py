@@ -89,7 +89,7 @@ class SelfEditTools:
                 if node:
                     tmp = self.backups_dir / "_verif.js"
                     tmp.write_text(content, encoding="utf-8")
-                    r = subprocess.run([node, "--check", str(tmp)], capture_output=True, text=True, timeout=30,
+                    r = subprocess.run([node, "--check", str(tmp)], capture_output=True, text=True, errors="replace", timeout=30,
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                     tmp.unlink(missing_ok=True)
                     if r.returncode != 0:
@@ -194,7 +194,7 @@ class SelfEditTools:
         env = dict(os.environ, AGENT_IMPORT_CHECK="1")
         try:
             r = subprocess.run([sys.executable, str(self.root / "backend" / "main.py")], cwd=str(self.root), env=env,
-                               capture_output=True, text=True, timeout=120,
+                               capture_output=True, text=True, errors="replace", timeout=120,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except subprocess.TimeoutExpired:
             return "le serveur modifié ne finit pas de se charger (plus de 2 minutes)"

@@ -22,7 +22,7 @@ def running() -> bool:
         return False
     for image in ("Docker Desktop.exe", "com.docker.backend.exe"):
         try:
-            out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {image}", "/NH"], capture_output=True, text=True,
+            out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {image}", "/NH"], capture_output=True, text=True, errors="replace",
                                  timeout=10, creationflags=NO_WINDOW).stdout
             if image.lower() in out.lower():
                 return True

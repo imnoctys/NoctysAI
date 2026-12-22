@@ -156,11 +156,11 @@ class VMControl:
 
     def _container_state(self) -> tuple[bool, str]:
         """(existe, id de l'image utilisée) du conteneur de la VM, même arrêté."""
-        r = _run(["docker", "inspect", "-f", "{{.Image}}", self.container_name], capture_output=True, text=True)
+        r = _run(["docker", "inspect", "-f", "{{.Image}}", self.container_name], capture_output=True, text=True, errors="replace")
         return r.returncode == 0, r.stdout.strip()
 
     def _image_id(self) -> str:
-        r = _run(["docker", "image", "inspect", "-f", "{{.Id}}", self.image], capture_output=True, text=True)
+        r = _run(["docker", "image", "inspect", "-f", "{{.Id}}", self.image], capture_output=True, text=True, errors="replace")
         return r.stdout.strip() if r.returncode == 0 else ""
 
     def start(self) -> str:
@@ -172,11 +172,11 @@ class VMControl:
         # du navigateur), sauf si l'image a été reconstruite entre-temps.
         exists, used_image = self._container_state()
         if exists and used_image and used_image == self._image_id():
-            r = _run(["docker", "start", self.container_name], capture_output=True, text=True)
+            r = _run(["docker", "start", self.container_name], capture_output=True, text=True, errors="replace")
             if r.returncode == 0:
                 time.sleep(3)
                 return f"VM redémarrée telle que tu l'avais laissée. Accès direct : {url}"
-        _run(["docker", "rm", "-f", self.container_name], capture_output=True, text=True)
+        _run(["docker", "rm", "-f", self.container_name], capture_output=True, text=True, errors="replace")
         cmd = [
             "docker", "run", "-d", "--name", self.container_name, "--hostname", "vm-ia",
             # 127.0.0.1 : le bureau (sans mot de passe) n'est joignable que depuis ce PC, pas du réseau local
@@ -208,15 +208,15 @@ class VMControl:
 
     def stop(self) -> str:
         self._forget()
-        _run(["docker", "stop", "-t", "5", self.container_name], capture_output=True, text=True)
+        _run(["docker", "stop", "-t", "5", self.container_name], capture_output=True, text=True, errors="replace")
         return "VM arrêtée. Tout est conservé (programmes installés, fichiers, sessions) pour la prochaine fois."
 
     def reset(self, wipe_home: bool = False) -> str:
         """Repart d'une VM neuve. wipe_home=True efface aussi le dossier personnel /root (sauf vm_shared)."""
         self._forget()
-        _run(["docker", "rm", "-f", self.container_name], capture_output=True, text=True)
+        _run(["docker", "rm", "-f", self.container_name], capture_output=True, text=True, errors="replace")
         if wipe_home:
-            _run(["docker", "volume", "rm", "-f", self.home_volume], capture_output=True, text=True)
+            _run(["docker", "volume", "rm", "-f", self.home_volume], capture_output=True, text=True, errors="replace")
         started = self.start()
         what = "VM et dossier personnel remis à neuf" if wipe_home else "VM remise à neuf (dossier personnel conservé)"
         return f"{what}. {started}"
@@ -332,13 +332,13 @@ class VMControl:
         code = None
         while time.time() < deadline:
             r = _run(["docker", "exec", self.container_name, "cat", f"/tmp/run_{run_id}.done"],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, errors="replace")
             if r.returncode == 0 and r.stdout.strip():
                 code = r.stdout.strip()
                 break
             time.sleep(0.5)
         out = _run(["docker", "exec", self.container_name, "bash", "-c", f"tail -c 8000 /tmp/run_{run_id}.log"],
-                             capture_output=True, text=True).stdout
+                             capture_output=True, text=True, errors="replace").stdout
         if code is None:
             return (f"Toujours en cours après {timeout} s (la commande continue dans la VM).\n"
                     f"Sortie jusqu'ici :\n{out}")
@@ -395,7 +395,7 @@ class VMControl:
         err = self._ensure_running()
         if err:
             return err
-        r = _run(["docker", "cp", host_path, f"{self.container_name}:{vm_path}"], capture_output=True, text=True)
+        r = _run(["docker", "cp", host_path, f"{self.container_name}:{vm_path}"], capture_output=True, text=True, errors="replace")
         return f"Copié dans la VM : {vm_path}" if r.returncode == 0 else f"Erreur : {r.stderr.strip()}"
 
     def copy_from_vm(self, vm_path: str, host_path: str) -> str:
@@ -403,7 +403,7 @@ class VMControl:
         if err:
             return err
         Path(host_path).parent.mkdir(parents=True, exist_ok=True)
-        r = _run(["docker", "cp", f"{self.container_name}:{vm_path}", host_path], capture_output=True, text=True)
+        r = _run(["docker", "cp", f"{self.container_name}:{vm_path}", host_path], capture_output=True, text=True, errors="replace")
         return "ok" if r.returncode == 0 else f"Erreur : {r.stderr.strip()}"
 
     def windows(self) -> str:

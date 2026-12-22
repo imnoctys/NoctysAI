@@ -84,7 +84,7 @@ modelRoleSelect.addEventListener("change", async (e) => {
 
 // ---------- Statut live ----------
 async function refreshStatus() {
-  if (window.AgentNet?.isDown()) return;
+  if (window.AgentNet?.isDown() || document.hidden) return;
   try {
     const res = await fetch("/status");
     const s = await res.json();
@@ -114,7 +114,8 @@ async function refreshStatus() {
   }
 }
 refreshStatus();
-setInterval(refreshStatus, 5000);
+setInterval(refreshStatus, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStatus(); });
 
 // ---------- Chat + flux d'activité (partagé avec les tâches de fond) ----------
 // Les réponses du serveur peuvent être une erreur au lieu de la liste attendue :

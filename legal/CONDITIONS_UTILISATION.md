@@ -63,7 +63,7 @@ NoctysAI peut se connecter à des services de tiers, à ta demande :
 - Hugging Face, Ollama, VRoid Hub, GitHub ;
 - les moteurs de recherche ;
 - les API de modèles en ligne (avec ta clé) ;
-- Spotify, Discord.
+- Spotify, Discord, Telegram.
 
 Leurs conditions et leurs politiques de confidentialité s'appliquent. Les auteurs de NoctysAI ne contrôlent ni ces services ni les contenus qui y sont publiés.
 

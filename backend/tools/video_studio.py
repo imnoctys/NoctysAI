@@ -79,7 +79,7 @@ def wrap(text: str, width: int) -> str:
 
 
 def media_duration(ff: str, path: Path) -> float:
-    r = subprocess.run([ff, "-hide_banner", "-i", str(path)], capture_output=True, text=True, creationflags=NO_WINDOW)
+    r = subprocess.run([ff, "-hide_banner", "-i", str(path)], capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW)
     m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", r.stderr)
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
 
@@ -148,7 +148,7 @@ class VideoStudio:
                 cmd = [ff, "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-i", str(img), "-i", str(aud), "-vf", vf,
                        "-t", f"{dur:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
                        "-ar", "48000", "-af", "apad", "-shortest", str(seg)]
-                r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, creationflags=NO_WINDOW)
+                r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW)
                 if r.returncode != 0:
                     return {"error": f"Montage de l'image {i + 1} impossible : {r.stderr[-300:]}"}
                 seg_files.append(seg)
@@ -162,7 +162,7 @@ class VideoStudio:
             joined = work / "joined.mp4"
             r = await asyncio.to_thread(subprocess.run, [ff, "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0",
                                                          "-i", "liste.txt", "-c", "copy", "joined.mp4"],
-                                        capture_output=True, text=True, cwd=str(work), creationflags=NO_WINDOW)
+                                        capture_output=True, text=True, errors="replace", cwd=str(work), creationflags=NO_WINDOW)
             if r.returncode != 0:
                 return {"error": "Assemblage impossible : " + r.stderr[-300:]}
             inputs, filters, amap = ["-i", "joined.mp4"], [], "0:a"
@@ -180,7 +180,7 @@ class VideoStudio:
                     cmd += ["-filter_complex", filters[0]]
                 cmd += ["-map", "0:v", "-map", amap, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
                         "-movflags", "+faststart", str(final.resolve())]
-                r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, cwd=str(work), creationflags=NO_WINDOW)
+                r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, errors="replace", cwd=str(work), creationflags=NO_WINDOW)
                 if r.returncode != 0:
                     burn_subs = False
                     subs_note = " (sous-titres en piste séparée : ce FFmpeg ne sait pas les incruster)"
@@ -191,7 +191,7 @@ class VideoStudio:
                     cmd += ["-filter_complex", filters[0]]
                 cmd += ["-map", "0:v", "-map", amap, "-map", f"{sidx}:s", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-c:s", "mov_text",
                         "-metadata:s:s:0", "language=fre", "-movflags", "+faststart", str(final.resolve())]
-                r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, cwd=str(work), creationflags=NO_WINDOW)
+                r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, errors="replace", cwd=str(work), creationflags=NO_WINDOW)
                 if r.returncode != 0:
                     return {"error": "Finalisation impossible : " + r.stderr[-300:]}
             dur = await asyncio.to_thread(media_duration, ff, final)

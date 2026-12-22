@@ -27,7 +27,7 @@ NoctysAI se connecte à Internet seulement dans ces cas :
 - **Recherche web** demandée par toi ou par l'IA : la requête part vers le moteur de recherche (par exemple DuckDuckGo) et les pages consultées.
 - **Téléchargement de modèles** : Ollama, Hugging Face. **Marketplace** : Hugging Face, VRoid Hub, Sketchfab, catalogues d'extensions.
 - **Vérification des mises à jour** : tes Téléchargements, et GitHub si tu as réglé un dépôt.
-- **Services que tu connectes toi-même** : API de modèles en ligne, Spotify, Discord, messagerie, comptes. Ils reçoivent ce qui est nécessaire au service demandé, selon leurs propres conditions.
+- **Services que tu connectes toi-même** : API de modèles en ligne, Spotify, Discord, Telegram, messagerie, comptes. Ils reçoivent ce qui est nécessaire au service demandé, selon leurs propres conditions.
 - **Voix neuronales Edge**, si tu les utilises : le texte à prononcer est envoyé au service de synthèse de Microsoft. Les voix locales (Piper, Kokoro) ne sortent pas.
 - **Mode hors ligne** (Réglages) : coupe tout ce qui n'est pas nécessaire.
 

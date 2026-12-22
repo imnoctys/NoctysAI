@@ -27,6 +27,9 @@ Pour un modèle, une voix ou un modèle 3D, vérifie toujours la licence affich�
 | NumPy | BSD-3-Clause |
 | pywebview | BSD-3-Clause |
 | Ollama | MIT |
+| three.js (rendu 3D) | MIT |
+| @pixiv/three-vrm (personnages VRM) | MIT |
+| Draco, Basis Universal (décodage 3D) | Apache-2.0 |
 | Microsoft Edge WebView2 Runtime | conditions de Microsoft |
 | Docker Desktop | conditions de Docker, abonnement payant pour les grandes entreprises |
 

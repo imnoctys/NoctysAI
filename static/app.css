@@ -6009,3 +6009,22 @@ div.dc-err { padding: 0.6rem 0.8rem; border-radius: 10px; margin-top: 0.6rem; bo
 .dc-inner .mob-box h3 { font-size: 1rem; }
 .dc-inner .dc-steps a { color: var(--accent-soft); }
 .dc-check input { accent-color: var(--accent); }
+
+/* ---------- Page Telegram ---------- */
+.tg-phone { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
+.tg-code { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.tg-code strong { font-size: 1.9rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+.dc-line > a { color: var(--accent-soft); align-self: center; }
+.dc-inner input, .dc-inner select, .dc-inner textarea { min-width: 0; max-width: 100%; }
+.dc-line input { min-width: min(220px, 100%); }
+.dc-inner .btn-sm:not(.primary) { background: var(--panel-raised); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
+.dc-inner .btn-sm.danger { color: var(--danger); }
+.dc-inner .btn-sm:not(.primary):hover { background: var(--hover); }
+
+/* Personnage 3D : centré dans sa fenêtre, qui s'adapte à l'écran */
+.av-win { grid-template-columns: minmax(0, 1fr); }
+.av-win[data-size="l"] { width: min(400px, 100vw - 16px); height: min(480px, 100vh - 16px); }
+.av-win[data-size="xl"] { width: min(620px, 100vw - 16px); height: min(720px, 100vh - 16px); }
+.av-adapt { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; margin-top: 0.5rem; cursor: pointer; }
+.av-win.room-host { position: fixed; }   /* « .room-host » la sortait de sa place en mode chambre */
+.ch-gestes { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: 0.6rem 0; } .ch-gestes b { flex-basis: 100%; }

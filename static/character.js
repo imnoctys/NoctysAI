@@ -24,15 +24,11 @@
     fill(body, close, m); return m;
   }
 
-  // ================================================================ animations (IndexedDB)
-  const DB = "noctys-anims";
-  const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("clips", { keyPath: "id" }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const tx = async (mode, fn) => { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("clips", mode); const st = t.objectStore("clips"); const out = fn(st); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
-  const clipsAll = () => tx("readonly", st => st.getAll());
-  const clipPut = (rec) => tx("readwrite", st => st.put(rec));
-  const clipDel = (id) => tx("readwrite", st => st.delete(id));
+  // ================================================================ animations (bibliothèque du serveur)
+  const clipsAll = () => window.VRM.clips.list();
+  const clipDel = (id) => window.VRM.clips.del(id);
   const parsed = {};
-  async function clipFor(rec) { if (!parsed[rec.id]) parsed[rec.id] = window.VRM.parseClip(rec.buf.slice(0), rec.name); return parsed[rec.id]; }
+  async function clipFor(rec) { if (!parsed[rec.id]) parsed[rec.id] = await window.VRM.parseClip(await window.VRM.clips.file(rec.id), rec.name); return parsed[rec.id]; }
   // Animation choisie pour une action de la chambre (« danser » → ton clip préféré)
   const ROLES = [["", "—"], ["danser", "Danser"], ["saluer", "Saluer"], ["s_etirer", "S'étirer"], ["reflechir", "Réfléchir"], ["repos", "Au repos"], ["joie", "Joie"], ["triste", "Tristesse"]];
   const roleMap = () => { try { return JSON.parse(localStorage.getItem("animRoles") || "{}"); } catch (_) { return {}; } };
@@ -44,6 +40,8 @@
     const rec = all.find(r => r.name.toLowerCase() === n) || all.find(r => r.name.toLowerCase().includes(n) || n.includes(r.name.toLowerCase()));
     if (rec) { window.VRM.play(await clipFor(rec), loop); return true; }
     // pas d'animation importée : un geste de la chambre qui ressemble
+    const G = (window.VRM.GESTES || []).find(([id, l]) => n.includes(id.replace(/_/g, " ")) || n.includes(l.toLowerCase().replace(/[ !]+$/, ""))) || ([[/ri[rst]|rigol|mdr/, "rire"], [/clap|applau|bravo/, "applaudir"], [/c[œo]e?ur|love|aime/, "coeur"], [/victo|gagn|peace/, "victoire"], [/tourn|pirouet/, "tourner"], [/surpr|choqu/, "surprise"], [/timid|g[êe]n/, "timide"], [/courage|allez|force/, "courage"], [/r[ée]v[ée]r|incline/, "reverence"], [/point|montre/, "pointer"], [/b[âa]ill|fatig/, "bailler"], [/salu|coucou|bonjour|wave/, "saluer"], [/dans|dance/, "danser"]].find(([rx]) => rx.test(n)) || [])[1];
+    const gid = Array.isArray(G) ? G[0] : G; if (gid && window.Avatar && window.Avatar.gesture) { window.Avatar.gesture(gid, loop || gid === "danser" ? 12000 : 4500); return true; }
     const map = [[/dans/, "danser"], [/salu|coucou|bonjour/, "saluer"], [/assi|chaise/, "lire"], [/dor|sieste/, "dormir"], [/r[ée]fl[ée]ch/, "reflechir"], [/[ée]tir/, "s_etirer"]];
     const g = map.find(([rx]) => rx.test(n)); if (g && window.Room) window.Room.do(g[1]);
     return false;
@@ -52,9 +50,9 @@
     let ok = 0;
     for (const f of files) {
       try {
-        const buf = await f.arrayBuffer(); const nm = f.name.replace(/\.(vrma|glb|gltf)$/i, "");
-        const c = window.VRM.parseClip(buf.slice(0), nm);
-        await clipPut({ id: "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: nm, buf, dur: c.dur, bones: c.bones, added: Date.now() });
+        const buf = await f.arrayBuffer(); const nm = f.name.replace(/\.(vrma|glb|fbx|bvh)$/i, "");
+        const c = await window.VRM.parseClip(buf, nm);
+        await window.VRM.clips.put({ name: nm, file: f.name, dur: c.dur, bones: c.bones, added: Date.now() }, buf);
         ok++;
       } catch (e) { say(`${f.name} : ${e.message}`, "error"); }
     }
@@ -62,9 +60,9 @@
   }
   function animPanel() {
     dialog("Animations", "ch-anims", async (body) => {
-      const intro = el("p", "ch-note", "Importe des animations .vrma (format officiel VRM, par exemple les packs gratuits de VRoid Hub) ou .glb avec un squelette Mixamo. Elles marchent sur tous tes personnages. Tu peux aussi demander à l'IA : « danse ! ».");
-      const drop = el("label", "ch-drop"); const fi = el("input"); fi.type = "file"; fi.accept = ".vrma,.glb"; fi.multiple = true; fi.hidden = true;
-      drop.append(fi, el("span", "", "💃"), el("b", "", "Importer des animations"), el("small", "", ".vrma ou .glb — glisse-les ici"));
+      const intro = el("p", "ch-note", "Importe des animations .vrma (format officiel VRM, par exemple les packs gratuits de VRoid Hub), Mixamo (.fbx, directement), .bvh ou .glb. Elles marchent sur tous tes personnages. Tu peux aussi demander à l'IA : « danse ! ».");
+      const drop = el("label", "ch-drop"); const fi = el("input"); fi.type = "file"; fi.accept = ".vrma,.fbx,.bvh,.glb"; fi.multiple = true; fi.hidden = true;
+      drop.append(fi, el("span", "", "💃"), el("b", "", "Importer des animations"), el("small", "", ".vrma, .fbx (Mixamo), .bvh ou .glb : glisse-les ici"));
       const list = el("div", "ch-alist");
       const paint = async () => {
         list.innerHTML = ""; const all = (await clipsAll()).sort((a, b) => a.name.localeCompare(b.name, "fr"));
@@ -91,12 +89,15 @@
       // Où trouver des animations (gratuites) : on ouvre la page, tu télécharges le fichier, puis tu le glisses ici
       const shop = el("div", "ch-shop"); shop.appendChild(el("b", "", "Bibliothèque d'animations gratuites"));
       [["VRoid — pack officiel de 7 animations .vrma", "https://vroid.booth.pm/items/5512385", "Salut, danse, pose… format VRM officiel, gratuit (pixiv)."],
-       ["Mixamo (Adobe) — des milliers de mouvements", "https://www.mixamo.com/", "Gratuit avec un compte Adobe : télécharge en FBX → convertis en .glb (Blender), squelette Mixamo reconnu."],
+       ["Mixamo (Adobe) — des milliers de mouvements", "https://www.mixamo.com/", "Gratuit avec un compte Adobe : télécharge en FBX, puis glisse le fichier ici. Aucune conversion."],
        ["BOOTH — animations VRMA de créateurs", "https://booth.pm/fr/search/VRMA", "Beaucoup gratuites ; vérifie la licence de chaque pack."],
        ["VRoid Hub", "https://hub.vroid.com/", "Personnages VRM ; certaines pages proposent des animations."]].forEach(([t, u, d]) => {
         const a = el("a", "ch-shop-row"); a.href = u; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "", t), el("small", "", d)); shop.appendChild(a); });
-      body.append(intro, drop, list, stop, shop); paint();
+      // gestes intégrés : rien à importer, ils marchent sur tous les personnages
+      const own = el("div", "ch-gestes"); own.appendChild(el("b", "", "Gestes intégrés"));
+      (window.VRM.GESTES || []).forEach(([id, l]) => { const g = el("button", "btn-ghost-sm", l); g.type = "button"; g.addEventListener("click", () => { window.VRM.stop(); if (!window.Avatar.on()) window.Avatar.on(true); window.Avatar.gesture(id, id === "danser" ? 15000 : 5000); }); own.appendChild(g); });
+      body.append(intro, own, drop, list, stop, shop); paint();
     });
   }
 

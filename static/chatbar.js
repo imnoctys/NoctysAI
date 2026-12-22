@@ -112,7 +112,7 @@
     b.dataset.search = (m.name + " " + short(m.name) + " " + (m.title || "")).toLowerCase();
     const sc = m.scores || {};
     const unc = !!m.uncensored || /abliterat|uncensored|noctysia|dolphin|hermes/i.test(m.name);
-    Object.assign(b.dataset, { speed: sc.speed || Math.max(5, 100 - (m.size_gb || 0) * 5), iq: Math.round(((sc.chat || 0) + (sc.code || 0) + (sc.reasoning || 0)) / 3) || Math.min(95, 30 + (m.size_gb || 0) * 4),
+    Object.assign(b.dataset, { tps: m.tps || 0, speed: sc.speed || Math.max(5, 100 - (m.size_gb || 0) * 5), iq: Math.round(((sc.chat || 0) + (sc.code || 0) + (sc.reasoning || 0)) / 3) || Math.min(95, 30 + (m.size_gb || 0) * 4),
       size: m.size_gb || 0, unc: unc ? "1" : "", vision: (m.vision || sc.vision > 0) ? "1" : "", code: (sc.code || 0) >= 70 ? "1" : "", fitok: m.fit && m.fit.level === "gpu" ? "1" : "" });
     const ic = mk("span", "mm-ic"); ic.appendChild(logo(m.name, 30));
     const body = mk("span", "mm-body");
@@ -120,7 +120,7 @@
     if (m.uncensored) top.appendChild(mk("em", "mm-tag unc", "Non censuré"));
     if (m.vision) top.appendChild(mk("em", "mm-tag", "Images"));
     (m.best_for || []).slice(0, 2).forEach(u => top.appendChild(mk("em", "mm-tag best", "★ " + d.uses[u])));
-    const meta = mk("span", "mm-meta", [m.params, m.quant, gb(m.size_gb), m.loaded ? "chargé" : ""].filter(Boolean).join(" · "));
+    const meta = mk("span", "mm-meta", [m.params, m.quant, gb(m.size_gb), m.tps ? `${m.tps} mots/s mesurés` : "", m.loaded ? "chargé" : ""].filter(Boolean).join(" · "));
     body.append(top, meta);
     const [label, cls] = FIT[m.fit.level] || ["", "mid"];
     const fit = mk("span", "mm-fit " + cls, label); fit.title = m.fit.text;
@@ -238,8 +238,9 @@
       const inst = list.querySelector(".mm-installed");
       if (inst) {
         const key = sortSel.value;
-        const rows = [...inst.children].sort((a, b) => key === "size" ? (+a.dataset.size - +b.dataset.size)
-          : key ? (+b.dataset[key] - +a.dataset[key]) : (+a.dataset.order - +b.dataset.order));
+        // Rapidité : ce qui a été mesuré sur ce PC passe avant les estimations
+        const rows = [...inst.children].sort((a, b) => key === "speed" && (+a.dataset.tps || +b.dataset.tps) ? (+b.dataset.tps - +a.dataset.tps)
+          : key === "size" ? (+a.dataset.size - +b.dataset.size) : key ? (+b.dataset[key] - +a.dataset[key]) : (+a.dataset.order - +b.dataset.order));
         rows.forEach(r => inst.appendChild(r));
       }
       const narrowed = !!q || active.size > 0 || !!sortSel.value;

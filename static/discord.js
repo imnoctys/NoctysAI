@@ -125,19 +125,23 @@
     const name = mk("input"); name.value = s.name || ""; name.placeholder = "Par défaut : le pseudo du bot"; name.maxLength = 40;
     const persona = mk("textarea"); persona.rows = 3; persona.value = s.persona || ""; persona.maxLength = 2000;
     persona.placeholder = "Ex : sarcastique, fan de jeux vidéo, répond en argot, tutoie tout le monde…";
+    const know = mk("textarea"); know.rows = 4; know.value = s.knowledge || ""; know.maxLength = 6000;
+    know.placeholder = "Ex : règles du serveur, horaires des soirées, qui est qui, réponses aux questions fréquentes…";
+    const blocked = mk("input"); blocked.value = (s.blocked || []).join(", "); blocked.placeholder = "Identifiants d'utilisateurs, séparés par des virgules";
     const pm = mk("input"); pm.type = "number"; pm.min = 1; pm.max = 30; pm.value = s.per_minute;
     const mem = mk("input"); mem.type = "number"; mem.min = 0; mem.max = 40; mem.value = s.memory;
     const chk = (label, on) => { const l = mk("label", "dc-check"); const c = mk("input"); c.type = "checkbox"; c.checked = !!on; l.append(c, mk("span", "", label)); return [l, c]; };
     const [dmL, dm] = chk("Répondre en message privé", s.dm);
+    const [imL, im] = chk("Regarder les images envoyées (avec ton modèle de vision)", s.images);
     const [tyL, ty] = chk("Afficher « est en train d'écrire… »", s.typing);
     const [auL, au] = chk("Démarrer le bot avec NoctysAI", s.autostart);
     b2.append(row("Quand", mode), chRow, row("Modèle", model, "Un petit modèle rapide répond plus vite (sélecteur trié dans le chat)."),
-      row("Surnom", name), row("Personnalité", persona), row("Réponses par minute", pm, "Anti-spam : au-delà, les messages sont ignorés."),
-      row("Mémoire par salon", mem, "Nombre de messages récents gardés pour suivre la discussion."), dmL, tyL, auL);
+      row("Surnom", name), row("Personnalité", persona), row("Ce qu'il doit savoir", know, "Il s'en sert pour répondre. N'y mets rien de privé : il peut le répéter."), row("Personnes ignorées", blocked), row("Réponses par minute", pm, "Anti-spam : au-delà, les messages sont ignorés."),
+      row("Mémoire par salon", mem, "Nombre de messages récents gardés pour suivre la discussion."), dmL, imL, tyL, auL, mk("p", "dc-hint", "Sur Discord : !aide montre l'aide, !oublie efface la discussion du salon."));
     const apply = mk("button", "btn-sm primary", "Enregistrer les réglages");
     apply.onclick = async () => {
       const r = await call("POST", "/discord/config", { mode: mode.value, channels: chans.value, model: model.value, name: name.value,
-        persona: persona.value, per_minute: +pm.value, memory: +mem.value, dm: dm.checked, typing: ty.checked, autostart: au.checked });
+        persona: persona.value, per_minute: +pm.value, memory: +mem.value, knowledge: know.value, blocked: blocked.value, images: im.checked, dm: dm.checked, typing: ty.checked, autostart: au.checked });
       if (r.error) say(r.error, "error"); else say("Réglages Discord enregistrés.", "success");
     };
     b2.append(apply);
@@ -167,26 +171,32 @@
 
   btn?.addEventListener("click", () => setTimeout(render, 30));
 
-  // ---- Réglages → Pages du menu ----
-  function settingsBox() {
+  // ---- Réglages → Pages du menu (Discord, Telegram…) ----
+  const PAGES = window.MENU_PAGES = window.MENU_PAGES || [];
+  PAGES.push({ api: "/discord", name: "Discord", label: "Discord : un bot officiel piloté par ton IA", show: showInMenu, load });
+  async function settingsBox() {
     const host = document.querySelector("#panel-settings .panel-inner") || document.getElementById("panel-settings");
-    if (!host || document.getElementById("menu-pages-settings")) return;
+    if (!host) return;
+    const states = await Promise.all(PAGES.map(p => p.load()));
+    document.getElementById("menu-pages-settings")?.remove();
     const box = mk("section", "mob-box"); box.id = "menu-pages-settings";
     box.append(mk("h3", "", "Pages du menu"), mk("p", "", "Pages en plus, cachées par défaut."));
-    const l = mk("label", "dc-check"); const c = mk("input"); c.type = "checkbox"; c.checked = !!(st && st.enabled);
-    l.append(c, mk("span", "", "Discord : un bot officiel piloté par ton IA"));
-    c.onchange = async () => {
-      const r = await call("POST", "/discord/config", { enabled: c.checked });
-      if (r.error) return say(r.error, "error");
-      if (!c.checked && r.running) await call("POST", "/discord/stop");
-      showInMenu(c.checked);
-      say(c.checked ? "Page Discord ajoutée au menu (Pouvoirs)." : "Page Discord retirée du menu.", "success");
-    };
-    box.append(l);
+    PAGES.forEach((page, n) => {
+      const l = mk("label", "dc-check"), c = mk("input"); c.type = "checkbox"; c.checked = !!states[n]?.enabled;
+      l.append(c, mk("span", "", page.label));
+      c.onchange = async () => {
+        const r = await call("POST", page.api + "/config", { enabled: c.checked });
+        if (r.error && !("state" in r)) { c.checked = !c.checked; return say(r.error, "error"); }
+        if (!c.checked && r.running) await call("POST", page.api + "/stop");
+        page.show(c.checked);
+        say(c.checked ? `Page ${page.name} ajoutée au menu (Pouvoirs).` : `Page ${page.name} retirée du menu.`, "success");
+      };
+      box.append(l);
+    });
     const about = document.getElementById("about-settings");
     about ? host.insertBefore(box, about) : host.append(box);
   }
-  document.querySelector('.rail-btn[data-tab="settings"]')?.addEventListener("click", () => setTimeout(async () => { await load(); settingsBox(); }, 100));
+  document.querySelector('.rail-btn[data-tab="settings"]')?.addEventListener("click", () => setTimeout(settingsBox, 100));
 
   window.EXTRA_COMMANDS = (window.EXTRA_COMMANDS || []).concat([{ group: "Pouvoirs", icon: "🎮", label: "Ouvrir la page Discord", run: () => { if (btn && !btn.hasAttribute("data-off")) btn.click(); else say("Active d'abord la page dans Réglages → Pages du menu.", "info"); } }]);
 

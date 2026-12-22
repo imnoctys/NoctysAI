@@ -199,6 +199,15 @@
 
   // ---------- Fenêtre « Nouveautés » ----------
   const NEWS = [
+    ["🧍", "Personnages 3D refaits à neuf", "Nouveau moteur (three.js et three-vrm) : couleurs et contours fidèles, cheveux et vêtements qui bougent, vrais gestes des bras, marche, danse. Il lit tous les .vrm, et les .glb de Mixamo, Ready Player Me ou Blender."],
+    ["📚", "Tes personnages ne disparaissent plus", "Modèles et animations sont rangés dans ton dossier utilisateur, plus dans le navigateur : tu les retrouves partout, même après une mise à jour. Le personnage du bureau montre enfin celui que tu as choisi."],
+    ["💃", "Animations Mixamo directement", "Télécharge un mouvement en .fbx et glisse-le dans Animations : aucune conversion. Les .bvh et .vrma marchent aussi, sur tous les personnages."],
+    ["🌅", "Décors animés", "Onze décors derrière ton personnage : studio, nuit, aube, océan, forêt, ville néon, sakura, espace, neige, pluie, ou ton image. Ils bougent, suivent la caméra et l'éclairent comme s'il y était."],
+    ["🪄", "Il s'adapte à tout", "Cadrage selon la taille de la fenêtre, lumière selon le thème et l'heure, gestes selon ce qui se passe : il tape au clavier quand l'IA code, lit quand elle cherche, bouge en musique, s'endort si tu t'absentes. 24 gestes intégrés, à jouer depuis Animations ou en le demandant."],
+    ["🏠", "Chambre 3D plus belle", "Ombres, lumière du jour ou de la lampe, ciel avec nuages ou étoiles, tapis, rideaux, et des gestes adaptés à chaque activité. Elle s'affiche correctement dans la fenêtre du personnage, meubles compris."],
+    ["✈", "Telegram : ton IA dans ta poche", "Nouvelle page, désactivée par défaut (Réglages → Pages du menu). Écris, envoie une photo ou un vocal depuis ton téléphone. Le bot est privé : il ne répond qu'aux téléphones reliés avec un code. Il t'envoie aussi tes rappels et la fin des longues tâches."],
+    ["🎮", "Un bot Discord plus malin", "Il regarde les images, connaît ce que tu lui apprends sur ton serveur, ignore qui tu veux et comprend !aide et !oublie. Si Discord refuse le jeton, il s'arrête et t'explique pourquoi."],
+    ["⚡", "Vitesse réelle des modèles", "Le menu du modèle affiche la vitesse mesurée sur ton PC, et le tri « Les plus rapides » s'en sert."],
     ["🎮", "Discord : ton IA sur tes serveurs", "Nouvelle page, désactivée par défaut (Réglages → Pages du menu). Ton IA répond sur Discord avec un compte bot officiel : modèle au choix, personnalité, mémoire par salon, anti-spam et journal. Le jeton est chiffré."],
     ["🚀", "Publier en un clic", "Sur GitHub, onglet Actions → « Publication » → « Run workflow » : le Setup et le zip sont construits et publiés tout seuls."],
     ["🚀", "NoctysAI 1.1 sur GitHub", "Le code est publié sur github.com/imnoctys/NoctysAI. Chaque version y arrive avec Setup-NoctysAI.exe, le zip et leurs empreintes SHA-256, et ton NoctysAI se met à jour tout seul depuis là."],

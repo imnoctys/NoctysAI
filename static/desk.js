@@ -10,7 +10,7 @@
   const canvas = $("stage"), bubble = $("bubble"), ask = $("ask"), input = $("input"), menu = $("menu"), mic = $("mic"), metrics = $("metrics");
   const api = async (m, u, b) => { try { const r = await fetch(u, { method: m, headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: b ? JSON.stringify(b) : undefined }); return await r.json(); } catch (_) { return {}; } };
   const py = () => (window.pywebview && window.pywebview.api) || null;
-  let S = {}, STATE = { state: "idle" }, hovered = false;
+  let S = {}, STATE = { state: "idle" }, hovered = false, dragging = false, dancing = false;
 
   // ---------------------------------------------------------------- images par seconde
   const F = { fps: 30, idle: 10, last: performance.now() };
@@ -26,30 +26,40 @@
   loadSettings(); setInterval(loadSettings, 15000);
 
   // ---------------------------------------------------------------- le personnage
-  let view = null;
-  function mount() { try { view && view.stop(); } catch (_) {} view = window.Avatar && window.Avatar.mount ? window.Avatar.mount(canvas, { frame: "corps", orbit: false }) : null; }
+  // ce que fait son corps : il marche de profil, s'agenouille sur le bord d'une fenêtre, se débat quand on l'attrape, danse…
+  let view = null, phase = 0, phaseT = 0; const BODY = { t: 0 };
+  function bodyState() {
+    const now = performance.now(), dt = Math.min(0.1, (now - phaseT) / 1000); phaseT = now; const s = STATE.state;
+    if (s === "marche") { phase += dt * (5 + (S["move.speed"] || 5) * 0.55); return { pose: "marche", phase, yaw: (STATE.dir < 0 ? -1 : 1) * 1.15, bob: Math.abs(Math.sin(phase)) * 0.02 }; }
+    if (s === "assis") return { pose: "assis_sol", yaw: 0.35 }; if (s === "dort") return { pose: "dort", yaw: 0.35 };
+    if (s === "tenu" || dragging) return { pose: "tenu" }; if (s === "chute" || s === "saut") return { pose: s };
+    if (dancing) return { pose: "debout", gesture: "danser" }; if (now < BODY.t) return { gesture: BODY.g };
+    return { idle: true };
+  }
+  const gesture = (g, ms) => { BODY.g = g; BODY.t = performance.now() + ms; };
+  function mount() { try { view && view.stop(); } catch (_) {} view = window.Avatar && window.Avatar.mount ? window.Avatar.mount(canvas, { frame: "corps", orbit: false, body: bodyState }) : null; }
   mount();
   const react = (m, ms) => window.Avatar && window.Avatar.react && window.Avatar.react(m, ms || 2500);
 
   // animations par rôle : une animation importée dont le nom contient le rôle (« marche », « assis »…)
   const ROLES = { marche: /march|walk/i, assis: /assi|sit/i, chute: /tomb|fall|chute/i, tenu: /tenu|held|hang|pendu/i, danse: /dans|dance/i, dort: /dor|sleep/i, saut: /saut|jump/i, salut: /salu|wave|coucou/i };
   let CLIPS = [];
-  function loadClips() { try { const r = indexedDB.open("noctys-anims", 1); r.onupgradeneeded = () => r.result.createObjectStore("clips", { keyPath: "id" });
-    r.onsuccess = () => { const t = r.result.transaction("clips", "readonly").objectStore("clips").getAll(); t.onsuccess = () => { CLIPS = t.result || []; }; }; } catch (_) {} }
+  function loadClips() { window.VRM.clips.list().then(l => { CLIPS = l; }).catch(() => {}); }
   loadClips(); setInterval(loadClips, 60000);
-  const parsed = {};
+  const parsed = {}; let playN = 0;
+  const clipOf = (rec) => parsed[rec.id] || (parsed[rec.id] = window.VRM.clips.file(rec.id).then(b => window.VRM.parseClip(b, rec.name)));
   function playRole(role, loop) {
     const rec = CLIPS.find(c => ROLES[role] && ROLES[role].test(c.name)); if (!rec || !window.VRM || !window.VRM.parseClip) return false;
-    try { parsed[rec.id] = parsed[rec.id] || window.VRM.parseClip(rec.buf.slice(0), rec.name); window.VRM.play(parsed[rec.id], loop); return true; } catch (_) { return false; }
+    const n = ++playN; clipOf(rec).then(c => { if (n === playN) window.VRM.play(c, loop); }).catch(() => {}); return true;
   }
+  const stopClip = () => { playN++; window.VRM.stop(); };
   const STATE_EXPR = { chute: "surprise", tenu: "surprise", saut: "joie", atterrit: "surprise", assis: "sourire" };
   window.Desk = {
     state(o) {
       const prev = STATE.state; STATE = o; F.last = performance.now();
       if (o.state === prev) return;
       const loop = o.state === "marche" || o.state === "assis" || o.state === "tenu" || o.state === "dort";
-      if (!playRole(o.state, loop)) { if (window.VRM && window.VRM.stop && prev !== "danse") window.VRM.stop(); if (STATE_EXPR[o.state]) react(STATE_EXPR[o.state], 1500); }
-      canvas.style.transform = o.dir < 0 ? "scaleX(-1)" : "";
+      if (!playRole(o.state, loop)) { stopClip(); if (STATE_EXPR[o.state]) react(STATE_EXPR[o.state], 1500); }
     },
     say(text, ms) { showBubble(text, ms); },
   };
@@ -97,11 +107,11 @@
       else if (m.kind === "emotion" && m.emotion) react(m.emotion.expression, 3500);
     } else if (m.action === "emotion" && m.emotion) react(m.emotion.expression, 3500);
     else if (m.action === "companion_settings") loadSettings();
-    else if (m.action === "avatar_animate") { const rec = CLIPS.find(c => c.name.toLowerCase().includes(String(m.name || "").toLowerCase())); if (rec) { parsed[rec.id] = parsed[rec.id] || window.VRM.parseClip(rec.buf.slice(0), rec.name); window.VRM.play(parsed[rec.id], !!m.loop); } }
+    else if (m.action === "avatar_animate") { const rec = CLIPS.find(c => c.name.toLowerCase().includes(String(m.name || "").toLowerCase())); if (rec) clipOf(rec).then(c => window.VRM.play(c, !!m.loop)).catch(() => {}); else { const g = [[/dans/i, "danser"], [/salu|coucou|bonjour/i, "saluer"], [/[ée]tir/i, "s_etirer"], [/r[ée]fl/i, "reflechir"]].find(([rx]) => rx.test(m.name || "")); if (g) gesture(g[1], 6000); } }
   }
 
   // ---------------------------------------------------------------- souris : attraper, caresser, double-clic, menu
-  let down = null, dragging = false, pats = [], lastPX = null, lastDir = 0;
+  let down = null, pats = [], lastPX = null, lastDir = 0;
   canvas.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; down = { x: e.screenX, y: e.screenY }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener("pointermove", (e) => {
     F.last = performance.now();
@@ -118,8 +128,8 @@
       if (pats.length >= 4) { pats = []; react("joie", 2500); showBubble("♥", 1500); api("POST", "/mood/event", { kind: "pat" }); }
     }
   });
-  canvas.addEventListener("pointerup", () => { if (dragging) { py() && py().drop(); react("surprise", 900); if (window.VRM && window.VRM.stop) window.VRM.stop(); } down = null; dragging = false; canvas.classList.remove("grab"); });
-  canvas.addEventListener("pointerenter", () => { hovered = true; if (S["touch.hover"] !== false) react("sourire", 1200); document.body.style.opacity = (S["general.opacity_hover"] || 100) / 100; });
+  canvas.addEventListener("pointerup", () => { if (dragging) { py() && py().drop(); react("surprise", 900); stopClip(); } down = null; dragging = false; canvas.classList.remove("grab"); });
+  canvas.addEventListener("pointerenter", () => { hovered = true; if (S["touch.hover"] !== false) { react("sourire", 1200); if (Math.random() < 0.35) gesture("saluer", 2600); } document.body.style.opacity = (S["general.opacity_hover"] || 100) / 100; });
   canvas.addEventListener("pointerleave", () => { hovered = false; lastPX = null; document.body.style.opacity = 1; });
   canvas.addEventListener("dblclick", () => { const a = S["touch.double_click"] || "parler"; if (a === "rien") return; ask.classList.add("on"); input.focus();
     if (a === "parler" && window.VoiceMode && window.VoiceMode.start) { try { window.VoiceMode.start(); } catch (_) {} } });
@@ -133,13 +143,13 @@
   document.addEventListener("pointerdown", (e) => { if (e.button === 0 && !menu.contains(e.target)) menu.classList.remove("on"); });
 
   // ---------------------------------------------------------------- musique : danse et anecdotes
-  let lastKey = "", lastFact = 0, dancing = false;
+  let lastKey = "", lastFact = 0;
   async function music() {
     if (!S["music.detect"]) return;
     const n = await api("GET", "/music/now");
     const playing = !!(n && n.playing);
-    if (playing && S["music.dance"] && STATE.state !== "chute" && STATE.state !== "tenu") { if (!dancing) { dancing = playRole("danse", true) || true; react("joie", 3000); } }
-    else if (dancing) { dancing = false; window.VRM && window.VRM.stop && window.VRM.stop(); }
+    if (playing && S["music.dance"] && STATE.state !== "chute" && STATE.state !== "tenu") { if (!dancing) { dancing = true; playRole("danse", true); react("joie", 3000); } }
+    else if (dancing) { dancing = false; stopClip(); }
     if (!playing || n.key === lastKey) return;
     const fresh = lastKey !== ""; lastKey = n.key;
     const f = S["music.facts"]; if (!fresh || f === "jamais" || S["talk.dnd"]) return;

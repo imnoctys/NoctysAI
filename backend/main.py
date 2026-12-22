@@ -715,6 +715,8 @@ async def system_shutdown(payload: dict | None = None):
     try:
         if discord_bot.task and not discord_bot.task.done():
             await discord_bot.stop(); done.append("bot Discord arrêté")
+        if telegram_bot.running():
+            await telegram_bot.stop(); done.append("bot Telegram arrêté")
     except Exception:
         pass
     # Fermeture totale : le script d'arrêt (Windows) attend que ce serveur se ferme, puis ferme
@@ -2736,6 +2738,27 @@ def _downloads_dir() -> Path:
     return Path.home() / "Downloads"
 
 
+_vrm_titles: dict[tuple, str] = {}
+
+
+def _vrm_title(path: str, ts: float) -> str:
+    """Nom donné au personnage par son auteur (les fichiers de VRoid Hub s'appellent « 4562822029642472766.vrm »)."""
+    key = (path, ts)
+    if key not in _vrm_titles:
+        name = ""
+        try:
+            with open(path, "rb") as f:
+                head = f.read(20)
+                size = int.from_bytes(head[12:16], "little")
+                if head[:4] == b"glTF" and 0 < size < 40_000_000:
+                    ext = json.loads(f.read(size)).get("extensions") or {}
+                    name = ((ext.get("VRM") or {}).get("meta") or {}).get("title") or ((ext.get("VRMC_vrm") or {}).get("meta") or {}).get("name") or ""
+        except (OSError, ValueError):
+            pass
+        _vrm_titles[key] = str(name)[:80]
+    return _vrm_titles[key]
+
+
 @app.get("/avatars/local")
 def avatars_local():
     """Modèles .vrm / .glb trouvés dans Téléchargements, Bureau et Documents (les plus récents d'abord)."""
@@ -2758,6 +2781,8 @@ def avatars_local():
         except OSError:
             continue
     found.sort(key=lambda x: -x["ts"])
+    for x in [x for x in found if x["name"].lower().endswith(".vrm")][:12]:
+        x["title"] = _vrm_title(x["path"], x["ts"])
     return {"items": found[:60], "downloads": str(_downloads_dir())}
 
 
@@ -2884,11 +2909,16 @@ async def _reminders_loop():
     while True:
         await asyncio.sleep(10)
         try:
-            if not autonomous_runner.subscribers:
+            tg = telegram_bot.running() and telegram_bot.state == "en ligne"
+            if not autonomous_runner.subscribers and not tg:
                 continue
             for it in reminders.due():
-                await autonomous_runner._broadcast({"type": "reminder", "payload": it})
-                reminders.delivered(it["id"])
+                sent = await telegram_bot.notify(f"⏰ Rappel : {it['text']}", "reminders") if tg else False
+                if autonomous_runner.subscribers:
+                    await autonomous_runner._broadcast({"type": "reminder", "payload": it})
+                    sent = True
+                if sent:
+                    reminders.delivered(it["id"])
         except Exception:
             pass
 
@@ -3781,7 +3811,7 @@ def _docker_up() -> bool:
 
 def _docker_images() -> set:
     try:
-        r = subprocess.run(["docker", "images", "--format", "{{.Repository}}"], capture_output=True, text=True,
+        r = subprocess.run(["docker", "images", "--format", "{{.Repository}}"], capture_output=True, text=True, errors="replace",
                            timeout=10, creationflags=NO_WINDOW)
         return set(r.stdout.split())
     except Exception:
@@ -4234,6 +4264,7 @@ async def models_smart_data(force: bool = False) -> dict:
     has_gpu = vram_total > 0
     active = llm.models.get("general", "")
     models = []
+    speeds = await asyncio.to_thread(_measured_speeds)
     for t in tags:
         name = t["name"]
         details = t.get("details") or {}
@@ -4254,6 +4285,7 @@ async def models_smart_data(force: bool = False) -> dict:
                        "size_gb": size, "params": details.get("parameter_size", ""), "quant": details.get("quantization_level", ""),
                        "family": details.get("family", ""), "kind": prof["kind"], "vision": prof["vision"],
                        "uncensored": bool(cat["uncensored"]) if cat else bool(_UNCENSORED_RE.search(name)),
+                       "tps": round(speeds.get(name) or 0) or None,   # vitesse vraiment mesurée sur ce PC
                        "fit": f, "scores": prof["scores"], "live": live, "active": _same_model(name, active),
                        "loaded": any(_same_model(name, m.get("name", "")) for m in ps), "known": bool(cat)})
     best = {}
@@ -4712,7 +4744,7 @@ def _memory_probe() -> dict:
         exe = shutil.which("nvidia-smi")
         if exe:
             r = subprocess.run([exe, "--query-compute-apps=process_name,used_memory", "--format=csv,noheader,nounits"],
-                               capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW)
+                               capture_output=True, text=True, errors="replace", timeout=5, creationflags=NO_WINDOW)
             apps = []
             for line in r.stdout.strip().splitlines():
                 name, _, mb = line.rpartition(",")
@@ -5357,7 +5389,7 @@ def _browser_use_installed() -> str:
     if _bagent["installed"] is None:
         try:
             r = subprocess.run([sys.executable, "-c", "import browser_use, importlib.metadata as m; print(m.version('browser-use'))"],
-                               capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW)
+                               capture_output=True, text=True, errors="replace", timeout=60, creationflags=NO_WINDOW)
             _bagent["installed"] = r.stdout.strip() if r.returncode == 0 else ""
         except Exception:
             _bagent["installed"] = ""
@@ -6507,7 +6539,7 @@ async def system_repair(request: Request, payload: dict):
             script = "creer_raccourci.ps1" if rid == "shortcut_fix" else "inscription_windows.ps1"
             r = await asyncio.to_thread(subprocess.run, ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                                          str(ROOT / "outils" / script), "-Racine", str(ROOT)],
-                                        capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+                                        capture_output=True, text=True, errors="replace", timeout=120, creationflags=NO_WINDOW)
             return {"ok": r.returncode == 0, "result": ("Icône recréée sur le bureau et dans le menu Démarrer." if rid == "shortcut_fix"
                                                         else "NoctysAI est dans Paramètres → Applications.") if r.returncode == 0 else (r.stderr or r.stdout)[-300:]}
         if rid == "uv_install":
@@ -7310,13 +7342,13 @@ _ANIM_EXT = (".vrma", ".glb", ".bvh")
 
 @app.get("/anims/local")
 def anims_local():
-    """Animations .vrma (et .glb d'animation) récentes dans Téléchargements, Bureau, Documents."""
+    """Animations (.vrma, .fbx, .bvh et .glb d'animation) récentes dans Téléchargements, Bureau, Documents."""
     found = []
     for folder in {_downloads_dir(), Path.home() / "Desktop", Path.home() / "Bureau", Path.home() / "Documents"}:
         try:
             for p in folder.rglob("*"):
                 suf = p.suffix.lower()
-                if not p.is_file() or suf not in (".vrma", ".glb") or p.stat().st_size > 60 * 1024 * 1024:
+                if not p.is_file() or suf not in (".vrma", ".glb", ".fbx", ".bvh") or p.stat().st_size > 60 * 1024 * 1024:
                     continue
                 if suf == ".glb" and not re.search(r"anim|mixamo|dance|danse|walk|idle|wave|motion|vrma", p.name, re.I):
                     continue
@@ -7337,7 +7369,7 @@ def anims_local_file(path: str, request: Request):
     allowed = [_downloads_dir(), Path.home() / "Desktop", Path.home() / "Bureau", Path.home() / "Documents"]
     try:
         rp = p.resolve()
-        if rp.suffix.lower() not in (".vrma", ".glb") or not any(str(rp).startswith(str(a.resolve())) for a in allowed):
+        if rp.suffix.lower() not in (".vrma", ".glb", ".fbx", ".bvh") or not any(str(rp).startswith(str(a.resolve())) for a in allowed):
             return JSONResponse({"error": "Fichier non autorisé."}, 403)
         return FileResponse(str(rp), media_type="model/gltf-binary")
     except OSError as e:
@@ -8397,7 +8429,8 @@ def _discord_prompt() -> str:
 
 
 discord_bot = DiscordBot(DATA / "memory" / "discord.json", llm=llm, system_prompt=_discord_prompt,
-                         audit=lambda a, d: audit_log.add(a, {}, True, 0, d))
+                         audit=lambda a, d: audit_log.add(a, {}, True, 0, d),
+                         offline=lambda: bool(_config_get("app.offline", False)))
 
 
 @app.get("/discord/status")
@@ -8450,22 +8483,169 @@ async def discord_stop():
     return r
 
 
+# ---------- Bibliothèque 3D : personnages et animations, gardés dans ~/.noctysai (toutes fenêtres, toutes versions) ----------
+from tools.library3d import Library3D, Library3DError
+library3d = Library3D(Path(os.environ.get("NOCTYS_HOME") or Path.home() / ".noctysai") / "modeles3d")
+
+
+def _lib3d(fn, *a):
+    try:
+        return fn(*a)
+    except Library3DError as e:
+        return JSONResponse({"error": str(e)}, status_code=e.status)
+
+
+@app.get("/bibliotheque3d/{kind}")
+def lib3d_list(kind: str):
+    return _lib3d(lambda: {"items": library3d.list(kind)})
+
+
+@app.get("/bibliotheque3d/{kind}/{item}/fichier")
+def lib3d_file(kind: str, item: str):
+    return _lib3d(lambda: FileResponse(str(library3d.file(kind, item)), media_type="application/octet-stream"))
+
+
+@app.post("/bibliotheque3d/{kind}")
+async def lib3d_add(kind: str, request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        meta = json.loads(urllib.parse.unquote(request.headers.get("x-meta") or "{}"))
+    except ValueError:
+        return JSONResponse({"error": "Fiche illisible."}, status_code=400)
+    data = await request.body()
+    return await asyncio.to_thread(_lib3d, library3d.add, kind, meta, data)
+
+
+@app.patch("/bibliotheque3d/{kind}/{item}")
+async def lib3d_patch(kind: str, item: str, request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        patch = json.loads(await request.body() or b"{}")
+    except ValueError:
+        return JSONResponse({"error": "Fiche illisible."}, status_code=400)
+    return _lib3d(library3d.update, kind, item, patch)
+
+
+@app.delete("/bibliotheque3d/{kind}/{item}")
+def lib3d_delete(kind: str, item: str, request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    return _lib3d(library3d.delete, kind, item)
+
+
+PERSO3D = library3d.root / "choix.json"     # personnage choisi : le même dans toutes les fenêtres
+
+
+@app.get("/personnage3d")
+def perso3d_get():
+    try:
+        return json.loads(PERSO3D.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"at": 0}
+
+
+@app.post("/personnage3d")
+async def perso3d_set(request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    raw = await request.body()
+    try:
+        d = json.loads(raw) if len(raw) < 400_000 else {}
+    except ValueError:
+        d = {}
+    if not isinstance(d.get("avatarCfg"), dict):
+        return JSONResponse({"error": "Réglage illisible."}, status_code=400)
+    keep = {k: d.get(k) for k in ("at", "avatarCfg", "avatarTune", "voiceProfile")}
+    library3d._write(PERSO3D, json.dumps(keep, ensure_ascii=False).encode("utf-8"))
+    return {"ok": True}
+
+
+# ---------- Telegram : parler à l'IA de son PC depuis n'importe où (page désactivée par défaut) ----------
+from tools.telegram_bot import TelegramBot, TelegramError
+
+
+def _pc_state_text() -> str:
+    s = system_monitor.snapshot(False)
+    if s.get("error"):
+        return s["error"]
+    rows = [f"Processeur : {round(s['cpu']['percent'])} %", f"Mémoire : {s['ram']['used_h']} sur {s['ram']['total_h']}"]
+    for g in s.get("gpu") or []:
+        rows.append(f"{g.get('name', 'Carte graphique')} : {round(g.get('util') or 0)} %, "
+                    f"{(g.get('mem_used_mb') or 0) / 1024:.1f} Go sur {(g.get('mem_total_mb') or 0) / 1024:.1f} Go")
+    if s.get("disk"):
+        rows.append(f"Disque : {s['disk']['free_h']} libres")
+    return "\n".join(rows + [f"Modèle : {llm.models.get('general', '')}"])
+
+
+telegram_bot = TelegramBot(DATA / "memory" / "telegram.json", llm=llm, system_prompt=_discord_prompt,
+                           audit=lambda a, d: audit_log.add(a, {}, True, 0, d), transcribe=stt.transcribe, stats=_pc_state_text,
+                           remind=lambda text, when: reminders.tool_add(text, when).split(" [id ")[0],
+                           offline=lambda: bool(_config_get("app.offline", False)))
+
+
+async def _task_finished(state: dict, result: str):
+    await telegram_bot.notify(f"✅ Tâche terminée : {str(state.get('goal', ''))[:200]}\n\n{result[:1500]}", "tasks")
+
+autonomous_runner.on_finished = _task_finished
+
+
+@app.get("/telegram/status")
+def telegram_status(request: Request):
+    if not _ui_only(request):   # l'état contient le code de liaison
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    return telegram_bot.status()
+
+
+@app.post("/telegram/{action}")
+async def telegram_action(action: str, request: Request):
+    if action == "stop":        # arrêter est toujours permis
+        r = await telegram_bot.stop()
+        audit_log.add("telegram_stop", {}, True, 0, "bot Telegram arrêté")
+        return {"state": r["state"]}
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        payload = json.loads(await request.body() or b"{}")
+        if action == "config":
+            if "token" in payload and telegram_bot.running():
+                await telegram_bot.stop()
+            r = telegram_bot.set_config(payload)
+            if "token" in payload:
+                audit_log.add("telegram_token", {}, True, 0, "jeton Telegram " + ("enregistré" if r["has_token"] else "effacé"))
+            return r
+        if action == "test":
+            return await telegram_bot.test()
+        if action == "code":
+            return telegram_bot.new_code()
+        if action == "start":
+            r = telegram_bot.start()
+            audit_log.add("telegram_start", {}, True, 0, "bot Telegram démarré")
+            return r
+    except (TelegramError, ValueError) as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return JSONResponse({"error": "Action inconnue."}, status_code=404)
+
+
 @app.on_event("startup")
-async def _discord_autostart():
-    cfg = discord_bot.config()
-    if cfg.get("enabled") and cfg.get("autostart"):
-        try:
-            discord_bot.start()
-        except Exception:
-            pass
+async def _bots_autostart():
+    for bot in (discord_bot, telegram_bot):
+        cfg = bot.status()
+        if cfg.get("enabled") and cfg.get("autostart"):
+            try:
+                bot.start()
+            except Exception:
+                pass
 
 
 @app.on_event("shutdown")
-async def _discord_shutdown():
-    try:
-        await discord_bot.stop()
-    except Exception:
-        pass
+async def _bots_shutdown():
+    for bot in (discord_bot, telegram_bot):
+        try:
+            await bot.stop()
+        except Exception:
+            pass
 
 
 # Doit rester TOUT EN BAS : tout ce qui est défini après uvicorn.run() ne serait jamais chargé quand main.py est lancé.

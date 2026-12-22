@@ -106,7 +106,7 @@ class SystemMonitor:
             fields = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit,fan.speed,clocks.gr"
             try:
                 r = subprocess.run([exe, f"--query-gpu={fields}", "--format=csv,noheader,nounits"],
-                                   capture_output=True, text=True, timeout=4, creationflags=NO_WINDOW)
+                                   capture_output=True, text=True, errors="replace", timeout=4, creationflags=NO_WINDOW)
                 for line in r.stdout.strip().splitlines():
                     v = [x.strip() for x in line.split(",")]
                     num = lambda x: float(x) if x.replace(".", "", 1).isdigit() else None  # noqa: E731
@@ -314,7 +314,7 @@ class SystemMonitor:
                                capture_output=True, text=True, creationflags=NO_WINDOW, encoding="mbcs", errors="replace", timeout=30)
             new = next((w for w in r.stdout.split() if w.count("-") == 4), "")
             guid = new or "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
-        r = subprocess.run(["powercfg", "/setactive", guid], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
+        r = subprocess.run(["powercfg", "/setactive", guid], capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW, timeout=30)
         return "Plan d'alimentation changé." if r.returncode == 0 else "Impossible de changer le plan d'alimentation."
 
     # ---------- Mode IA ----------

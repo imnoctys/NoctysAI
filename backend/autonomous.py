@@ -450,6 +450,11 @@ class AutonomousRunner:
                         if state.get("plan"):
                             state["plan"] = [dict(p, done=True) for p in state["plan"]]
                         await on_event("done", done_match.group(1).strip())
+                        if getattr(self, "on_finished", None):
+                            try:
+                                await self.on_finished(state, done_match.group(1).strip())
+                            except Exception:
+                                pass
                         break
 
                     tool_call = self.agent.extract_tool_call(response)

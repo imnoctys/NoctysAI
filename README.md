@@ -1,4 +1,4 @@
-# NoctysAI 1.2 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.3 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -53,6 +53,36 @@ montre franchement par une lueur qui va et vient, au lieu d'inventer un pourcent
 l'erreur en clair s'il n'y arrive pas. Tu peux aussi le lancer seul.
 
 Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une étape), le détail de chaque prérequis est en bas de ce fichier, section **Installation manuelle**.
+
+## Nouveautés de la version 2027.01.24
+
+NoctysAI **1.3**.
+
+- **Personnages 3D : moteur refait** avec three.js et three-vrm, embarqués (marche hors connexion) :
+  - rendu MToon officiel, physique des cheveux et des vêtements, expressions et regard VRM 0.x et 1.0 ;
+  - `.glb` de toute origine (Mixamo, Ready Player Me, Blender, Sketchfab), même compressés (Draco, Meshopt, KTX2) ;
+  - animations `.fbx` de Mixamo sans conversion, `.bvh`, `.vrma` et `.glb`, sur tous les personnages ;
+  - gestes, marche, danse et poses assises refaits.
+- **Décors animés** : studio, nuit, aube, océan, forêt, ville néon, sakura, espace, neige, pluie, ou ton image. Chaque décor éclaire le personnage.
+- **Il s'adapte** : cadrage selon la fenêtre, lumière selon le thème et l'heure, gestes selon l'activité de l'IA, la musique, ta présence. 24 gestes intégrés.
+- **Bibliothèque de personnages et d'animations** dans `~/.noctysai/modeles3d` : la même dans toutes les fenêtres, conservée après une mise à jour. Ce que gardait ton navigateur est repris tout seul.
+- **Personnage du bureau** : il montre enfin le personnage choisi, marche de profil, s'agenouille sur les fenêtres, se débat quand on l'attrape.
+- **Chambre 3D** : ombres, lumière, ciel, tapis, rideaux. La fenêtre ne sort plus de l'écran, les meubles se chargent partout, et sans meuble le personnage ne flotte plus.
+- **Telegram** (page désactivée par défaut : Réglages → Pages du menu). Parle à l'IA de ton PC depuis n'importe où :
+  - texte, photos et messages vocaux ; `/modele`, `/etat`, `/rappel`, `/nouveau`, `/stop` ;
+  - tes rappels et la fin des longues tâches arrivent sur ton téléphone ;
+  - bot privé : seuls les téléphones reliés par un code à 6 chiffres ont une réponse. Conversation seulement, aucune action sur le PC ;
+  - aucun port à ouvrir. NoctysAI doit rester ouvert, et les messages passent par les serveurs de Telegram.
+- **Discord** : images, informations à connaître sur ton serveur, personnes ignorées, `!aide` et `!oublie`.
+- **Vitesse mesurée** de chaque modèle dans le menu du chat, utilisée par le tri « Les plus rapides ».
+- **Corrigé** :
+  - le bot Discord se reconnectait en boucle quand son jeton était refusé ;
+  - une erreur de lecture quand un programme Windows répond dans un autre encodage ;
+  - le lancement pouvait attendre Docker longtemps ;
+  - les voix ElevenLabs réservées aux abonnés échouaient sans explication claire ;
+  - le journal d'installation était rempli de fausses erreurs.
+- Moins de requêtes en continu, et aucune mise à jour de l'état quand la fenêtre est cachée.
+- Les bots Discord et Telegram respectent le mode hors ligne.
 
 ## Nouveautés de la version 2027.01.23
 

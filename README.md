@@ -69,6 +69,7 @@ NoctysAI **1.5**.
 - **Sombre, clair ou comme Windows**, et six couleurs d'accent, dans la V2.
 - **Page « Tout »** (Ctrl+Espace) : cherche une page, ouvre-la, épingle-la dans la barre.
 - **Moins gourmande** : les fonds animés sont arrêtés en V2, ce qui libère la carte graphique.
+- Le panneau d'activité ne se rouvre plus tout seul à chaque démarrage.
 - Code : `static/v2.css` et `static/v2.js`, sans changement de la V1.
 
 ## Nouveautés de la version 2027.01.25

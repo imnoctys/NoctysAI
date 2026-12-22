@@ -56,7 +56,7 @@
     head.addEventListener("pointermove", move); head.addEventListener("pointerup", up, { once: true });
   });
 
-  function setSide(side) {
+  function setSide(side, start) {
     act.dataset.side = side; put("actSide", side);
     app && app.classList.toggle("act-left", side === "left");
     app && app.classList.toggle("act-float", side === "float");
@@ -66,7 +66,7 @@
       const [x, y] = pos || [innerWidth - 420, 90];
       act.style.left = Math.min(Math.max(0, x), innerWidth - 200) + "px"; act.style.top = Math.min(Math.max(0, y), innerHeight - 120) + "px";
     } else { act.style.left = ""; act.style.top = ""; }
-    if (app && app.classList.contains("activity-closed")) document.getElementById("activity-toggle")?.click();
+    if (!start && app && app.classList.contains("activity-closed")) document.getElementById("activity-toggle")?.click();
   }
 
   // « ↓ Nouveau » quand des événements arrivent pendant qu'on lit plus haut
@@ -77,7 +77,7 @@
   log.addEventListener("scroll", () => { if (log.scrollHeight - log.scrollTop - log.clientHeight < 60) jump.hidden = true; }, { passive: true });
 
   const w = get("actW", ""); if (w) document.documentElement.style.setProperty("--act-w", w);
-  setSide(get("actSide", "right"));
+  setSide(get("actSide", "right"), true);      // au démarrage : replacé, sans rouvrir un panneau que tu avais fermé
   window.EXTRA_COMMANDS = (window.EXTRA_COMMANDS || []).concat([
     { group: "Affichage", icon: "≋", label: "Activité à gauche", run: () => setSide("left") },
     { group: "Affichage", icon: "≋", label: "Activité à droite", run: () => setSide("right") },

@@ -1,4 +1,4 @@
-# NoctysAI 1.5 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.6 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -55,6 +55,22 @@ montre franchement par une lueur qui va et vient, au lieu d'inventer un pourcent
 l'erreur en clair s'il n'y arrive pas. Tu peux aussi le lancer seul.
 
 Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une étape), le détail de chaque prérequis est en bas de ce fichier, section **Installation manuelle**.
+
+## Nouveautés de la version 2027.01.27
+
+NoctysAI **1.6**.
+
+- **Ta vidéo, ton image ou ton GIF en fond** dans la V2, derrière une interface transparente (menu ⋯ puis Apparence).
+  - mp4, webm, mov, mkv, avi, jpg, png, gif, webp, avif, jusqu'à 4 Go. Un format illisible se convertit en un clic (FFmpeg).
+  - « Sur ton PC » retrouve tes vidéos et images dans Téléchargements, Vidéos, Images et Bureau.
+  - Rangés dans `~/.noctysai/fonds` : gardés après une mise à jour, les mêmes dans toutes les fenêtres.
+- **Verre réglable** : opacité des panneaux, flou, saturation, cadrage, vitesse, son, boucle fondue. Chaque fond garde ses réglages.
+- **Lisibilité automatique** : le fond est mesuré, puis assombri ou éclairci juste ce qu'il faut. La couleur d'accent vient de l'image.
+- **Panneau Apparence** : toute l'application sert d'aperçu en direct. Couleur d'accent libre, diaporama, « Voir le fond seul ».
+- **Douze fonds animés** de la V1 disponibles dans la V2.
+- **Économe** : la vidéo s'arrête quand la fenêtre est cachée et, au choix, pendant que l'IA travaille.
+- L'ancien fond d'écran de la V1, qui vivait dans le navigateur, est copié dans la bibliothèque.
+- Code : `backend/tools/fonds.py`, `static/v2fonds.js`.
 
 ## Nouveautés de la version 2027.01.26
 

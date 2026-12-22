@@ -129,7 +129,7 @@
     const hr = $(".header-right"); if (!more.isConnected) { hr.append(more, menu); menu.appendChild(looks); $(".page-title").prepend(side); }
     MOVES.forEach(([s, l]) => move($(s), menu, l));
     const cm = $(".cb-menu"); if (cm) { if (!sepTools.isConnected) cm.appendChild(sepTools); TOOLS.forEach(([s, l]) => move($(".composer-bar " + s), sepTools, l)); }
-    drawDock(); hero();
+    drawDock(); hero(); const kb = $(".conv-keep-btn"); if (kb && /^\S+\s/.test(kb.textContent) && !kb.dataset.v2) { kb.dataset.v2 = "1"; const m = kb.textContent.match(/^\S+\s/)[0], r = kb.textContent.slice(m.length); kb.replaceChildren(el("span", "v2-emo", m), r); }
     if (!get("v2Act")) { put("v2Act", "1"); if (!$("#app").classList.contains("activity-closed")) $("#activity-toggle").click(); }      // panneau d'activité fermé au premier passage : menu ⋯ ou Ctrl+J
   }
   function unbuild() { homes.splice(0).reverse().forEach(({ node, m, l }) => { l.remove(); m.replaceWith(node); }); [dock, more, menu, side, sepTools].forEach(x => x.remove()); launcher(false); $$(".v2-hero").forEach(x => x.remove()); $(".v2-toc")?.remove(); }
@@ -168,30 +168,26 @@
   }
   media.addEventListener("change", applyLook);
   new MutationObserver(() => { if (on()) applyLook(); }).observe(root, { attributes: true, attributeFilter: ["data-tone"] });
-  let bgWas = null;
   function setUi(v, say) {
     v = v === "v1" ? "v1" : "v2"; const change = root.dataset.ui !== v; root.dataset.ui = v; put("uiMode", v);
     if (v === "v2") { build(); bg(true); } else { unbuild(); bg(false); root.setAttribute("data-tone", root.dataset.v1tone || "dark"); delete root.dataset.v1tone; }
     applyLook(); mark(); dispatchEvent(new Event("resize")); if (change && say && window.toast) toast(v === "v2" ? "Interface V2" : "Interface V1 : ton thème et ton fond sont de retour.", "success");
   }
   // Le fond animé ne se voit pas en V2 : on l'arrête (il use la carte graphique), sans toucher à ton choix
-  function bg(stop) { if (!window.setBackground) return; const K = "bgFx"; const keep = Object.fromEntries(Object.keys(localStorage).filter(k => /^bg/.test(k)).map(k => [k, localStorage.getItem(k)])); if (stop) { if (root.dataset.bg && root.dataset.bg !== "aucun") { bgWas = root.dataset.bg; setBackground("aucun"); } } else if (bgWas) { setBackground(bgWas); bgWas = null; } Object.entries(keep).forEach(([k, v]) => put(k, v)); }
+  function bg(stop) { const v = $("#user-bg video"); if (v) { if (stop) v.pause(); else v.play().catch(() => {}); } if (!window.setBackground) return; const keep = get("bgMode"); if (stop) { if (window.FondV2 && FondV2.active()) return; if (root.dataset.bg && root.dataset.bg !== "aucun") setBackground("aucun"); } else setBackground(keep || "constellation"); if (keep) put("bgMode", keep); }
 
-  const opt = (look, label, inner) => { const b = el("button", "v2-opt"); b.dataset.look = look; if (inner) b.innerHTML = inner; b.appendChild(el("span", "", label)); b.addEventListener("click", () => { const [k, v] = look.split(":"); if (k === "ui") setUi(v, true); else { put(k === "tone" ? "v2Tone" : "v2Acc", v); applyLook(); } }); return b; };
+  const opt = (look, label, inner) => { const b = el("button", "v2-opt"); b.dataset.look = look; if (inner) b.innerHTML = inner; b.appendChild(el("span", "", label)); b.addEventListener("click", () => { const [k, v] = look.split(":"); if (k === "ui") setUi(v, true); else { put(k === "tone" ? "v2Tone" : "v2Acc", v); applyLook(); window.FondV2 && FondV2.tune(); } }); return b; };
   const mini = (v) => `<svg viewBox="0 0 150 92" class="v2-mini" aria-hidden="true">${v === "v1"
     ? '<defs><linearGradient id="mg"><stop stop-color="#8f79ff"/><stop offset="1" stop-color="#5cb8ff"/></linearGradient></defs><rect width="150" height="92" rx="6" fill="#0a0a10"/><rect width="34" height="92" rx="6" fill="#13131a"/><rect x="5" y="12" width="24" height="7" rx="3" fill="url(#mg)"/><path d="M6 27h20M6 34h16M6 41h21M6 48h15M6 55h19M6 62h17M6 69h20" stroke="#3a3a48" stroke-width="2.5"/><path d="M80 6h64" stroke="#2c2c38" stroke-width="5" stroke-dasharray="5 4"/><circle cx="92" cy="30" r="8" fill="#23233a"/><rect x="62" y="46" width="28" height="12" rx="3" fill="#181822"/><rect x="94" y="46" width="28" height="12" rx="3" fill="#181822"/><rect x="46" y="72" width="92" height="13" rx="5" fill="#181822" stroke="#3b3560"/>'
     : '<rect width="150" height="92" rx="6" fill="#1e1e22"/><rect width="15" height="92" rx="6" fill="#000"/><path d="M4 8l2 1.5h3L11 8v5l-3.5 3L4 13z" fill="#fff"/><path d="M5 28h5M5 37h5M5 46h5" stroke="#777" stroke-width="2.5"/><rect x="15" width="33" height="92" fill="#17171a"/><path d="M20 14h20M20 22h16M20 30h22" stroke="#3a3a42" stroke-width="2.5"/><path d="M62 30h46" stroke="#f5f5f7" stroke-width="5"/><rect x="62" y="42" width="72" height="17" rx="4" fill="#2a2a30"/><circle cx="127" cy="50.5" r="4" fill="#fff"/><path d="M62 68h40M62 75h52" stroke="#4a4a54" stroke-width="2"/>'}</svg>`;
+  function bigLook() { const b = el("button", "btn-secondary v2-openlook", "Vidéo, image de fond et transparence"); b.addEventListener("click", appearance); return b; }
   function card() {
     const c = el("div", "v2-look"), a = el("div", "v2-look-ui"); a.append(opt("ui:v1", "V1, l'interface d'origine", mini("v1")), opt("ui:v2", "V2, la nouvelle interface", mini("v2")));
     const only = el("div", "v2-only"), t = el("div", "v2-seg"); t.append(opt("tone:dark", "Sombre"), opt("tone:light", "Clair"), opt("tone:auto", "Comme Windows"));
     const cs = el("div", "v2-acc"); ACC.forEach(([k, l, d, li]) => { const b = opt("acc:" + k, l, `<i style="background:linear-gradient(90deg,${d} 50%,${li} 50%)"></i>`); b.title = l; cs.appendChild(b); });
-    only.append(el("h4", "", "Luminosité"), t, el("h4", "", "Couleur"), cs, el("p", "hint", "Les thèmes et fonds animés de la page Personnalisation s'appliquent à la V1. Ils sont gardés pour quand tu y reviens.")); c.append(a, only); return c;
+    only.append(el("h4", "", "Luminosité"), t, el("h4", "", "Couleur"), cs, bigLook(), el("p", "hint", "Les thèmes de la page Personnalisation s'appliquent à la V1. Ils sont gardés pour quand tu y reviens.")); c.append(a, only); return c;
   }
-  let pop = null;
-  function appearance() {
-    if (pop) { pop.remove(); pop = null; return; } pop = el("div", "v2-pop"); pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Apparence"); const h = el("header"); h.append(el("h3", "", "Apparence")); const x = el("button", "v2-x", "×"); x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", appearance); h.appendChild(x); pop.append(h, card()); document.body.appendChild(pop); applyLook(); x.focus();
-    const out = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".v2-look")) { document.removeEventListener("mousedown", out); appearance(); } }; setTimeout(() => document.addEventListener("mousedown", out), 0); pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); appearance(); } });
-  }
+  const appearance = () => window.FondV2 && FondV2.panel();
 
   // ---------- Branchements ----------
   function cards() {
@@ -199,13 +195,13 @@
     const c = $("#panel-code .panel-inner"); if (c && !$(".v2-look", c)) c.prepend(card());
   }
   $(".nav-list") && new MutationObserver((ms) => { if (!on()) return; if (ms.some(m => m.type === "childList" && m.target.closest && m.target.closest(".rail-btn, .nav-list"))) { clearTimeout(drawDock.t); drawDock.t = setTimeout(drawDock, 80); } else mark(); }).observe($("#sidebar"), { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
-  const bm = $("#brand-mark"); const state = () => { dock.dataset.state = bm.dataset.state || "idle"; root.dataset.agent = bm.dataset.state || "idle"; home.title = "Nouvelle conversation (Alt+N). " + ($("#brand-status")?.textContent || ""); }; if (bm) { new MutationObserver(state).observe(bm, { attributes: true }); state(); }
+  const bm = $("#brand-mark"); const state = () => { dock.dataset.state = bm.dataset.state || "idle"; if (root.dataset.agent !== (bm.dataset.state || "idle")) root.dataset.agent = bm.dataset.state || "idle"; home.title = "Nouvelle conversation (Alt+N). " + ($("#brand-status")?.textContent || ""); }; if (bm) { new MutationObserver(state).observe(bm, { attributes: true }); state(); }
   $("#theme-btn")?.addEventListener("click", (e) => { if (on()) { e.stopImmediatePropagation(); e.preventDefault(); appearance(); } }, true);
   document.addEventListener("keydown", (e) => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "Space" && on()) { e.preventDefault(); launcher(true); } if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "u") { e.preventDefault(); setUi(on() ? "v1" : "v2", true); } });
   window.EXTRA_COMMANDS = (window.EXTRA_COMMANDS || []).concat([
     { group: "Apparence", icon: "◐", label: "Passer de la V1 à la V2 (ou l'inverse)", keys: "Ctrl Maj U", run: () => setUi(on() ? "v1" : "v2", true) },
     { group: "Apparence", icon: "☀", label: "Interface V2 claire", run: () => { put("v2Tone", "light"); setUi("v2"); } }, { group: "Apparence", icon: "☾", label: "Interface V2 sombre", run: () => { put("v2Tone", "dark"); setUi("v2"); } }]);
-  window.UiMode = { set: setUi, get: () => root.dataset.ui, appearance, launcher };
+  window.UiMode = { ACC, look: applyLook, set: setUi, get: () => root.dataset.ui, appearance, launcher };
   setUi(root.dataset.ui); setTimeout(() => { cards(); applyLook(); }, 300);
   [800, 1800, 3500].forEach(t => setTimeout(() => { cards(); applyLook(); if (on()) { build(); bg(true); } }, t));      // boutons ajoutés après coup par les autres modules
 })();

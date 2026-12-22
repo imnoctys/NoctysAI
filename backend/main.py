@@ -8483,6 +8483,131 @@ async def discord_stop():
     return r
 
 
+# ---------- Fonds de l'interface V2 : vidéos, images et GIF, gardés dans ~/.noctysai/fonds ----------
+from tools.fonds import FondError, Fonds
+fonds = Fonds(Path(os.environ.get("NOCTYS_HOME") or Path.home() / ".noctysai") / "fonds")
+
+
+def _fond(request, fn, *a):
+    """request=None : lecture simple. Sinon l'action est réservée à la page de l'interface."""
+    if request is not None and not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    try:
+        return fn(*a)
+    except FondError as e:
+        return JSONResponse({"error": str(e)}, status_code=e.status)
+    except PermissionError:
+        return JSONResponse({"error": "Fichier utilisé par un autre programme : réessaie dans un instant."}, status_code=409)
+    except OSError as e:
+        return JSONResponse({"error": f"Disque : {e.strerror or type(e).__name__}"}, status_code=500)
+
+
+@app.get("/fonds")
+def fonds_list():
+    from tools.video_studio import ffmpeg_path
+    return _fond(None, lambda: {"items": fonds.list(), "etat": fonds.state(), "ffmpeg": bool(ffmpeg_path())})
+
+
+@app.put("/fonds/etat")
+async def fonds_state(request: Request):
+    try:
+        body = json.loads(await request.body() or b"{}")
+    except ValueError:
+        return JSONResponse({"error": "Réglages illisibles."}, status_code=400)
+    return _fond(request, fonds.set_state, body if isinstance(body, dict) else {})
+
+
+@app.get("/fonds/pc")
+def fonds_pc(request: Request):
+    """Vidéos, GIF et images trouvés dans Téléchargements, Vidéos, Images et Bureau."""
+    home = Path.home()
+    dirs = [_downloads_dir()] + [home / n for n in ("Videos", "Vidéos", "Pictures", "Images", "Desktop", "Bureau")]
+    return _fond(request, lambda: {"items": fonds.scan([d for i, d in enumerate(dirs) if d.is_dir() and d not in dirs[:i]])})
+
+
+@app.get("/fonds/pc/{token}")
+def fonds_pc_file(token: str):      # le jeton, tiré au hasard, n'est donné qu'à l'interface
+    def go():
+        p, mime = fonds.pc_file(token)
+        return FileResponse(str(p), media_type=mime, headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})
+    return _fond(None, go)
+
+
+@app.post("/fonds/pc/{token}")
+async def fonds_pc_add(token: str, request: Request):
+    return await asyncio.to_thread(_fond, request, fonds.pc_add, token)
+
+
+@app.post("/fonds")
+async def fonds_add(request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, status_code=403)
+    tmp = None
+    try:
+        await asyncio.to_thread(fonds.room, int(request.headers.get("content-length") or 0))
+        tmp, size = fonds.temp(), 0
+        with open(tmp, "wb") as f:      # écrit au fil de l'eau : une vidéo de 2 Go ne passe pas par la mémoire
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 4 * 1024 ** 3:
+                    raise FondError("Fichier trop gros (4 Go au plus).", 413)
+                await asyncio.to_thread(f.write, chunk)
+        return await asyncio.to_thread(_fond, request, fonds.commit, tmp, urllib.parse.unquote(request.headers.get("x-name") or "Fond"))
+    except FondError as e:
+        return JSONResponse({"error": str(e)}, status_code=e.status)
+    except OSError as e:
+        return JSONResponse({"error": f"Disque : {e.strerror or type(e).__name__}"}, status_code=500)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
+@app.get("/fonds/{item}/fichier")
+def fonds_file(item: str):
+    def go():
+        p, mime = fonds.file(item)
+        return FileResponse(str(p), media_type=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    return _fond(None, go)
+
+
+@app.get("/fonds/{item}/miniature")
+def fonds_thumb(item: str):
+    return _fond(None, lambda: FileResponse(str(fonds.thumb(item)), media_type="image/jpeg", headers={"Cache-Control": "no-cache"}))
+
+
+@app.post("/fonds/{item}/miniature")
+async def fonds_thumb_set(item: str, request: Request):
+    return _fond(request, fonds.set_thumb, item, await request.body())
+
+
+@app.get("/fonds/{item}/conversion")
+def fonds_job(item: str):
+    return fonds.jobs.get(item) or {"etat": "aucune"}
+
+
+@app.post("/fonds/{item}/conversion")
+def fonds_convert(item: str, request: Request):
+    from tools.video_studio import ffmpeg_path
+    exe = ffmpeg_path()
+    if not exe:
+        return JSONResponse({"error": "FFmpeg manque : installe-le (30 Mo) pour convertir cette vidéo.", "ffmpeg": False}, status_code=424)
+    return _fond(request, fonds.convert, item, exe)
+
+
+@app.patch("/fonds/{item}")
+async def fonds_patch(item: str, request: Request):
+    try:
+        patch = json.loads(await request.body() or b"{}")
+    except ValueError:
+        return JSONResponse({"error": "Fiche illisible."}, status_code=400)
+    return _fond(request, fonds.update, item, patch if isinstance(patch, dict) else {})
+
+
+@app.delete("/fonds/{item}")
+def fonds_delete(item: str, request: Request):
+    return _fond(request, fonds.delete, item)
+
+
 # ---------- Bibliothèque 3D : personnages et animations, gardés dans ~/.noctysai (toutes fenêtres, toutes versions) ----------
 from tools.library3d import Library3D, Library3DError
 library3d = Library3D(Path(os.environ.get("NOCTYS_HOME") or Path.home() / ".noctysai") / "modeles3d")

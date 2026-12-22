@@ -200,6 +200,11 @@
   // ---------- Fenêtre « Nouveautés » ----------
   // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "1.6",
+    ["🎬", "Ta vidéo ou ton image en fond", "Menu ⋯ → Apparence. Ajoute une vidéo, une image ou un GIF : l'interface devient transparente par-dessus. NoctysAI retrouve aussi ceux déjà sur ton PC."],
+    ["🪟", "Verre réglable", "Opacité des panneaux, flou du verre, flou du fond, cadrage, vitesse, son. Chaque fond garde ses propres réglages."],
+    ["👁", "Toujours lisible", "NoctysAI mesure ton fond et l'assombrit juste ce qu'il faut. La couleur de l'interface est tirée de ton image."],
+    ["🌌", "Douze fonds animés dans la V2", "Aurore boréale, pluie sur vitre, sakura, voie lactée… avec le même effet de verre."],
     "1.5",
     ["🖤", "Interface V2", "Une toute nouvelle interface : barre noire avec le chat qui te suit du regard, page de discussion épurée, plus de dégradés ni d'étoiles. Elle est activée par défaut."],
     ["🔁", "V1 ou V2, au choix", "La V1 est toujours là, avec tes thèmes et tes fonds animés. Change avec Ctrl+Maj+U, dans Réglages, ou dans le menu ⋯ → Apparence."],

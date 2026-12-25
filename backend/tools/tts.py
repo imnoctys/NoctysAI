@@ -261,7 +261,10 @@ class TTS:
         if self._edge_voices is None:
             import edge_tts
             raw = await edge_tts.list_voices()
-            self._edge_voices = raw
+            from tools.langue_voix import VOICES      # voix qui parlent mais que Microsoft ne liste plus toujours (dont celle par défaut)
+            known = {v.get("ShortName") for v in raw}
+            self._edge_voices = [{"ShortName": n, "Locale": n[:5], "Gender": g} for pair in VOICES.values() for n, g in zip(pair, ("Female", "Male"))
+                                 if n not in known] + raw
         out = []
         for v in self._edge_voices:
             loc = v.get("Locale", "")

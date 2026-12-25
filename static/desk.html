@@ -10,8 +10,8 @@
   body.natif { background: transparent !important; } body.natif .av-loading { display: none !important; }
   body.colorkey { background: #010001; }
   body.fenetre { background: radial-gradient(120% 90% at 50% 20%, #2a2440, #0b0b12 75%); border-radius: 22px; }
-  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
-  #stage.grab { cursor: grabbing; }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #prise { position: absolute; inset: 0; cursor: grab; touch-action: none; } #prise.grab { cursor: grabbing; }
   .bubble { position: absolute; left: 8px; right: 8px; top: 6px; padding: .55rem .75rem; border-radius: 14px 14px 14px 4px; background: rgba(21, 19, 31, .94); border: 1px solid var(--border);
     box-shadow: 0 10px 30px -12px #000; font-size: 13px; line-height: 1.4; max-height: 42%; overflow: auto; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; pointer-events: none; }
   .bubble.on { opacity: 1; transform: none; pointer-events: auto; }
@@ -36,16 +36,18 @@
 </head>
 <body>
 <canvas id="stage" aria-label="Ton personnage"></canvas>
+<div id="prise"></div>
 <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
 <form class="ask" id="ask" autocomplete="off"><input id="input" placeholder="Parle-lui… (Échap pour fermer)" aria-label="Message"></form>
 <div class="menu" id="menu" role="menu"></div>
 <div class="mic" id="mic" title="Micro ouvert"></div>
 <div class="metrics" id="metrics"></div>
-<script>window.AVATAR_EMBED = true; window.toast = (m) => window.Desk && window.Desk.say(m);</script>
+<script>window.AVATAR_EMBED = true; window.toast = (m, k) => window.Desk && window.Desk.note(m, k);</script>
 <script src="/static/vrm.js"></script>
 <script src="/static/moteur3d.js"></script>
 <script src="/static/voicestudio.js"></script>
 <script src="/static/avatar.js"></script>
+<script src="/static/whisper.js"></script>
 <script src="/static/deskbrain.js"></script>
 <script src="/static/desk.js"></script>
 </body>

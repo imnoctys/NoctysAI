@@ -291,7 +291,9 @@ class ApiModels:
         rank = lambda n: next((i for i, r in enumerate(self._RANK) if re.search(r, n, re.I)), 99)  # noqa: E731
         out += [("ovh", n) for n in sorted(live, key=rank)[:6]]
         if self.allowed("kilo"):
-            out.append(("kilo", "kilo-auto/free"))
+            # Kilo choisit un modèle gratuit au hasard, et certains rendent une réponse vide : deux autres, nommés, puis un dernier essai
+            more = [n for n in await self.list_remote("kilo") if n.endswith(":free") and not re.search(self._NOT_CHAT, n, re.I)]
+            out += [("kilo", "kilo-auto/free"), *(("kilo", n) for n in sorted(more, key=rank)[:2]), ("kilo", "kilo-auto/free")]
         return out
 
     async def _stream_auto(self, messages, options, think, on_thinking):

@@ -18,7 +18,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from agent import clip
+from agent import REMOTE, clip
 
 PROGRESS_RE = re.compile(r"<progress>(.*?)</progress>", re.DOTALL)
 DONE_RE = re.compile(r"<task_done>(.*?)</task_done>", re.DOTALL)
@@ -133,17 +133,23 @@ def clip_to(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "\n[... raccourci]"
 
 
-def set_keep_awake(active: bool):
-    """Sous Windows : empêche la mise en veille tant qu'une tâche sans limite tourne."""
-    if sys.platform != "win32":
+_AWAKE: dict[str, bool] = {}
+
+
+def keep_awake(why: str, on: bool, screen: bool = False):
+    """Sous Windows : pas de mise en veille tant qu'il reste une raison (tâche sans limite, téléphone qui regarde l'écran…).
+    À appeler depuis la boucle du serveur : Windows oublie la demande quand le fil d'exécution qui l'a faite s'arrête."""
+    before = dict(_AWAKE)
+    if on:
+        _AWAKE[why] = screen
+    else:
+        _AWAKE.pop(why, None)
+    if sys.platform != "win32" or _AWAKE == before:
         return
-    try:
-        import ctypes
-        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
-        flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if active else 0)
-        ctypes.windll.kernel32.SetThreadExecutionState(flags)
-    except Exception:
-        pass
+    import ctypes
+    system, display = 1 if _AWAKE else 0, 2 if any(_AWAKE.values()) else 0
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | system | display)
+
 
 LEARNING_TASK_ID = "learning_mode"
 
@@ -257,7 +263,7 @@ class AutonomousRunner:
                 self.subscribers.remove(ws)
 
     def _update_keep_awake(self):
-        set_keep_awake(any(e.get("infinite") for e in self.active.values()))
+        keep_awake("tâche sans limite", any(e.get("infinite") for e in self.active.values()))
 
     # ---------- Appels au modèle robustes ----------
 
@@ -345,6 +351,7 @@ class AutonomousRunner:
                 "id": task_id, "goal": goal, "mode": mode, "status": "running", "log": [],
                 "infinite": infinite, "steps": 0, "cycle_pause": cycle_pause_seconds,
                 "started_at": time.time(), "updated_at": time.time(),
+                "remote": REMOTE.get(),      # lancée depuis un téléphone : elle garde les limites de ce téléphone, même après un redémarrage
             }
             nb = self.notebook_path(task_id)
             if nb.exists():
@@ -369,6 +376,7 @@ class AutonomousRunner:
         prompt += tools_reference(self.agent)
 
         async def runner():
+            REMOTE.set(state.get("remote") or "")
             resume_context = ""
             if resume_state:
                 resume_context = self.read_notebook(task_id) or self._recap_from_log(state)
@@ -644,7 +652,7 @@ class AutonomousRunner:
 
     def schedule_task(self, task_id: str, goal: str, start_at: float, infinite: bool = False) -> dict:
         state = {"id": task_id, "goal": goal, "mode": "task", "status": "scheduled", "log": [], "infinite": infinite,
-                 "steps": 0, "scheduled_at": float(start_at), "created_at": time.time(), "updated_at": time.time()}
+                 "steps": 0, "scheduled_at": float(start_at), "created_at": time.time(), "updated_at": time.time(), "remote": REMOTE.get()}
         self._save(task_id, state)
         return state
 
@@ -652,7 +660,9 @@ class AutonomousRunner:
         now = time.time()
         for t in self.list_tasks():
             if t.get("status") == "scheduled" and t.get("scheduled_at", 0) <= now and t["id"] not in self.active:
+                REMOTE.set(t.get("remote") or "")
                 self.start_task(t["id"], t["goal"], infinite=bool(t.get("infinite")))
+                REMOTE.set("")
 
     def delete_task(self, task_id: str) -> dict:
         if task_id in self.active:

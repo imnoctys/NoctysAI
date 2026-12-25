@@ -25,6 +25,7 @@ class STT:
         self._lock = threading.Lock()
         self.installing = False
         self.last_error = ""
+        self.prefs = lambda: {}      # réglages de la page Compagnon : modèle, processeur ou carte graphique, mots à bien reconnaître
 
     @staticmethod
     def installed() -> bool:
@@ -65,7 +66,7 @@ class STT:
 
     def _load(self, name: str):
         from faster_whisper import WhisperModel
-        tries = [("cuda", "float16"), ("cpu", "int8")] if self.cuda() else [("cpu", "int8")]
+        tries = [("cuda", "float16"), ("cpu", "int8")] if self.cuda() and self.prefs().get("perf.whisper_device") != "cpu" else [("cpu", "int8")]
         err = None
         for dev, ct in tries:
             if self._key == (name, dev) and self._model is not None:
@@ -78,12 +79,18 @@ class STT:
                 err = e
         raise RuntimeError(f"modèle Whisper impossible à charger : {err}")
 
-    def transcribe(self, data: bytes, ext: str = ".webm", model: str = "", lang: str = "fr") -> dict:
+    def transcribe(self, data: bytes, ext: str = ".webm", model: str = "", lang: str = "fr", hint: str = "") -> dict:
+        """hint : le nom du personnage, pour que Whisper l'écrive bien (« Dis Nyx » et pas « D'inix »)."""
         if not self.installed():
             return {"error": "Whisper n'est pas installé : Studio voix → Dictée → « Installer »."}
         if not data or len(data) < 800:
             return {"text": "", "ms": 0}
-        name = model if model in [m[0] for m in MODELS] else ("large-v3-turbo" if self.cuda() else "small")
+        p, known = self.prefs(), [m[0] for m in MODELS]
+        gpu = self.cuda() and p.get("perf.whisper_device") != "cpu"
+        name = model if model in known else p.get("listen.whisper") if p.get("listen.whisper") in known and (gpu or p["listen.whisper"] in ("small", "base")) else ("large-v3-turbo" if gpu else "small")
+        words = str(p.get("listen.vocabulary") or "").strip()[:300]
+        words = " ".join(x for x in (f"Hey {hint}. Dis {hint}, tu m'entends ?" if hint else "", words) if x) or None
+        clear = lambda segs: " ".join(s.text.strip() for s in segs if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1)).strip()      # noqa: E731 — un bruit n'est pas une phrase
         t0 = time.time()
         fd, path = tempfile.mkstemp(suffix=ext if ext.startswith(".") else "." + ext)
         try:
@@ -93,15 +100,15 @@ class STT:
                 try:
                     m, dev = self._load(name)
                     segs, info = m.transcribe(path, language=(lang or None), vad_filter=True, beam_size=5 if dev == "cuda" else 1,
-                                              condition_on_previous_text=False)
-                    text = " ".join(s.text.strip() for s in segs).strip()
+                                              condition_on_previous_text=False, initial_prompt=words)
+                    text = clear(segs)
                 except RuntimeError as e:
                     if self._key and self._key[1] == "cuda":   # erreur CUDA à l'exécution : une seconde chance sur le processeur
                         self._model, self._key = None, None
                         from faster_whisper import WhisperModel
                         self._model, self._key = WhisperModel(name, device="cpu", compute_type="int8"), (name, "cpu")
-                        segs, info = self._model.transcribe(path, language=(lang or None), vad_filter=True, beam_size=1)
-                        text, dev = " ".join(s.text.strip() for s in segs).strip(), "cpu"
+                        segs, info = self._model.transcribe(path, language=(lang or None), vad_filter=True, beam_size=1, initial_prompt=words)
+                        text, dev = clear(segs), "cpu"
                     else:
                         raise e
             self.last_error = ""

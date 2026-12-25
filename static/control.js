@@ -30,10 +30,14 @@
   let ctlTimer = null;
 
   async function loadControl() {
-    let data;
-    try { data = await call("GET", "/control"); } catch (_) { return; }
+    let data; const wrap = $("#ctl-groups");
+    if (!wrap.children.length) { const w = mk("p", "etat-charge", "Je regarde ce qui tourne…"); w.setAttribute("role", "status"); wrap.appendChild(w); }
+    try { data = await call("GET", "/control"); } catch (_) {
+      if (wrap.querySelector(".ctl-group")) return;
+      const b = mk("button", "btn-sm", "Réessayer"); b.type = "button"; b.addEventListener("click", () => { wrap.innerHTML = ""; loadControl(); });
+      const w = mk("p", "etat-charge", "Le serveur de NoctysAI n'a pas répondu. "); w.appendChild(b); wrap.replaceChildren(w); return;
+    }
     const services = data.services || [];
-    const wrap = $("#ctl-groups");
     wrap.innerHTML = "";
     GROUPS.forEach(([gid, label]) => {
       const items = services.filter(s => s.group === gid);
@@ -199,7 +203,7 @@
     const pr = mk("div", "sys-action");
     const t = mk("div");
     t.append(mk("strong", "", "Plan d'alimentation"), mk("span", "", "« Performances maximales » garde le processeur à pleine vitesse."));
-    const sel = mk("select", "sys-select");
+    const sel = mk("select", "sys-select"); sel.setAttribute("aria-label", "Plan d'alimentation");
     const go = btn("Max", "btn-sm", (e) => withBusy(e.currentTarget, async () => { say(await call("POST", "/system/power", { guid: "max" })); loadPower(sel); }));
     sel.addEventListener("change", async () => { say(await call("POST", "/system/power", { guid: sel.value })); });
     const ctrls = mk("div", "sys-inline");
@@ -225,7 +229,7 @@
     const cur = parseInt(w.memory, 10) || 0;
     const r = mk("div", "sys-wsl-row");
     const range = mk("input");
-    range.type = "range"; range.min = 2; range.max = Math.max(4, totalGb - 2); range.value = cur || Math.round(totalGb / 3);
+    range.type = "range"; range.setAttribute("aria-label", "Mémoire de WSL, en Go"); range.min = 2; range.max = Math.max(4, totalGb - 2); range.value = cur || Math.round(totalGb / 3);
     const val = mk("b", "sys-wsl-val", range.value + " Go");
     range.addEventListener("input", () => { val.textContent = range.value + " Go"; });
     const apply = btn("Appliquer", "btn-sm", (e) => withBusy(e.currentTarget, async () => { say(await call("POST", "/system/wsl", { gb: +range.value })); loadWsl(d); }));

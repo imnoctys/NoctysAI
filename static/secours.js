@@ -20,7 +20,7 @@
     const chat = document.getElementById("chat"); if (!chat || document.querySelector(".sec-carte")) return;
     const c = el("section", "sec-carte"); c.append(el("h3", "", "Répondre en ligne quand ton PC ne peut pas ?"),
       el("p", "", (m.reason || "Le moteur de ton PC ne répond pas.") + " NoctysAI peut passer par un service gratuit, sans compte ni clé. Dans ce cas, ta conversation est envoyée à ce service."));
-    c.appendChild(choices("", (v) => { c.remove(); if (v === "non") return; toast("Mode en ligne activé. Je reprends ta question.", "success"); window._ws && window._ws.readyState === 1 && window._ws.send(JSON.stringify({ type: "regenerate" })); }));
+    c.appendChild(choices("", (v) => { c.remove(); if (v === "non") return; toast("Mode en ligne activé. Je reprends ta question.", "success"); regenerate(); }));
     c.appendChild(el("p", "hint", "Tu peux changer d'avis dans Modèles, onglet « Par API ».")); chat.appendChild(c); c.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   async function panel() {      // en haut de Modèles → Par API
@@ -32,5 +32,6 @@
   window.Secours = { ask, panel };
   window.addEventListener("agent-ui", (e) => { const m = e.detail || {};
     if (m.action === "cloud_ask") ask(m);
-    else if (m.action === "goto") { if (m.tab === "companion" && window.Companion) return window.Companion.open(); const b = document.querySelector(`.rail-btn[data-tab="${CSS.escape(m.tab || "chat")}"]`); b && b.click(); } });
+    else if (m.action === "goto") { if (m.tab === "companion" && window.Companion) return window.Companion.open(); const b = document.querySelector(`.rail-btn[data-tab="${CSS.escape(m.tab || "chat")}"]`); b && b.click();
+      const c = m.conversation && document.getElementById("conversation-select"); if (c && [...c.options].some(o => o.value === m.conversation)) { c.value = m.conversation; c.dispatchEvent(new Event("change")); } } });
 })();

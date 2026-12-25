@@ -79,7 +79,7 @@
     try { d = await call("GET", `/market/models?q=${encodeURIComponent(st.q)}&uncensored=${st.unc}&sort=${st.sort}&cat=${st.cat}&author=${encodeURIComponent(st.author)}&limit=48`); }
     catch (e) { d = { items: [], error: "Le serveur ne répond pas." }; }
     if (my !== seq) return;
-    if (d.error) { grid.innerHTML = ""; count.textContent = d.error; const r = mk("button", "btn-sm", "Réessayer"); r.type = "button"; r.addEventListener("click", search); grid.append(r); return; }
+    if (d.error) { grid.innerHTML = ""; count.textContent = d.error; const r = mk("button", "btn-sm as-retry", "Réessayer"); r.type = "button"; r.addEventListener("click", search); grid.append(r); return; }
     lastItems = d.items || [];
     paint(lastItems);
   }

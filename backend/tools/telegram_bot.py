@@ -3,7 +3,8 @@ Telegram : parler à l'IA de son PC depuis n'importe où, avec un bot officiel c
 
 - Désactivé par défaut, et privé : seules les conversations reliées par un code à 6 chiffres (affiché dans
   NoctysAI, valable 10 minutes) reçoivent des réponses. Les groupes sont ignorés.
-- Conversation seulement : aucun outil, aucun fichier, aucune action sur le PC depuis Telegram.
+- Conversation seulement : aucun outil, aucun fichier. Quelques commandes du PC (musique, volume, verrouillage, veille, arrêt) si tu les actives :
+  une liste fermée, tapée par toi, jamais lancée par l'IA. L'écran, la souris et les applis passent par la page Téléphone, pas par Telegram.
 - Le jeton est chiffré avec le compte Windows, jamais montré à l'IA, à l'interface ni dans les journaux.
 - Le PC interroge Telegram (« long polling ») : aucun port à ouvrir sur la box.
 - Les messages passent par les serveurs de Telegram ; l'IA, elle, reste sur le PC.
@@ -35,7 +36,7 @@ MAX_FILE = 15 * 1024 * 1024
 
 DEFAULTS = {
     "enabled": False, "model": "", "persona": "", "memory": 16, "autostart": False,
-    "photos": True, "voice": True, "notify_reminders": True, "notify_tasks": True,
+    "photos": True, "voice": True, "notify_reminders": True, "notify_tasks": True, "remote": False,
     "allowed": [],            # [{"id": 123, "name": "Max"}]
 }
 HELP = ("Écris-moi, envoie une photo ou un message vocal.\n\n"
@@ -45,6 +46,11 @@ HELP = ("Écris-moi, envoie une photo ou un message vocal.\n\n"
         "/rappel demain 18h : sortir les poubelles\n"
         "/etat : mémoire, carte graphique et modèle du PC\n"
         "/delier : retirer ce téléphone")
+PC_HELP = ("/pause, /suivant, /precedent : la musique\n"
+           "/volume 30 ou /volume +10, /muet\n"
+           "/verrouiller : fermer la session du PC\n"
+           "/veille, /redemarrer, /eteindre (60 secondes pour /annuler)")
+PC_CMDS = ("pause", "suivant", "precedent", "volume", "muet", "verrouiller", "veille", "redemarrer", "eteindre", "annuler")
 
 
 class TelegramError(Exception):
@@ -88,13 +94,14 @@ def split_text(text: str, limit: int = 3500) -> list[str]:
 
 class TelegramBot:
     def __init__(self, path: Path, llm=None, system_prompt=None, audit=None, transcribe=None, stats=None,
-                 remind=None, offline=None):
+                 remind=None, offline=None, remote=None):
         self.path = Path(path)
         self.llm, self.system_prompt, self.audit = llm, system_prompt, audit
         self.transcribe = transcribe    # (octets, extension) -> {"text"|"error"}
         self.stats = stats              # () -> str
         self.remind = remind            # (texte, quand) -> str
         self.offline = offline or (lambda: False)
+        self.remote = remote            # (commande, argument) -> str
         self.task: asyncio.Task | None = None
         self.state, self.error, self.me = "arrêté", "", {}
         self.log: deque = deque(maxlen=60)
@@ -136,7 +143,7 @@ class TelegramBot:
             if t and not re.fullmatch(r"\d{6,12}:[A-Za-z0-9_\-]{30,60}", t):
                 raise TelegramError("Ce n'est pas un jeton de bot Telegram. @BotFather le donne sous la forme 123456789:ABC…")
             d["token"], self.me = (seal(t) if t else ""), {}
-        for k in ("enabled", "autostart", "photos", "voice", "notify_reminders", "notify_tasks"):
+        for k in ("enabled", "autostart", "photos", "voice", "notify_reminders", "notify_tasks", "remote"):
             if k in p:
                 d[k] = bool(p[k])
         for k, n in (("model", 120), ("persona", 2000)):
@@ -332,7 +339,12 @@ class TelegramBot:
         cmd, _, arg = text.partition(" ")
         cmd, arg = cmd.split("@")[0].lower(), arg.strip()
         if cmd in ("/start", "/aide", "/help"):
-            await self.send(cid, HELP)
+            await self.send(cid, HELP + ("\n\nTon PC :\n" + PC_HELP if cfg["remote"] and self.remote else ""))
+        elif cmd == "/pc" or cmd[1:] in PC_CMDS:
+            if not cfg["remote"] or not self.remote:
+                await self.send(cid, "Commander le PC depuis Telegram est désactivé. Active-le dans NoctysAI, page Telegram.")
+            else:
+                await self.send(cid, PC_HELP if cmd == "/pc" else await asyncio.to_thread(self.remote, cmd[1:], arg))
         elif cmd in ("/nouveau", "/new"):
             self._cancel(cid)
             self.history.pop(cid, None)

@@ -54,6 +54,12 @@ if ($garder) {
     foreach ($f in @('config.yaml', 'lancement.json', 'stockage.json')) { $p = Join-Path $Racine $f; if (Test-Path $p) { Copy-Item $p $dest -Force } }
 }
 
+# Regle du pare-feu ajoutee pour le telephone : Windows demande l'accord pour la retirer. Un refus n'empeche pas la suite.
+netsh advfirewall firewall show rule name="NoctysAI (telephone)" | Out-Null
+if ($LASTEXITCODE -eq 0) {
+    try { Start-Process netsh.exe -ArgumentList 'advfirewall firewall delete rule name="NoctysAI (telephone)"' -Verb RunAs -WindowStyle Hidden -Wait } catch {}
+}
+
 # 3. Icones, demarrage automatique, inscription Windows
 $liens = @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'NoctysAI.lnk'), (Join-Path $env:USERPROFILE 'Desktop\NoctysAI.lnk'),
            (Join-Path ([Environment]::GetFolderPath('Programs')) 'NoctysAI.lnk'), (Join-Path ([Environment]::GetFolderPath('Startup')) 'NoctysAI.lnk'))

@@ -4366,7 +4366,7 @@ html.ui-font-pref body { font-family: var(--font-ui-pref) !important; }
 .bp-card.on { border-color: color-mix(in srgb, var(--bp, var(--accent)) 60%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bp, var(--accent)) 40%, transparent); }
 .bp-top { display: flex; gap: .6rem; align-items: center; }
 .bp-emoji { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; font-size: 1.1rem; background: color-mix(in srgb, var(--bp, var(--accent)) 22%, transparent); }
-.bp-name { display: grid; } .bp-name b { font-size: .92rem; } .bp-name small { font-size: .72rem; color: var(--bp, var(--accent)); }
+.bp-name { display: grid; } .bp-name b { font-size: .92rem; } .bp-name small { font-size: .75rem; color: color-mix(in srgb, var(--bp, var(--accent)) 60%, var(--text)); }
 .bp-google { display: flex; align-items: center; gap: .45rem; font-size: .8rem; min-width: 0; }
 .bp-g { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: .68rem; font-weight: 800; color: #fff;
   background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); }
@@ -5350,7 +5350,7 @@ input:focus-visible + .cp-sw { outline: 2px solid var(--accent); outline-offset:
 
 /* ---------- Garde des conversations ---------- */
 .conv-keep-btn { margin: 0.3rem 0.5rem 0.4rem; padding: 0.35rem 0.55rem; border-radius: 8px; border: 1px dashed var(--border); background: transparent;
-  color: var(--text-dim); font-size: 0.74rem; text-align: left; cursor: pointer; }
+  color: var(--text-dim); font-size: 0.74rem; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .conv-keep-btn:hover, .conv-keep-btn:focus-visible { color: var(--text); border-color: var(--accent); }
 .ck-dlg { width: min(720px, 94vw); max-height: 82vh; padding: 0; border: 1px solid var(--border); border-radius: var(--r-l, 18px);
   background: var(--panel); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.55); display: none; flex-direction: column; }

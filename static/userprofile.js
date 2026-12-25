@@ -49,9 +49,10 @@
     chip.innerHTML = "";
     chip.append(face(26), el("span", "up-chip-n rail-label", display() || "Mon profil"));
   }
+  const clair = (hex) => { const v = [1, 3, 5].map(i => parseInt(String(hex).slice(i, i + 2), 16) / 255 || 0).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2] > .18; };      // lettre noire ou blanche, selon ce qui se lit
   function face(size) {
-    const f = el("span", "up-face"); f.style.width = f.style.height = size + "px"; f.style.background = P.photo ? `center/cover url("${P.photo}")` : (P.color || COLORS[0]);
-    if (!P.photo) { f.textContent = P.emoji || initials(); f.style.fontSize = Math.round(size * (P.emoji ? 0.55 : 0.4)) + "px"; }
+    const f = el("span", "up-face"); f.style.width = f.style.height = size + "px"; const c = P.color || COLORS[0]; f.style.background = P.photo ? `center/cover url("${P.photo}")` : c; if (!P.photo) f.style.color = clair(c) ? "#111" : "#fff";
+    if (!P.photo) { f.textContent = P.emoji || initials(); f.style.fontSize = Math.max(12, Math.round(size * (P.emoji ? 0.55 : 0.4))) + "px"; }
     return f;
   }
 

@@ -203,6 +203,7 @@
   document.addEventListener("input", (e) => { if (e.target && e.target.id === "input") S.listenUntil = performance.now() + 1800; });   // file de formes de bouche [{o, w, d}]
   const mouse = { x: innerWidth / 2, y: innerHeight / 2 };
   addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
+  const VIE = { yeux: true, gestes: true, vise: null, t: 0 };      // réglages du Compagnon : suivre la souris, petits gestes. « vise » : direction donnée par le personnage du bureau
 
   function viseme(ch) {
     ch = ch.toLowerCase();
@@ -333,13 +334,13 @@
     if (window.VoiceMode && window.VoiceMode.on && window.VoiceMode.on()) return g("ecouter");
     if (playing) return g("rythme");
     if (t - lastAct > 600000) return g("somnole");
-    return { idle: true };
+    return { idle: VIE.gestes };
   }
   const themeRim = () => { const m = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(); return /^#[0-9a-f]{6}$/i.test(m) ? m : null; };
   let tint = { at: 0 };
   function lightFor(c) {
     if (c.adapt === false) return { rim: hex(c.rim), color: hex(c.light) };
-    if (performance.now() - tint.at > 3000) {
+    if (!tint.color || performance.now() - tint.at > 3000) {
       const h = new Date().getHours() + new Date().getMinutes() / 60, k = h >= 21 || h < 6 ? [0.86, 0.88, 1] : h >= 17.5 || h < 8 ? [1, 0.93, 0.86] : [1, 1, 1];
       tint = { at: performance.now(), color: hex(c.light).map((v, i) => v * k[i]), rim: hex(c.rim === DEFAULT.rim ? themeRim() || c.rim : c.rim) };
     }
@@ -355,6 +356,7 @@
     const r = canvas.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height * 0.38;
     let tx = clamp((mouse.x - cx) / (innerWidth * 0.5), -1, 1), ty = clamp((mouse.y - cy) / (innerHeight * 0.5), -1, 1);
+    if (!VIE.yeux) tx = ty = 0; else if (VIE.vise && performance.now() - VIE.t < 4000) [tx, ty] = VIE.vise;
     if (ex.look) { tx = ex.look[0]; ty = -ex.look[1]; }
     // Tu écris : il regarde ce que tu tapes (la zone de saisie), avec un petit sourire attentif
     if (performance.now() < S.listenUntil && !S.talk) {
@@ -1055,7 +1057,7 @@
     { group: "Avatar 3D", icon: "☺", label: "Mode IA 3D (oui/non)", run: () => setOn(!on) },
     { group: "Avatar 3D", icon: "☺", label: "Personnaliser l'avatar 3D", run: studio },
   ]);
-  window.Avatar = { on: (v) => (v === undefined ? on : setOn(v)), studio, importFile, importFiles, importBuffer, importLocalPath, downloadModel,
+  window.Avatar = { vie: (o) => { Object.assign(VIE, o); if (o.vise) VIE.t = performance.now(); }, on: (v) => (v === undefined ? on : setOn(v)), studio, importFile, importFiles, importBuffer, importLocalPath, downloadModel,
     use(id) { if (st && st.classList.contains("visible")) { draft.model = id; modelInfo = null; refresh(); } else { A.model = id; saveCfg(); paintWin(); if (!on) setOn(true); } },
     current: () => (st && st.classList.contains("visible") ? draft.model : A.model),
     portrait: (cfg) => portrait(Object.assign({}, DEFAULT, cfg || A)), catalog: C, presets: PRESETS, config: () => A, speakTest: (t) => queueText(t, 1),

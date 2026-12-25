@@ -54,3 +54,26 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: captures, path: captures/, retention-days: 7 }
+  iphone:
+    # La page du téléphone dans le vrai Safari d'un iPhone simulé (le PC, lui, est simulé par NoctysAI)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    continue-on-error: true      # complément : le simulateur d'Apple n'est pas toujours disponible
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q -r requirements.txt
+      - name: Un iPhone simulé
+        run: |
+          sudo safaridriver --enable
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false      # le clavier s'affiche à l'écran, comme sur un vrai téléphone
+          xcrun simctl list runtimes | grep -i ios || true
+          U=$(xcrun simctl list devices available -j | python -c "import json,sys; d=json.load(sys.stdin)['devices']; t=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; t.sort(key=lambda a:[int(n) for n in a[0].rsplit('iOS-',1)[1].split('-')]); print(t[-1][1]['udid'])")
+          xcrun simctl boot "$U"
+          xcrun simctl bootstatus "$U" -b | tail -2
+      - name: Relier, discuter, voir l'écran, gestes, clavier
+        env: { PYTHONUTF8: "1" }
+        run: python outils/essai_safari.py iphone
+      - if: failure()
+        run: tail -40 serveur.log || true

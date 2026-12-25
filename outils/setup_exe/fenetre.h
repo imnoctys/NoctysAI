@@ -20,6 +20,7 @@ static wstring Take(LPWSTR p) { wstring s = p ? p : L""; if (p) CoTaskMemFree(p)
 
 struct Pane { HWND w = nullptr; ICoreWebView2Controller *c = nullptr; ICoreWebView2 *v = nullptr; bool main = false, full = false; WINDOWPLACEMENT was = {}; };
 static HMODULE g_loader; static ICoreWebView2Environment *g_env; static int g_web = 8787; static wstring g_root; static bool g_shown, g_bye; static HWND g_app; static HANDLE g_helper;
+static bool g_quiet = false, g_max = false;      // ouverte avec Windows (/discret) : pas de fenêtre, juste l'icône près de l'horloge
 static UINT g_taskbar; enum { TRAY = WM_APP + 20, READY = WM_APP + 21, QUIT_NOW = WM_APP + 22 };
 static wstring WebUrl(const wstring &p = L"/") { return L"http://127.0.0.1:" + std::to_wstring(g_web) + p; }
 static bool Local(const wstring &u) { wstring b = WebUrl(); return u.compare(0, b.size(), b) == 0 || u == L"about:blank" || u.empty(); }
@@ -69,7 +70,7 @@ static HANDLE PostAsync(const string &path, const string &body = "{}") { return 
 static void Tray(HWND w, bool on) {
     NOTIFYICONDATAW n = {}; n.cbSize = sizeof n; n.hWnd = w; n.uID = 1; n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; n.uCallbackMessage = TRAY; n.hIcon = (HICON)LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED); wcscpy(n.szTip, L"NoctysAI"); Shell_NotifyIconW(on ? NIM_ADD : NIM_DELETE, &n);
 }
-static void Front(HWND w) { ShowWindow(w, IsIconic(w) ? SW_RESTORE : SW_SHOW); SetForegroundWindow(w); }
+static void Front(HWND w) { ShowWindow(w, IsIconic(w) ? SW_RESTORE : g_max ? SW_SHOWMAXIMIZED : SW_SHOW); g_max = false; SetForegroundWindow(w); }
 static void Bye(HWND w) {      // ferme tout : modèle, serveur, Ollama, Docker, personnage du bureau
     if (g_bye) return; g_bye = true; SaveWindow(w); ShowWindow(w, SW_HIDE); Tray(w, false); J d = Prefs()["fermer_docker"]; bool docker = d.t == J::Nul || d.n != 0;
     HANDLE h = PostAsync("/system/shutdown", string("{\"close_window\": false, \"stop_ollama\": true, \"stop_docker\": ") + (docker ? "true" : "false") + "}"); if (h) { WaitForSingleObject(h, 5000); CloseHandle(h); } DestroyWindow(w);
@@ -85,7 +86,7 @@ static LRESULT CALLBACK AppProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_ERASEBKGND: { RECT r; GetClientRect(w, &r); FillRect((HDC)a, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); return 1; }
     case WM_GETMINMAXINFO: { float s = GetDpiForWindow(w) / 96.f; ((MINMAXINFO *)b)->ptMinTrackSize = {(LONG)((p->main ? 820 : 420) * s), (LONG)((p->main ? 560 : 320) * s)}; return 0; }
     case WM_DPICHANGED: { RECT *r = (RECT *)b; SetWindowPos(w, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); return 0; }
-    case WM_HOTKEY: Front(w); return 0;
+    case WM_HOTKEY: if (a == 2) { HANDLE t = PostAsync("/pc/stop"); if (t) CloseHandle(t); } else Front(w); return 0;      // Ctrl+Alt+Échap : arrêt immédiat des actions sur le PC, où que tu sois
     case TRAY: {
         if (b == WM_LBUTTONUP || b == WM_LBUTTONDBLCLK) Front(w);
         else if (b == WM_RBUTTONUP) { HMENU h = CreatePopupMenu(); AppendMenuW(h, 0, 1, L"Ouvrir NoctysAI"); AppendMenuW(h, 0, 2, L"Mode invité"); AppendMenuW(h, 0, 3, L"Verrouiller le coffre"); AppendMenuW(h, MF_SEPARATOR, 0, nullptr); AppendMenuW(h, 0, 4, L"Quitter et arrêter l'IA"); SetMenuDefaultItem(h, 1, FALSE);
@@ -114,7 +115,7 @@ static bool AppOpen(HWND splash) {      // l'interface se charge cachée ; l'éc
         e->CreateCoreWebView2Controller(p->w, On(IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, [p, splash, max](void *hr, void *k) {
             if (!k) { Log(L"Fenêtre WebView2 : erreur " + std::to_wstring((long)(LONG_PTR)hr)); PostMessageW(splash, READY, 0, 0); return; }
             p->c = (ICoreWebView2Controller *)k; p->c->AddRef(); p->c->CoreWebView2((void **)&p->v); if (auto c2 = As<ICoreWebView2Controller2>(p->c, IID_ICoreWebView2Controller2)) { c2->SetDefaultBackgroundColor({255, 0, 0, 0}); c2->Release(); } Wire(p); Fit(p); p->c->SetIsVisible(TRUE); INT64 t;
-            p->v->add_NavigationCompleted(On(IID_ICoreWebView2NavigationCompletedEventHandler, [p, splash, max](void *, void *) { if (g_shown) return; g_shown = true; ShowWindow(p->w, max ? SW_SHOWMAXIMIZED : SW_SHOW); SetForegroundWindow(p->w); Tray(p->w, true); RegisterHotKey(p->w, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'N'); Log(L"Interface affichée"); PostMessageW(splash, READY, 1, 0); }), &t);
+            p->v->add_NavigationCompleted(On(IID_ICoreWebView2NavigationCompletedEventHandler, [p, splash, max](void *, void *) { if (g_shown) return; g_shown = true; if (g_quiet) { g_max = max; p->c->SetIsVisible(FALSE); } else { ShowWindow(p->w, max ? SW_SHOWMAXIMIZED : SW_SHOW); SetForegroundWindow(p->w); } Tray(p->w, true); RegisterHotKey(p->w, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'N'); if (!RegisterHotKey(p->w, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_ESCAPE)) Log(L"Ctrl+Alt+Échap est déjà pris par un autre programme"); Log(L"Interface affichée"); PostMessageW(splash, READY, 1, 0); }), &t);
             p->v->Navigate(WebUrl().c_str()); }));
     });
 }
@@ -130,7 +131,9 @@ static string World() {      // écrans, fenêtres visibles et programme au prem
         char b[200]; snprintf(b, 200, "%s[%lld,%ld,%ld,%ld,%ld,%d,%d,%d]", o.back() == '[' ? "" : ",", (long long)(LONG_PTR)h, r.left, r.top, r.right, r.bottom, z, IsZoomed(h) ? 1 : 0, IsIconic(h) ? 1 : 0); o += b; return TRUE; }, 0);
     HWND f = GetForegroundWindow(); wchar_t t[200] = L"", c[64] = L""; GetWindowTextW(f, t, 200); GetClassNameW(f, c, 64); bool game = false; wstring cl = c;
     if (f && f != K.w && *t && cl != L"WorkerW" && cl != L"Progman" && cl != L"Shell_TrayWnd" && cl != L"NoctysApp") { RECT r; GetWindowRect(f, &r); MONITORINFO i = {sizeof i}; GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &i); game = r.left <= i.rcMonitor.left && r.top <= i.rcMonitor.top && r.right >= i.rcMonitor.right && r.bottom >= i.rcMonitor.bottom && !(GetWindowLongW(f, GWL_STYLE) & WS_CAPTION); }
-    o += "],\"app\":\"" + Esc(t) + "\",\"jeu\":" + (game ? "true" : "false") + "}"; return o;
+    POINT mp; GetCursorPos(&mp); LASTINPUTINFO li = {sizeof li}; GetLastInputInfo(&li); SYSTEM_POWER_STATUS pw = {}; GetSystemPowerStatus(&pw); bool bat = pw.ACLineStatus == 0 && pw.BatteryLifePercent <= 100;      // souris, absence (par pas de 10 s), batterie (-1 : sur secteur)
+    char e[160]; snprintf(e, 160, ",\"souris\":[%ld,%ld],\"absent\":%lu,\"batterie\":%d}", mp.x, mp.y, (GetTickCount() - li.dwTime) / 10000 * 10, bat ? pw.BatteryLifePercent : -1);
+    o += "],\"app\":\"" + Esc(t) + "\",\"jeu\":" + (game ? "true" : "false") + e; return o;
 }
 static void Through(bool on) { if (on == K.through) return; K.through = on; LONG x = GetWindowLongW(K.w, GWL_EXSTYLE); SetWindowLongW(K.w, GWL_EXSTYLE, on ? x | WS_EX_TRANSPARENT : x & ~WS_EX_TRANSPARENT); }
 static void DeskMessage(const string &s) {

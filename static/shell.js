@@ -37,6 +37,7 @@
     trash: '<path d="M4.5 7h15M10 11v5.5M14 11v5.5M6.5 7l1 12a1.6 1.6 0 0 0 1.6 1.5h5.8a1.6 1.6 0 0 0 1.6-1.5l1-12M9.5 7V4.5h5V7"/>',
     attach: '<path d="M19.5 11.5l-7.6 7.6a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.6 1.6 0 0 1-2.3-2.3l7.6-7.6"/>',
     bookmark: '<path d="M6.5 4h11a1 1 0 0 1 1 1v15.2L12 16.3l-6.5 3.9V5a1 1 0 0 1 1-1z"/>',
+    telephone: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.8 18.2h2.4"/>',
     send: '<path d="M12 19V5.5M6 11l6-6 6 6"/>',
     rapide: '<path d="M13 3L5.5 13.5h5.8L10.5 21 18 10.5h-5.8z"/>',
     auto: '<circle cx="12" cy="12" r="7.5"/><path d="M12 4.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/>',
@@ -189,7 +190,7 @@
   // ---------- Titre de la page ----------
   const titleEl = $("#page-title");
   const TAB_NAMES = { control: "Centre de contrôle", system: "Système", accounts: "Comptes", chat: "Chat", tasks: "Tâches", memory: "Mémoire", extensions: "Extensions", files: "Fichiers",
-                      vm: "Machine virtuelle", aistore: "Marketplace IA", library: "Bibliothèque", models: "Modèles", code: "Personnalisation", settings: "Réglages", discord: "Discord", telegram: "Telegram" };
+                      vm: "Machine virtuelle", aistore: "Marketplace IA", library: "Bibliothèque", models: "Modèles", code: "Personnalisation", settings: "Réglages", discord: "Discord", telegram: "Telegram", telephone: "Téléphone" };
   let currentTab = "chat";
   function updateTitle() {
     const text = currentTab === "chat"

@@ -57,6 +57,12 @@ def check_start() -> list[str]:
     return [f"démarrage : route absente {p}" for p in need if p not in seen["paths"]]
 
 
+def check_events() -> list[str]:
+    """Avec FastAPI(lifespan=…), @app.on_event n'est jamais appelé, et rien ne le dit : ce qui démarre avec le serveur passe par @on_start."""
+    return [f"{f.relative_to(ROOT)} : @app.on_event n'est jamais appelé, utilise @on_start ou @on_stop"
+            for f in (ROOT / "backend").rglob("*.py") if re.search(r"^@app\.on_event", f.read_text(encoding="utf-8"), re.M)]
+
+
 def check_names() -> list[str]:
     """La panne de la 1.6 : un « import » placé plus bas dans main() rendait le nom inutilisable plus haut, et rien ne le voyait."""
     import subprocess
@@ -135,6 +141,7 @@ def main():
         problems += check_order()
     if "--noms" in args:
         problems += check_names()
+        problems += check_events()
     if "--secrets" in args:
         problems += check_secrets()
     if "--demarrage" in args:

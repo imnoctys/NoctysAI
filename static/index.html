@@ -35,6 +35,7 @@
         <button class="rail-btn" data-tab="memory" title="Mémoire"><span class="rail-icon">◈</span><span class="rail-label">Mémoire</span></button>
         <button class="rail-btn" data-tab="accounts" title="Gestionnaire de comptes"><span class="rail-icon">⚿</span><span class="rail-label">Comptes</span></button>
         <button class="rail-btn" data-tab="companion" title="Compagnon : ton personnage sur le bureau, ses émotions, ses actions sur ton PC, l'écoute, les modules"><span class="rail-icon">🧍</span><span class="rail-label">Compagnon</span></button>
+        <button class="rail-btn" data-tab="telephone" title="Téléphone : voir l'écran, la souris, la musique et ton IA depuis ton téléphone"><span class="rail-icon">📱</span><span class="rail-label">Téléphone</span></button>
         <button class="rail-btn" data-tab="extensions" title="Extensions"><span class="rail-icon">⧉</span><span class="rail-label">Extensions</span></button>
         <button class="rail-btn" data-tab="library" title="Bibliothèque : tes documents (PDF, Word, Excel…), retrouvés avec la page exacte"><span class="rail-icon">📚</span><span class="rail-label">Bibliothèque</span></button>
         <button class="rail-btn" data-tab="files" title="Fichiers"><span class="rail-icon">▤</span><span class="rail-label">Fichiers</span></button>
@@ -75,7 +76,7 @@
               <div class="sys-row"><span class="status-dot" id="dot-learning"></span><span class="status-text">Apprentissage libre</span><span class="sys-val" id="sys-learning"></span></div>
               <div class="sys-row model"><span class="status-text">Modèle chargé</span><span id="model-load" class="model-load">modèle non chargé</span></div>
               <div class="sys-row"><span class="status-text">Modèle utilisé</span>
-                <select id="model-role">
+                <select id="model-role" aria-label="Rôle du modèle">
                   <option value="general">Général</option>
                   <option value="coder">Code</option>
                   <option value="vision">Vision</option>
@@ -150,6 +151,7 @@
         <div class="tab-panel" id="panel-aistore"></div>
         <div class="tab-panel" id="panel-discord"></div>
         <div class="tab-panel" id="panel-telegram"></div>
+        <div class="tab-panel" id="panel-telephone"></div>
         <div class="tab-panel" id="panel-library"></div>
         <div class="tab-panel" id="panel-safety"><div class="panel-inner sf-inner" id="sf-root"></div></div>
 
@@ -1132,6 +1134,7 @@
   <script src="/static/v2fonds.js"></script>
   <script src="/static/materiel.js"></script>
   <script src="/static/secours.js"></script>
+<script src="/static/telephone.js"></script>
 <script src="/static/placement.js"></script>
   <script src="/static/accapture.js"></script>
   <script src="/static/livedock.js"></script>

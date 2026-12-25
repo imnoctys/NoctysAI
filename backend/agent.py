@@ -11,6 +11,7 @@ l'agent délègue à AutonomousRunner via l'outil start_background_task, qui con
 en arrière-plan et envoie des mises à jour de progression régulières sur le même flux.
 """
 import asyncio
+import contextvars
 import json
 from pathlib import Path
 import re
@@ -1893,12 +1894,13 @@ Pas de texte autour du JSON."""
         try:   # personnage choisi et humeur du moment (V3)
             if getattr(self, "personas", None) and not getattr(self, "guest", False):
                 lines.append(self.personas.prompt().strip())
-            if getattr(self, "mood", None) and not getattr(self, "guest", False):
-                lines.append(self.mood.prompt().strip())
-            if getattr(self, "emotions", None) and not getattr(self, "guest", False):   # émotions détaillées (V4)
-                pid = self.personas.list().get("active", "nyx") if getattr(self, "personas", None) else "nyx"
-                eff = self.companion_settings.effective({"persona": pid})["values"] if getattr(self, "companion_settings", None) else {}
-                lines.append(self.emotions.prompt(pid, int(eff.get("feel.expressiveness", 6))))
+            pid = self.personas.list().get("active", "nyx") if getattr(self, "personas", None) else "nyx"
+            eff = self.companion_settings.effective({"persona": pid})["values"] if getattr(self, "companion_settings", None) else {}
+            if eff.get("feel.words", True) and not getattr(self, "guest", False):      # « Les émotions changent ses mots »
+                if getattr(self, "mood", None):
+                    lines.append(self.mood.prompt().strip())
+                if getattr(self, "emotions", None):   # émotions détaillées (V4)
+                    lines.append(self.emotions.prompt(pid, int(eff.get("feel.expressiveness", 6))))
         except Exception:
             pass
         lang = str(get("chat.language", "auto"))
@@ -2341,9 +2343,17 @@ Pas de texte autour du JSON."""
 
 
 # ---------- Sûreté : journal d'activité de l'IA et mode invité (autour de chaque outil) ----------
-REMOTE_BLOCKED = re.compile(r"^(pc_|companion_setting|account_|vault_|email_|mail_|send_email|delete_email|change_setting|add_rule|"
-                            r"remove_rule|self_edit|edit_own|write_own|create_tool|shell|run_code|run_|vm_|process_|install|web_type|"
-                            r"spotify_|set_user_profile|delete_|write_file|edit_file)")
+# D'où vient la demande en cours : "" = du PC, "discuter" = d'un téléphone sans télécommande, "complet" = d'un téléphone qui l'a.
+# Une variable de contexte et non un attribut de l'agent : le PC et le téléphone peuvent écrire en même temps sans échanger leurs droits.
+REMOTE = contextvars.ContextVar("noctys_remote", default="")
+REMOTE_BLOCKED = {
+    "discuter": re.compile(r"^(pc_|companion_setting|account_|vault_|email_|mail_|send_email|delete_email|change_setting|add_rule|"
+                           r"remove_rule|self_edit|edit_own|write_own|create_tool|shell|run_code|run_|vm_|process_|install|web_type|"
+                           r"spotify_|set_user_profile|delete_|write_file|edit_file)"),
+    # Avec la télécommande : musique, fenêtres, code dans la sandbox, VM, fichiers de l'IA. Toujours sur le PC : comptes, coffre, e-mails, réglages, code de NoctysAI
+    "complet": re.compile(r"^(account_|vault_|email_|mail_|send_email|delete_email|change_setting|add_rule|remove_rule|self_edit|edit_own|"
+                          r"write_own|create_tool|install|set_user_profile)"),
+}
 GUEST_BLOCKED = re.compile(r"^(pc_|companion_setting|remember|forget|memory_|recall|account_|vault_|email_|mail_|set_user_profile|spotify_)")
 
 
@@ -2355,9 +2365,10 @@ def _audited(fn):
         if blocked_by:
             res = f"MODULE COUPÉ : « {blocked_by} » est désactivé dans la page Modules. Dis-le à l'utilisateur s'il en a besoin."
             ok = False
-        elif getattr(self, "remote", False) and REMOTE_BLOCKED.search(tool or ""):
-            res = ("DEPUIS LE TÉLÉPHONE : cette action (PC, comptes, coffre, e-mails, réglages, code, VM) se fait seulement depuis le PC. "
-                   "Dis-le simplement à l'utilisateur et propose de le faire quand il sera devant son ordinateur.")
+        elif REMOTE.get() and REMOTE_BLOCKED[REMOTE.get()].search(tool or ""):
+            res = ("DEPUIS LE TÉLÉPHONE : cette action se fait seulement depuis le PC"
+                   + (" (ou en donnant la télécommande à ce téléphone, page Téléphone du PC). " if REMOTE.get() == "discuter" else ". ")
+                   + "Dis-le simplement à l'utilisateur et propose de le faire quand il sera devant son ordinateur.")
             ok = False
         elif guest and (GUEST_BLOCKED.search(tool or "") or (tool == "web_type" and isinstance(args, dict) and args.get("account"))):
             res = ("MODE INVITÉ : la mémoire, les comptes, les e-mails et le profil de l'utilisateur sont coupés pendant cette session. "

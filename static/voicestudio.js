@@ -104,6 +104,14 @@
     if (speakingBtn === btn) { btn && btn.classList.remove("speaking"); speakingBtn = null; }
     emit("voice-end", {}); onDone && onDone();
   }
+  // « Les émotions changent sa voix » (page Compagnon) : un peu plus vive ou plus lente, plus haute ou plus grave. [débit, hauteur en Hz]
+  const TON = { joie: [0.05, 8], tristesse: [-0.1, -8], colere: [0.04, -6], peur: [0.06, 6], surprise: [0.06, 14], tendresse: [-0.06, 2], fierte: [-0.02, -2], gene: [-0.05, 4], ennui: [-0.1, -6], curiosite: [0.02, 6] };
+  let emo = null, ressent = true;
+  window.addEventListener("agent-ui", (e) => { const m = e.detail || {}; if (m.emotion && m.emotion.dominant) emo = m.emotion; });
+  function colore(P) {
+    const t = ressent && emo && TON[emo.dominant]; if (!t) return P; const k = Math.max(0, Math.min(1, +emo.intensity || 0.5)), o = Object.assign({}, P.opts);
+    if (P.engine === "edge") o.edge = Object.assign({}, o.edge, { pitch_hz: (+(o.edge || {}).pitch_hz || 0) + Math.round(t[1] * k) }); return Object.assign(P, { rate: (+P.rate || 1) * (1 + t[0] * k), opts: o });
+  }
   function speak(text, btn, onDone, override) {
     stop();
     const P = Object.assign({}, V, override || {});
@@ -112,7 +120,7 @@
     if (!P.engine || P.engine === "browser") P.engine = "edge";
     // si la voix choisie est indisponible (quota, clé, Internet), relais par une voix neuronale gratuite, jamais Windows
     if (fellBack && P.engine !== "edge") P.engine = "edge";
-    return speakNeural(text, btn, onDone, P);
+    return speakNeural(text, btn, onDone, override ? P : colore(P));
   }
   function speakBrowser(text, btn, onDone, P) {
     if (!synth) { say("La lecture vocale n'est pas disponible dans ce navigateur.", "error"); onDone && onDone(); return; }
@@ -228,6 +236,7 @@
     voices: () => voices().filter(v => /^fr/i.test(v.lang)),
     speaking: () => !!((synth && synth.speaking) || (audio && !audio.paused)),
     profile: () => V,
+    ressens(e, actif) { if (e && e.dominant) emo = e; if (actif !== undefined) ressent = !!actif; return { emo, ressent }; },
     // L'IA change sa voix (outil voice_set) ou un autre module règle la voix
     set(p) {
       p = p || {};

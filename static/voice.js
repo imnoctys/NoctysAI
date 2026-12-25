@@ -47,7 +47,9 @@
   btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg><span>Vocal</span>';
   gauge.after(btn);
   const input = document.getElementById("input");
-  let on = false, rec = null, waiting = false;
+  let on = false, rec = null, waiting = false, fromWake = false;      // fromWake : elle a été appelée (son nom, ou la touche maintenue), pas le bouton 🎧
+  // Réglages « Écoute » de la page Compagnon
+  const L = { mode: null, timeout: 8, name: "", ptt: "", mine: false, learn: true, jeu: true, enJeu: false };
   const status = el("div", "voice-status");
   status.hidden = true;
   document.querySelector(".chat-col")?.appendChild(status);
@@ -57,10 +59,11 @@
     if (!on || wrec || waiting) return;
     say("Je t'écoute… (parle, puis fais une pause)", "listening");
     try {
-      wrec = LocalSTT.record({ silenceMs: 1100, onSpeech: () => say("Je t'entends…", "hearing") });
+      wrec = LocalSTT.record({ silenceMs: 1100, waitMs: fromWake ? L.timeout * 1000 : 12000, onSpeech: () => say("Je t'entends…", "hearing") });
       const blob = await wrec.done; wrec = null;
       if (!on) return;
-      if (!blob) return setTimeout(listenLocal, 200);
+      if (!blob) return fromWake ? backToWake() : setTimeout(listenLocal, 200);      // silence : la conversation est finie
+      if (!await mine(blob)) return setTimeout(listenLocal, 200);
       say("Transcription sur ton PC…", "thinking");
       const text = await LocalSTT.transcribe(blob);
       if (!on) return;
@@ -116,7 +119,7 @@
   function pump() {
     if (!on) return;
     if (playing) return;
-    if (!Q.length) { if (finished) { stopBarge(); waiting = false; setTimeout(listen, 300); } return; }
+    if (!Q.length) { if (finished) apres(); return; }
     playing = true; say("Elle te répond… (parle pour l'interrompre)", "speaking"); startBarge();
     const piece = Q.shift();
     if (window.Speech) window.Speech.speak(piece, null, () => { playing = false; pump(); }); else { playing = false; pump(); }
@@ -148,16 +151,25 @@
   window.addEventListener("agent-idle", () => {
     if (!on || !waiting) return;
     finished = true; harvest(true);
-    if (!Q.length && !playing) { stopBarge(); waiting = false; setTimeout(listen, 300); }
+    if (!Q.length && !playing) apres();
   });
+  // elle a répondu : en conversation elle t'écoute encore, sinon elle attend que tu redises son nom
+  function apres() { stopBarge(); waiting = false; if (fromWake && L.mode !== "conversation") return backToWake(); setTimeout(listen, 300); }
 
   // ---------- Réveil à la voix : « Hey Nyx », « Dis Nyx »… (sans toucher le clavier) ----------
-  let wakeOn = localStorage.getItem("wakeWord") === "1", wakeRec = null, wakeLoop = false;
-  const wakeName = () => ((window.Avatar && window.Avatar.config && window.Avatar.config().name) || "Nyx").toLowerCase();
+  let wakeOn = false, wakeRec = null, wakeLoop = false;
+  const wakeName = () => (L.name || (window.Avatar && window.Avatar.config && window.Avatar.config().name) || "Nyx").toLowerCase();
   const wakeRx = () => new RegExp("(?:^|\\b)(?:hey|he|eh|dis|ok|salut|coucou)?\\s*,?\\s*" + wakeName().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "") + "\\b[\\s,!.]*(.*)$", "i");
   const fold = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const post = async (u, b) => { try { return await (await fetch(u, { method: "POST", headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: JSON.stringify(b) })).json(); } catch (_) { return {}; } };
+  // A-t-on dit son nom ? Le serveur tolère les façons de le prononcer apprises avec ta voix, et ignore « On va chez Nyxie »
+  const appelee = async (t) => { const r = await post("/listen/match", { text: t, name: wakeName() }); if (r.match) return String(r.match.rest || ""); if (r.match === null) return null; const m = fold(t).match(wakeRx()); return m ? t.slice(t.length - m[1].length) : null; };
+  let averti = false; async function mine(blob) {      // « Ne réagir qu'à ma voix »
+    if (!L.mine) return true; const r = await LocalSTT.identify(blob, L.learn).catch(() => null); if (r && r.ok) return !!(r.speaker && (r.speaker.owner || r.speaker.can_wake));
+    if (!averti) { averti = true; toast("Apprends-lui d'abord ta voix (page Compagnon, Écoute) : en attendant, elle répond à tout le monde.", "info"); } return true;
+  }
   function onWake(rest) {
-    stopWake();
+    stopWake(); fromWake = true;
     toast(`${wakeName()[0].toUpperCase() + wakeName().slice(1)} t'écoute.`, "info");
     // « Hey Nyx, quel temps fait-il ? » : la question part directement ; sinon elle écoute
     const q = (rest || "").trim();
@@ -168,15 +180,18 @@
     if (!wakeOn || on || wakeRec || wakeLoop) return;
     wakeLoop = true;
     if (window.LocalSTT && LocalSTT.enabled()) {
+      let flux = null; const ferme = () => { flux && flux.getTracks().forEach(t => t.stop()); flux = null; };      // un seul micro ouvert, au lieu d'un clignotement à chaque phrase
       while (wakeOn && !on && wakeLoop) {
+        if (L.enJeu && !L.jeu) { ferme(); await new Promise(r => setTimeout(r, 3000)); continue; }      // réglage « Rester joignable à la voix pendant les jeux »
         try {
-          const r = LocalSTT.record({ silenceMs: 700, maxMs: 6000 }); wakeRec = r; const blob = await r.done; wakeRec = null;
+          if (!flux || !flux.active) flux = await LocalSTT.micro(); if (!wakeOn || on || !wakeLoop) break;
+          const r = LocalSTT.record({ silenceMs: 700, maxMs: 9000, waitMs: 20000, stream: flux }); wakeRec = r; const blob = await r.done; wakeRec = null;
           if (!wakeOn || on || !blob) continue;
-          const raw = (await LocalSTT.transcribe(blob)).normalize("NFC"); const m = fold(raw).match(wakeRx());
-          if (m) { wakeLoop = false; return onWake(raw.slice(raw.length - m[1].length)); }
-        } catch (_) { await new Promise(r => setTimeout(r, 1500)); }
+          const raw = (await LocalSTT.transcribe(blob)).normalize("NFC"), suite = raw ? await appelee(raw) : null;
+          if (suite !== null && await mine(blob)) { wakeLoop = false; ferme(); return onWake(suite); }
+        } catch (_) { ferme(); await new Promise(r => setTimeout(r, 1500)); }
       }
-      wakeLoop = false;
+      ferme(); wakeLoop = false;
       return;
     }
     if (!SR) return;
@@ -193,11 +208,36 @@
   const paintWake = () => { wbtn.classList.toggle("on", wakeOn); wbtn.setAttribute("aria-pressed", String(wakeOn)); wbtn.title = wakeOn ? `Réveil à la voix actif : dis « Hey ${wakeLabel()} »` : `Réveil à la voix : dis « Hey ${wakeLabel()} » pour lui parler sans toucher le clavier`; };
   wbtn.innerHTML = '<span aria-hidden="true">👂</span>';
   btn.after(wbtn); paintWake();
-  wbtn.addEventListener("click", () => { wakeOn = !wakeOn; localStorage.setItem("wakeWord", wakeOn ? "1" : "0"); paintWake();
-    if (wakeOn) { toast(`Dis « Hey ${wakeLabel()} » (ou « Dis ${wakeLabel()} ») : elle t'écoute. Après 3 silences, elle se remet en veille.`, "info"); wakeListen(); } else stopWake(); });
-  if (wakeOn) setTimeout(wakeListen, 2500);
-  function start(fromWake) {
-    stopWake(); silentRounds = 0;
+  // Un seul réglage, deux endroits : ce bouton et « Mode d'écoute » de la page Compagnon
+  const regle = (m) => post("/companion/settings", { key: "listen.mode", value: m }).then(() => configure({ "listen.mode": m }));
+  async function prete() {      // Whisper transcrit sur ce PC. Un navigateur classique a aussi sa propre reconnaissance ; la fenêtre de NoctysAI, non.
+    if (!window.LocalSTT) return false; if (LocalSTT.enabled()) return true;
+    const st = await LocalSTT.status().catch(() => ({})); if (st.installed) { LocalSTT.set({ engine: "whisper" }); return true; }
+    if (SR && !(window.chrome && window.chrome.webview)) return true;
+    toast("Pour t'écouter, il lui faut Whisper (gratuit, sur ton PC) : page Compagnon, onglet Écoute, « Installer Whisper ».", "error"); return false;
+  }
+  wbtn.addEventListener("click", async () => { if (!wakeOn && !await prete()) return; await regle(wakeOn ? "off" : "wake"); if (wakeOn) toast(`Dis « Hey ${wakeLabel()} » (ou « Dis ${wakeLabel()} »), avec ta question ou non : elle t'écoute.`, "info"); });
+  async function configure(v) {
+    const lit = (k, d) => v[k] === undefined ? d : v[k]; L.timeout = +lit("listen.timeout", L.timeout); L.name = String(lit("listen.wake_name", L.name) || "").trim(); L.ptt = String(lit("listen.ptt_key", L.ptt)); L.mine = !!lit("listen.only_me", L.mine); L.learn = lit("listen.learn", L.learn) !== false; L.jeu = lit("game.voice", L.jeu) !== false; if (v.enJeu !== undefined) L.enJeu = !!v.enJeu;
+    if (window.LocalSTT && v["listen.sensitivity"]) LocalSTT.prefs().sensitivity = +v["listen.sensitivity"]; if (window.LocalSTT) LocalSTT.prefs().hint = wakeLabel();
+    let m = lit("listen.mode", L.mode) || "off"; if (L.mode === null && m === "off" && localStorage.getItem("wakeWord") === "1") { localStorage.removeItem("wakeWord"); return regle("wake"); }      // ancien réglage du bouton 👂
+    if (m === L.mode) return paintWake(); L.mode = m; const w = m === "wake" || m === "conversation"; if (w && !await prete()) { L.mode = null; wakeOn = false; return paintWake(); } if (m === "ptt") prete();
+    wakeOn = w; paintWake(); if (w) setTimeout(wakeListen, 600); else stopWake();
+  }
+  // ---------- Appuyer pour parler : maintenir le raccourci, parler, relâcher ----------
+  const NOMS = { espace: "Space", space: "Space", "échap": "Escape", echap: "Escape", "entrée": "Enter", entree: "Enter", tab: "Tab" };
+  const raccourci = () => { const t = L.ptt.toLowerCase().split("+").map(x => x.trim()).filter(Boolean), m = { ctrl: false, alt: false, maj: false }; let k = ""; t.forEach(x => { if (x === "ctrl") m.ctrl = true; else if (x === "alt") m.alt = true; else if (x === "maj" || x === "shift") m.maj = true; else k = x; }); return { ...m, k }; };
+  const touche = (e, k) => e.code === NOMS[k] || e.key.toLowerCase() === k || e.code.toLowerCase() === "key" + k;
+  let ptt = null;
+  document.addEventListener("keydown", async (e) => {
+    if (L.mode !== "ptt" || ptt || e.repeat || !window.LocalSTT) return; const c = raccourci(); if (!c.k || !touche(e, c.k) || e.ctrlKey !== c.ctrl || e.altKey !== c.alt || e.shiftKey !== c.maj) return; e.preventDefault(); if (on) stop();
+    try { const p = ptt = LocalSTT.record({ auto: false, maxMs: 60000 }); on = true; fromWake = true; say("Je t'écoute… (relâche pour envoyer)", "listening"); const blob = await p.done; ptt = null; say("Transcription sur ton PC…", "thinking"); const t = await LocalSTT.transcribe(blob); if (!on) return; if (t.length < 2) return stop(); input.value = t; input.dispatchEvent(new Event("input")); waiting = true; say("« " + t + " »", "thinking"); beginStream(); if (typeof send === "function") send(); }
+    catch (x) { ptt = null; toast(x.message || "Micro indisponible.", "error"); stop(); }
+  }, true);
+  document.addEventListener("keyup", (e) => { if (ptt && (touche(e, raccourci().k) || /Control|Alt|Shift/.test(e.key))) ptt.stop(); }, true);
+  addEventListener("blur", () => ptt && ptt.stop());
+  function start(appel) {
+    stopWake(); silentRounds = 0; fromWake = appel === true;
     on = true; btn.classList.add("on"); btn.setAttribute("aria-pressed", "true");
     listen();
   }
@@ -213,7 +253,8 @@
   }
   btn.addEventListener("click", () => (on ? stop() : start()));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && on) stop(); });
-  window.VoiceMode = { on: () => on, start, stop, wake: (v) => { if (v !== wakeOn) wbtn.click(); }, interrupt };
+  window.VoiceMode = { on: () => on, start, stop, wake: (v) => { if (v !== wakeOn) wbtn.click(); }, interrupt, configure, etat: () => ({ ...L, wakeOn, on, fromWake }) };
+  document.dispatchEvent(new CustomEvent("voicemode-pret"));
   window.EXTRA_COMMANDS = (window.EXTRA_COMMANDS || []).concat([
     { group: "Conversation", icon: "🎧", label: "Conversation vocale mains libres", run: () => (on ? stop() : start()) },
   ]);

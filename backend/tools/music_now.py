@@ -80,6 +80,16 @@ class MusicNow:
             self.pushed = None
         return {"ok": True}
 
+    async def playing(self) -> bool:
+        """De la musique passe-t-elle ? Sans toucher à la mémoire du morceau en cours (nouvel artiste, anecdotes)."""
+        cur = await from_smtc()
+        if not cur:
+            try:
+                cur = from_windows_titles(self.windows_fn())
+            except Exception:
+                cur = None
+        return bool(cur and cur.get("playing"))
+
     async def now(self) -> dict:
         cur = await from_smtc()
         if not cur and self.pushed and time.time() - self.pushed["t"] < 120:

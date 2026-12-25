@@ -31,7 +31,7 @@
   const entries = () => $$(".sidebar .nav-list .rail-btn").filter(b => keyOf(b) && b.dataset.off !== "1" || b.classList.contains("active"));
   const DESC = { chat: "Parler à ton IA", today: "Ta journée, tes recettes et routines", tasks: "Confier un objectif, l'IA le mène seule", library: "Tes documents, retrouvés à la bonne page",
     files: "Les fichiers de l'IA et leur historique", memory: "Ce que l'IA retient de toi", companion: "Ton personnage 3D et sa vie", extensions: "Connecteurs, skills et plugins", accounts: "Les comptes que tu lui confies",
-    vm: "L'ordinateur Linux de l'IA", discord: "Un bot sur tes serveurs", telegram: "Ton IA dans ta poche", control: "Allumer, éteindre, vérifier", aistore: "Des milliers de modèles à installer", models: "Les cerveaux de ton IA",
+    vm: "L'ordinateur Linux de l'IA", discord: "Un bot sur tes serveurs", telegram: "Ton IA dans ta poche", telephone: "Ton PC dans ta poche", control: "Allumer, éteindre, vérifier", aistore: "Des milliers de modèles à installer", models: "Les cerveaux de ton IA",
     system: "RAM, processeur, carte graphique", safety: "Sauvegardes, coffre et journal", code: "Couleurs, fonds et matière", "vs-rail": "Une vidéo sous-titrée à partir d'images" };
   const descOf = (b) => { const d = DESC[keyOf(b)] || (b.title || "").replace(/^[^:]*:\s*/, "").split(/[.(]/)[0].slice(0, 60).trim(); return d.charAt(0).toUpperCase() + d.slice(1); };
 

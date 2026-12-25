@@ -43,8 +43,19 @@
     EFF = await api("GET", "/companion/settings");
     if (EFF.values) FPS.fps = EFF.values["general.fps"], FPS.idle = EFF.values["general.fps_idle"], FPS.auto = EFF.values["general.auto_fps"];
     if (EFF.values) document.querySelectorAll('.cp-desk input, .cp-row[data-key="general.enabled"] input[type="checkbox"]').forEach(i => { i.checked = !!EFF.values["general.enabled"]; });      // les deux interrupteurs disent toujours la même chose
-    return EFF;
+    branche(); return EFF;
   }
+  // Les réglages qui agissent dans cette fenêtre : écoute, regard, petits gestes, voix. Relus toutes les 20 s, parce qu'une situation (jeu, nuit, appel) peut les changer.
+  let ressenti = false;
+  function branche() {
+    const v = EFF && EFF.values; if (!v) return; window.VoiceMode && window.VoiceMode.configure && window.VoiceMode.configure({ ...v, enJeu: EFF.game });
+    window.Avatar && window.Avatar.vie && window.Avatar.vie({ yeux: v["touch.eyes_mouse"] !== false, gestes: v["life.idle"] !== false }); window.Speech && window.Speech.ressens && window.Speech.ressens(null, v["feel.voice"] !== false);
+    if (!ressenti) { ressenti = true; api("GET", "/emotions").then(e => window.Speech && window.Speech.ressens && window.Speech.ressens(e)); }
+  }
+  document.addEventListener("voicemode-pret", branche);
+  setInterval(() => { if (!document.querySelector("#panel-companion.active")) loadEffective(); else api("GET", "/companion/settings").then(r => { if (r.values) { const old = EFF; EFF = r; branche(); EFF = old && old.values ? Object.assign(old, { game: r.game }) : r; } }); }, 20000);
+  // Ctrl+Alt+Échap : arrêt immédiat des actions. NoctysAI.exe le fait partout dans Windows ; ici, c'est pour un navigateur classique.
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && e.ctrlKey && e.altKey) { e.preventDefault(); api("POST", "/pc/stop"); say("Actions sur le PC bloquées.", "info"); } }, true);
 
   // ================================================================ modules : masquer ce qui est coupé
   let MODS = null;
@@ -58,7 +69,7 @@
 
   // ================================================================ squelette de la page
   const TABS = [["settings", "Réglages", "⚙"], ["feel", "Émotions", "💗"], ["actions", "Actions PC", "⚡"], ["music", "Musique", "🎵"],
-    ["listen", "Écoute et Discord", "👂"], ["rules", "Règles", "🔀"], ["modules", "Modules et matériel", "🧩"], ["share", "Partage", "📦"]];
+    ["listen", "Écoute", "👂"], ["rules", "Règles", "🔀"], ["modules", "Modules et matériel", "🧩"], ["share", "Partage", "📦"]];
 
   async function build() {
     if (!root) return;
@@ -271,7 +282,7 @@
     body.innerHTML = "";
     const stop = el("section", "cp-card cp-stop" + (c.stopped ? " stopped" : ""));
     stop.append(el("span", "cp-bigi", c.stopped ? "⛔" : "⚡"), (() => { const x = el("div"); x.append(el("b", "", c.stopped ? "Actions bloquées" : "Actions sur ton PC"),
-      el("small", "", c.stopped ? "Le bouton d'arrêt a été utilisé. Rien ne se fera tant que tu ne réactives pas." : `Elle choisit dans une liste d'actions précises, jamais de contrôle libre de la souris. Arrêt immédiat : ${EFF.values["actions.stop_key"]}.${c.backend === "simulation" ? " (Mode simulation : ce n'est pas Windows ici.)" : ""}`)); return x; })(),
+      el("small", "", c.stopped ? "Le bouton d'arrêt a été utilisé. Rien ne se fera tant que tu ne réactives pas." : `Elle choisit dans une liste d'actions précises, jamais de contrôle libre de la souris. Arrêt immédiat : Ctrl+Alt+Échap.${c.backend === "simulation" ? " (Mode simulation : ce n'est pas Windows ici.)" : ""}`)); return x; })(),
       c.stopped ? btn("Réactiver", "btn-sm", async () => { await api("POST", "/pc/resume"); paintActions(body); }) : btn("⛔ Tout arrêter", "btn-danger-ghost btn-sm", async () => { await api("POST", "/pc/stop"); paintActions(body); }));
     body.appendChild(stop);
     inlineSections(body, ["actions"]);
@@ -326,15 +337,15 @@
     inlineSections(body, ["music"]);
   }
 
-  // ================================================================ onglet Écoute et Discord
+  // ================================================================ onglet Écoute
   async function paintListen(body) {
     const st = await api("GET", "/listen/status");
     body.innerHTML = "";
-    const inst = el("section", "cp-card"); inst.appendChild(el("h2", "", "Sur ce PC"));
-    const names = { vosk: "Détection du nom (Vosk)", faster_whisper: "Transcription (Whisper)", sounddevice: "Micro", loopback: "Son du PC (Discord)", webrtcvad: "Détecteur de voix", speaker_id: "Reconnaissance des voix", numpy: "Calcul" };
-    const g = el("div", "cp-inst"); Object.entries(st.installed || {}).forEach(([k, ok]) => { const c = el("span", "cp-chip" + (ok ? " ok" : " miss")); c.append(el("b", "", ok ? "✓" : "–"), el("span", "", names[k] || k)); g.appendChild(c); });
-    inst.appendChild(g);
-    if (Object.values(st.installed || {}).some(x => !x)) inst.appendChild(el("small", "cp-note", "Ce qui manque s'installe avec le module Écoute (installateur ou Sûreté → Réparer). L'écoute reste désactivée tant que tu ne choisis pas un mode."));
+    // ce qu'il faut : Whisper, qui transcrit sur ce PC
+    const inst = el("section", "cp-card cp-learn"), w = await (window.LocalSTT ? window.LocalSTT.status().catch(() => ({})) : {}), it = el("div"), mode = EFF.values["listen.mode"];
+    it.append(el("b", "", w.installed ? "Whisper est prêt" : "Installe Whisper pour qu'elle t'entende"), el("small", "", w.installed ? `Il transcrit ta voix sur ce PC${w.gpu ? ", avec la carte graphique" : ""}. Rien n'est envoyé ni gardé.${mode === "off" ? " Choisis un mode d'écoute plus bas pour l'activer." : ""}` : "Gratuit. Il transcrit ta voix sur ce PC, sans Internet. Le modèle se télécharge à la première phrase (0,5 à 1,6 Go selon ta carte)."));
+    inst.append(el("span", "cp-bigi", w.installed ? "✓" : "⬇"), it);
+    if (!w.installed && window.LocalSTT) inst.append(btn("Installer Whisper", "btn-sm", async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "Installation…"; const r = await window.LocalSTT.install().catch(() => ({ msg: "NoctysAI ne répond pas." })); say(r.msg || "Terminé.", r.ok ? "success" : "error"); if (r.ok) window.LocalSTT.set({ engine: "whisper" }); await loadEffective(); paintListen(body); }));
     body.appendChild(inst);
     // apprendre ma voix
     const ownP = (st.profiles || []).find(x => x.owner);
@@ -353,16 +364,16 @@
       out.textContent = r.match ? `✓ Réveillée${r.match.exact ? "" : " (nom approché)"}. Elle comprend : « ${r.match.rest || "…"} »` : "✕ Ne se réveille pas.";
       if (r.aliases && r.aliases.length) out.textContent += ` (variantes apprises : ${r.aliases.join(", ")})`; });
     tn.append(f, out); body.appendChild(tn);
-    inlineSections(body, ["listen", "discord", "context"]);
+    inlineSections(body, ["listen", "context"]);
     // profils vocaux
     const pv = el("section", "cp-card"); pv.appendChild(el("h2", "", "Profils vocaux"));
-    pv.appendChild(el("p", "cp-note", "Pour qu'elle sache qui lui parle (toi, tes amis sur Discord). Chaque personne enregistre ~20 s de sa voix ET accepte d'être reconnue. Les profils restent sur ton PC ; supprime-les quand tu veux."));
+    pv.appendChild(el("p", "cp-note", "Avec « Ne réagir qu'à ma voix », elle répond à toi et aux personnes cochées « Peut l'appeler ». Chaque personne enregistre ~20 s de sa voix ET accepte d'être reconnue. Les profils restent sur ton PC ; supprime-les quand tu veux."));
     const lst = el("div", "cp-voices"); pv.appendChild(lst);
     const paintProfiles = async () => { const s = await api("GET", "/listen/status"); lst.innerHTML = "";
       if (!s.profiles.length) lst.appendChild(el("p", "cp-empty", "Aucun profil. Commence par le tien."));
       s.profiles.forEach(p => { const r = el("div", "cp-voice"); r.append(el("span", "cp-vic", p.owner ? "👑" : "🎙"), (() => { const x = el("div"); x.append(el("b", "", p.name), el("small", "", (p.owner ? "Toi · " : "") + (p.trained ? `voix apprise (${p.trained} phrases)` : "voix pas encore apprise") + " · accord le " + new Date(p.consent_at * 1000).toLocaleDateString("fr-FR"))); return x; })());
         const ck = (k, n, dis) => { const l = el("label", "cp-mini"); const c = el("input"); c.type = "checkbox"; c.checked = !!p[k]; c.disabled = !!dis; c.addEventListener("change", () => api("POST", "/listen/profiles/" + p.id, { [k]: c.checked })); l.append(c, el("span", "", n)); return l; };
-        r.append(ck("can_wake", "Peut l'appeler"), ck("can_act", "Peut agir sur mon PC", p.owner), btn(p.trained ? "Réapprendre" : "Apprendre sa voix", "btn-ghost-sm", () => window.VoiceLearn.open({ pid: p.id, owner: !!p.owner, name: p.name, onDone: paintProfiles })), btn("Supprimer", "btn-danger-ghost btn-sm", async () => { if (!confirm(`Supprimer le profil de ${p.name} ?`)) return; await api("DELETE", "/listen/profiles/" + p.id); paintProfiles(); }));
+        r.append(ck("can_wake", "Peut l'appeler", p.owner), btn(p.trained ? "Réapprendre" : "Apprendre sa voix", "btn-ghost-sm", () => window.VoiceLearn.open({ pid: p.id, owner: !!p.owner, name: p.name, onDone: paintProfiles })), btn("Supprimer", "btn-danger-ghost btn-sm", async () => { if (!confirm(`Supprimer le profil de ${p.name} ?`)) return; await api("DELETE", "/listen/profiles/" + p.id); paintProfiles(); }));
         lst.appendChild(r); }); };
     paintProfiles();
     const add = el("form", "cp-vadd"); const nm = el("input", "cp-input"); nm.placeholder = "Prénom ou pseudo"; nm.setAttribute("aria-label", "Prénom ou pseudo");

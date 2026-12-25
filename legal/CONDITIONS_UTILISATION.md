@@ -54,7 +54,7 @@ NoctysAI peut agir sur ton PC si tu l'autorises. Il peut alors fermer une fenêt
 
 L'enregistrement et la reconnaissance d'une voix sont des **données biométriques**. N'enregistre, n'identifie ou n'imite que **ta propre voix**, ou celle d'une personne qui y a **explicitement consenti**.
 
-L'écoute de Discord ne réagit qu'au nom choisi et ne garde rien. Préviens les personnes présentes que l'écoute est active.
+L'écoute par le micro ne réagit qu'au nom choisi et ne garde rien. Préviens les personnes présentes que l'écoute est active.
 
 ## 8. Contenus et services de tiers
 

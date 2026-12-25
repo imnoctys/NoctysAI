@@ -11,7 +11,7 @@ NoctysAI est un **projet indépendant**. Ce n'est pas un produit d'Anthropic, et
 
 ## Logiciels libres utilisés
 
-NoctysAI s'appuie sur de nombreux projets libres : Ollama, Python, FastAPI, Uvicorn, uv, Playwright et Chromium, three.js, pywebview, Docker, et les modèles d'IA de leurs auteurs respectifs (Qwen, Gemma, Mistral, DeepSeek, GPT-OSS, et les versions « abliterated » de huihui_ai). La liste complète et leurs licences sont dans « Licences tierces ».
+NoctysAI s'appuie sur de nombreux projets libres : Ollama, Python, FastAPI, Uvicorn, uv, Playwright et Chromium, three.js, noble (chiffrement, par Paul Miller), pywebview, Docker, et les modèles d'IA de leurs auteurs respectifs (Qwen, Gemma, Mistral, DeepSeek, GPT-OSS, et les versions « abliterated » de huihui_ai). La liste complète et leurs licences sont dans « Licences tierces ».
 
 ## Personnage de départ
 

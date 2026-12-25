@@ -34,6 +34,7 @@ class Mood:
     def __init__(self, path: Path):
         self.path = Path(path)
         self._lock = threading.Lock()
+        self.can_sulk = lambda: True      # réglage « Peut bouder un peu » de la page Compagnon
 
     def _state(self) -> dict:
         s = _load(self.path, {})
@@ -56,7 +57,7 @@ class Mood:
         s["joy"] += (self.BASE["joy"] - s["joy"]) * k
         h = time.localtime(now).tm_hour + time.localtime(now).tm_min / 60
         s["energy"] += (self._energy_for_hour(h) - s["energy"]) * min(1.0, k * 3 + 0.2)
-        s["sulk"] = max(0.0, s.get("sulk", 0) - dt * 0.5)
+        s["sulk"] = max(0.0, s.get("sulk", 0) - dt * 0.5) if self.can_sulk() else 0
         s["t"] = now
 
     def event(self, kind: str) -> dict:
@@ -76,7 +77,7 @@ class Mood:
             elif kind == "thumbs_up":
                 s["joy"] = clamp(s["joy"] + 0.08); s["bond"] = clamp(s["bond"] + 0.01); s["sulk"] = 0
             elif kind == "thumbs_down":
-                s["joy"] = clamp(s["joy"] - 0.07); s["sulk"] = min(2.0, s.get("sulk", 0) + 0.6)
+                s["joy"] = clamp(s["joy"] - 0.07); s["sulk"] = min(2.0, s.get("sulk", 0) + 0.6) if self.can_sulk() else 0
             elif kind == "game_win":
                 s["joy"] = clamp(s["joy"] + 0.06)
             elif kind == "game_lose":

@@ -19,10 +19,11 @@ class UserActionHub:
 
     async def request(self, message: str, kind: str = "action", vm_url: str | None = None,
                       timeout: float = 3600) -> str:
+        from agent import REMOTE
         action_id = uuid.uuid4().hex[:10]
         loop = asyncio.get_running_loop()
         item = {"id": action_id, "message": str(message)[:2000], "kind": kind, "vm_url": vm_url,
-                "created": time.time(), "future": loop.create_future()}
+                "level": REMOTE.get(), "created": time.time(), "future": loop.create_future()}
         self.pending[action_id] = item
         public = {k: v for k, v in item.items() if k != "future"}
         if self.broadcast:

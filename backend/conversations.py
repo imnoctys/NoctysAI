@@ -11,6 +11,7 @@ Garde de toutes les conversations : rien n'est perdu par erreur.
 - Avant chaque modification qui retire des messages (régénérer, modifier un ancien message, restaurer),
   une version est gardée (_versions/<id>/), 30 versions par conversation.
 """
+import contextvars
 import json
 import os
 import time
@@ -19,6 +20,9 @@ from pathlib import Path
 
 TRASH_DAYS = 30
 MAX_VERSIONS = 30
+# Conversation suivie ici et maintenant. Une réponse en cours reste dans SA conversation même si tu en ouvres une autre pendant ce temps,
+# et chaque téléphone relié a la sienne sans déplacer celle du PC. Vide : la conversation affichée sur le PC.
+HERE: contextvars.ContextVar[str] = contextvars.ContextVar("noctys_conversation", default="")
 
 
 class ConversationStore:
@@ -27,12 +31,26 @@ class ConversationStore:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.trash = self.dir / "_corbeille"
         self.versions_dir = self.dir / "_versions"
-        self.current_id = None
+        self.shown = None
         try:
             self.purge_trash(older_than_days=TRASH_DAYS)
         except Exception:
             pass
         self._ensure_current()
+
+    @property
+    def current_id(self) -> str | None:
+        return HERE.get() or self.shown
+
+    @current_id.setter
+    def current_id(self, conv_id: str | None):
+        if HERE.get():
+            HERE.set(conv_id or "")
+        else:
+            self.shown = conv_id
+
+    def exists(self, conv_id: str) -> bool:
+        return bool(conv_id) and self._path(conv_id).is_file()
 
     def _path(self, conv_id: str) -> Path:
         return self.dir / f"{conv_id}.json"

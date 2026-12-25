@@ -14,6 +14,7 @@ Tout est stocké dans le dossier de NoctysAI, ou dans le dossier de données que
 | Mémoire de l'IA, réglages, préférences de l'interface | `memory/` | se souvenir de toi et de tes choix |
 | Fichiers créés par l'IA | `workspace/` | ton espace de travail |
 | Clés d'API, mots de passe du coffre | `memory/`, **chiffrés** (DPAPI de Windows) | jamais montrés à l'IA ni à l'interface |
+| Téléphones reliés : nom, droits, clé **chiffrée** (DPAPI de Windows) | `memory/` | reconnaître ton téléphone |
 | Profils de voix (si tu les crées) | `memory/` | reconnaître ta voix, avec ton consentement |
 | Journaux techniques | `logs/` | comprendre une panne |
 | Sauvegardes | `sauvegardes/`, `_mises_a_jour/` | revenir en arrière |
@@ -33,8 +34,10 @@ NoctysAI se connecte à Internet seulement dans ces cas :
 
 ## 3. Données sensibles
 
-- **Voix** : les profils de voix sont des données biométriques. Ils ne sont créés qu'avec un consentement explicite, restent sur ton PC et se suppriment d'un clic (Compagnon → Écoute). L'écoute est **désactivée par défaut**.
+- **Voix** : les profils de voix sont des données biométriques. Ils ne sont créés qu'avec un consentement explicite, restent sur ton PC et se suppriment d'un clic (Compagnon → Écoute). L'écoute est **désactivée par défaut** ; ce que ton micro entend est transcrit sur ton PC, et une phrase sans le nom du personnage est jetée aussitôt.
+- **Ce qui se passe sur ton PC** : pour ses règles (« pendant un jeu », « pendant un appel »), NoctysAI regarde le titre de la fenêtre active et si Discord utilise le micro. Rien n'est enregistré ni envoyé, et le titre se désactive (Compagnon → Contexte).
 - **Titre de la fenêtre active et musique en cours** : lus localement pour le compagnon, non enregistrés dans un historique, désactivables.
+- **Téléphone relié** (désactivé par défaut) : l'écran, la souris, les fichiers et les messages passent directement du PC au téléphone sur ton réseau, chiffrés de bout en bout. Rien ne passe par un serveur. Un bandeau s'affiche sur le PC tant qu'un téléphone voit l'écran. Les fenêtres de banque et de mots de passe ne sont jamais envoyées.
 - **Mode invité** : bloque l'accès à la mémoire, aux comptes, aux e-mails et aux actions sur le PC quand quelqu'un d'autre utilise NoctysAI.
 
 ## 4. Tes droits (RGPD)

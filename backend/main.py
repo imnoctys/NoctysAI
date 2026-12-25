@@ -26,8 +26,8 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 sys.path.append(str(Path(__file__).parent))
 
 from llm_client import LLMClient
-from agent import Agent
-from autonomous import AutonomousRunner
+from agent import REMOTE, Agent
+from autonomous import AutonomousRunner, keep_awake
 from tools.file_tools import FileTools
 from tools.web_tools import WebTools
 from tools.shell_tools import ShellTools
@@ -62,7 +62,7 @@ from tools.themes import ThemeStore
 from tools.system_monitor import SystemMonitor, WINDOWS as IS_WINDOWS, NO_WINDOW
 from tools.spotify import Spotify, SpotifyError
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from conversations import ConversationStore
+from conversations import HERE, ConversationStore
 from routines import RoutineScheduler
 
 ROOT = Path(__file__).parent.parent
@@ -149,9 +149,8 @@ EDITABLE_SETTINGS = {
     "interface.effets": (str, None, None),     # auto | complets | legers
     "machine.reserve_gb": (str, None, None),   # mémoire laissée aux autres programmes : auto (4 Go) | 0 | 2 | 3 | 4 | 6 | 8 | 12
     "machine.tier": (str, None, None),         # auto | legere | standard | puissante | station
-    "mobile.enabled": (bool, None, None),      # accès depuis le téléphone sur le Wi-Fi (redémarrage nécessaire)
-    "mobile.remote": (bool, None, None),       # télécommande du PC depuis le téléphone (liste fixe : musique, volume, verrouiller…)
-    "mobile.screen": (bool, None, None),       # voir l'écran du PC depuis le téléphone (coupé par défaut)
+    "mobile.enabled": (bool, None, None),      # contrôle depuis le téléphone (port à part, chiffré) ; les droits sont rangés par téléphone
+    "mobile.awake": (bool, None, None),        # pas de mise en veille tant qu'un téléphone est relié
     "challenges.model": (str, None, None),     # modèle des défis : « auto » = un modèle qui tient largement sur la carte
     "team.planner": (str, None, None),         # mode Équipe : modèle qui planifie (vide = le plus rapide)
     "team.reviewer": (str, None, None),        # mode Équipe : modèle qui relit (vide = le plus fort)
@@ -520,12 +519,38 @@ async def stop_local_processes():
 
 @asynccontextmanager
 async def lifespan(_app):
-    # « lifespan » plutôt que @app.on_event, déprécié par FastAPI : fonctionne avec toutes les versions
+    # « lifespan » plutôt que @app.on_event, déprécié par FastAPI. Attention : avec lui, @app.on_event n'est plus JAMAIS appelé,
+    # sans aucun message. Tout ce qui démarre avec NoctysAI passe donc par @on_start et @on_stop.
     await start_background_services()
+    for fn in _ON_START:
+        try:
+            await fn()
+        except Exception as e:  # noqa: BLE001
+            _log_startup(fn.__name__, e)
     yield
+    for fn in _ON_STOP:
+        try:
+            await asyncio.wait_for(fn(), 5)
+        except Exception as e:  # noqa: BLE001
+            _log_startup(fn.__name__, e)
     await stop_local_processes()
     agent.mcp.stop_all()
     await vm_browser.close()
+
+
+_ON_START: list = []
+_ON_STOP: list = []
+
+
+def on_start(fn):
+    """Fonction async lancée au démarrage du serveur (isolée : une erreur n'empêche pas les autres)."""
+    _ON_START.append(fn)
+    return fn
+
+
+def on_stop(fn):
+    _ON_STOP.append(fn)
+    return fn
 
 
 app = FastAPI(lifespan=lifespan)
@@ -543,17 +568,21 @@ async def _any_error(request: Request, exc: Exception):
     return JSONResponse({"error": f"Erreur interne ({type(exc).__name__}) : {str(exc)[:300]}"}, status_code=500)
 
 
+def _interfaces() -> int:
+    """Fenêtres de l'interface ouvertes sur ce PC (les téléphones n'en sont pas)."""
+    return sum(1 for x in autonomous_runner.subscribers if not getattr(x, "phone", None))
+
+
 @app.get("/health")
 def health():
     """Battement de cœur : l'interface et le superviseur vérifient que le serveur répond."""
     return {"ok": True, "pid": os.getpid(), "uptime": round(time.time() - STARTED_AT, 1),
             "version": (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else "",
-            "running": BOOT_VERSION, "routes": len(app.routes), "interfaces": len(autonomous_runner.subscribers),   # « running » : la version réellement chargée en mémoire
+            "running": BOOT_VERSION, "routes": len(app.routes), "interfaces": _interfaces(),   # « running » : la version réellement chargée en mémoire
             "release": (ROOT / "RELEASE").read_text(encoding="utf-8").strip() if (ROOT / "RELEASE").exists() else ""}
 
 
 BOOT_VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else ""
-MOBILE_LISTENING = False   # vrai quand le serveur a démarré en écoutant aussi le Wi-Fi (accès téléphone)
 
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
@@ -2117,16 +2146,16 @@ async def market_models(q: str = "", uncensored: bool = False, sort: str = "tele
     try:
         return {"items": await asyncio.to_thread(marketplace.search_models, q, bool(uncensored) and str(uncensored).lower() != "false",
                                                  limit, sort, cat, author)}
-    except Exception as e:
-        return {"items": [], "error": f"Hugging Face ne répond pas : {str(e)[:150]}"}
+    except Exception:
+        return {"items": [], "error": "Hugging Face ne répond pas. Vérifie ta connexion Internet, puis réessaie."}
 
 
 @app.get("/market/model-files")
 async def market_model_files(repo: str):
     try:
         return await asyncio.to_thread(marketplace.model_files, repo)
-    except Exception as e:
-        return {"error": f"Hugging Face ne répond pas : {str(e)[:150]}"}
+    except Exception:
+        return {"error": "Hugging Face ne répond pas. Vérifie ta connexion Internet, puis réessaie."}
 
 
 @app.post("/market/uninstall")
@@ -2968,7 +2997,7 @@ async def _close_watch_loop():
     while True:
         await asyncio.sleep(3)
         try:
-            n = len(autonomous_runner.subscribers)
+            n = _interfaces()
             if n:
                 APP_STATE["ui_seen"], APP_STATE["no_ui_since"] = True, None
                 continue
@@ -3632,11 +3661,9 @@ async def build_history() -> list[dict]:
 
 @app.websocket("/ws/chat")
 async def chat_ws(websocket: WebSocket):
-    ws_host = websocket.client.host if websocket.client else ""
-    ws_remote = not _mob.is_loopback(ws_host)
-    if ws_remote and not (_config_get("mobile.enabled", False) and _mob.is_local_peer(ws_host)
-                          and mobile.check(websocket.cookies.get(_mob.COOKIE), ws_host)):
-        await websocket.close(code=4401)   # ni ce PC, ni un téléphone appairé sur le Wi-Fi
+    phone = getattr(websocket, "phone", None)      # identifiant du téléphone : la conversation passe par son tunnel chiffré (tools/phone_link.py)
+    if not phone and not _from_here(websocket):
+        await websocket.close(code=4403)      # un autre appareil, ou un site web ouvert dans le navigateur de ce PC
         return
     await websocket.accept()
     autonomous_runner.subscribers.append(websocket)
@@ -3656,6 +3683,7 @@ async def chat_ws(websocket: WebSocket):
 
     async def handle_message(user_message: str, quality_mode: bool, mode: str | None,
                              think_level: str | None = None, plan: bool = False, team: bool = False):
+        HERE.set(conversations.current_id or "")      # la réponse ira dans cette conversation, même si tu en ouvres une autre entre-temps
         history = await build_history()
         # L'utilisateur corrige la réponse précédente : on en tirera une leçon (après la réponse, pour ne pas la ralentir)
         correction = None
@@ -3671,7 +3699,8 @@ async def chat_ws(websocket: WebSocket):
             pass
         conversations.append_message("user", user_message)
         try:
-            agent.remote = ws_remote   # message envoyé depuis le téléphone : actions sensibles réservées au PC
+            if phone:      # comptes, coffre, e-mails et réglages restent sur le PC ; le reste dépend des droits de ce téléphone
+                REMOTE.set("complet" if ((mobile.get(phone) or {}).get("rights") or {}).get("remote") else "discuter")
             if team:
                 final = await _team_run(user_message, history, on_event, mode, think_level)
             else:
@@ -3689,6 +3718,8 @@ async def chat_ws(websocket: WebSocket):
             await on_event("final", f"Erreur : {e}")
         finally:
             await on_event("idle", None)
+            if phone:
+                _UI_EVENTS.append({"kind": "phone", "what": "message", "conversation": conversations.current_id})
 
     try:
         while True:
@@ -3710,6 +3741,8 @@ async def chat_ws(websocket: WebSocket):
                 await on_event("final", "Je suis encore en train de répondre — attends la fin ou clique sur Stop.")
                 continue
 
+            if phone:
+                HERE.set(_phone_conv(phone))
             _touch_activity()
             challenges.interrupt()      # tu passes avant les défis : celui en cours s'arrête et reprendra après
             turn["t0"] = time.time()
@@ -5085,11 +5118,11 @@ async def stt_install(request: Request):
 
 
 @app.post("/stt")
-async def stt_transcribe(request: Request, model: str = "", lang: str = "fr"):
+async def stt_transcribe(request: Request, model: str = "", lang: str = "fr", hint: str = ""):
     data = await request.body()
     ct = request.headers.get("content-type", "")
     ext = ".ogg" if "ogg" in ct else ".mp4" if "mp4" in ct else ".wav" if "wav" in ct else ".webm"
-    r = await asyncio.get_running_loop().run_in_executor(None, stt.transcribe, data, ext, model, lang)
+    r = await asyncio.get_running_loop().run_in_executor(None, stt.transcribe, data, ext, model, lang, re.sub(r"[^\w '-]", "", hint)[:40])
     return JSONResponse(r, 400) if r.get("error") else r
 
 
@@ -5743,12 +5776,23 @@ async def themes_github(payload: dict):
 
 # ---------- Ouverture de l'interface : application ou navigateur ----------
 
+def _launch_prefs(**new) -> dict:
+    """Réglages que NoctysAI.exe lit au lancement et à la fermeture (lancement.json). Ce qui est donné s'ajoute, le reste ne bouge pas."""
+    f = ROOT / "lancement.json"
+    try:
+        prefs = json.loads(f.read_text(encoding="utf-8-sig"))
+        prefs = prefs if isinstance(prefs, dict) else {}
+    except (OSError, ValueError):
+        prefs = {}
+    if new:
+        prefs.update(new)
+        f.write_text(json.dumps(prefs, ensure_ascii=False), encoding="utf-8")
+    return prefs
+
+
 @app.get("/ui/mode")
 def ui_mode_get():
-    try:
-        mode = json.loads((ROOT / "lancement.json").read_text(encoding="utf-8")).get("mode", "app")
-    except Exception:
-        mode = "app"
+    mode = _launch_prefs().get("mode", "app")
     return {"mode": mode if mode in ("app", "navigateur") else "app"}
 
 
@@ -5757,7 +5801,7 @@ def ui_mode_set(payload: dict):
     mode = str((payload or {}).get("mode", ""))
     if mode not in ("app", "navigateur"):
         return {"error": "Mode inconnu (app ou navigateur)."}
-    (ROOT / "lancement.json").write_text(json.dumps({"mode": mode}), encoding="utf-8")
+    _launch_prefs(mode=mode)
     return {"result": "L'IA s'ouvrira dans sa propre fenêtre." if mode == "app" else "L'IA s'ouvrira dans un onglet de ton navigateur."}
 
 
@@ -6608,7 +6652,7 @@ async def _safety_loop():
         await asyncio.sleep(60)
 
 
-@app.on_event("startup")
+@on_start
 async def _safety_start():
     asyncio.get_event_loop().create_task(_safety_loop())
 
@@ -6837,6 +6881,8 @@ companion_settings = comp_mod.CompanionSettings(DATA / "memory" / "compagnon.jso
 modules = comp_mod.Modules(DATA / "memory" / "modules.json")
 hardware = comp_mod.HardwareProfile(DATA / "memory" / "materiel.json")
 emotions = emo_mod.Emotions(DATA / "memory" / "emotions.json")
+mood.can_sulk = lambda: bool(_comp_effective().get("feel.sulk", True))
+stt.prefs = lambda: _comp_effective()
 voice_profiles = listen_mod.VoiceProfiles(DATA / "memory" / "voix")
 _UI_EVENTS: list = []
 
@@ -6848,7 +6894,7 @@ def _active_persona() -> str:
         return "nyx"
 
 
-_COMP_CTX = {"app": "", "music": False, "discord": False, "game": False, "t": 0}
+_COMP_CTX = {"app": "", "music": False, "discord": False, "game": False, "t": 0}      # t : dernières nouvelles du personnage du bureau
 
 
 def _comp_effective() -> dict:
@@ -6895,9 +6941,36 @@ async def _companion_loop():
         await asyncio.sleep(0.4)
 
 
-@app.on_event("startup")
+async def _context_loop():
+    """Musique, appel Discord, jeu, fenêtre active : ce sur quoi s'appuient les situations et les règles du Compagnon.
+    Pendant un jeu en plein écran, le modèle laisse la carte graphique au jeu."""
+    since, freed, n = 0.0, False, 0
+    while True:
+        await asyncio.sleep(5)
+        n += 1
+        try:
+            eff, pc = _comp_effective(), phone_hub.pc
+            game, call, front = await asyncio.to_thread(lambda: (pc.playing(), pc.in_call(), pc.foreground()["title"]))
+            _COMP_CTX["discord"] = call
+            if n % 2:
+                _COMP_CTX["music"] = bool(eff.get("music.detect")) and await music_now.playing()
+            if time.time() - _COMP_CTX["t"] > 10:      # le personnage du bureau, lui, le voit mieux que nous
+                _COMP_CTX.update(game=game, app=front[:200] if eff.get("context.window_title", True) else "")
+            since = (since or time.time()) if game else 0.0
+            if not game:
+                freed = False
+            elif not freed and eff.get("game.unload", True) and time.time() - since > 15 and time.time() - getattr(llm, "last_used", 0) > 60:
+                freed = True
+                if await llm.is_reachable() and await llm.loaded_models():
+                    await llm.unload_models()
+        except Exception:      # noqa: BLE001 — un détail illisible (fenêtre fermée entre-temps) : on regarde au tour suivant
+            continue
+
+
+@on_start
 async def _companion_start():
     asyncio.get_event_loop().create_task(_companion_loop())
+    asyncio.get_event_loop().create_task(_context_loop())
 
 
 def _deny():
@@ -6922,7 +6995,8 @@ def companion_settings_get(persona: str = "", app_name: str = "", music: str = "
     if minute:
         ctx["minute"] = int(minute)
     eff = companion_settings.effective(ctx)
-    return {**eff, "raw": companion_settings.raw(), "persona": ctx["persona"]}
+    eff["values"]["general.start_with_windows"] = _boot_on()      # la vérité est le raccourci, pas le réglage
+    return {**eff, "raw": companion_settings.raw(), "persona": ctx["persona"], "game": ctx["game"]}
 
 
 @app.post("/companion/settings")
@@ -6930,6 +7004,9 @@ async def companion_settings_set(request: Request, payload: dict):
     if not _ui_only(request):
         return _deny()
     p = payload or {}
+    if p.get("key") == "general.start_with_windows":
+        r = await asyncio.to_thread(_boot_set, bool(p.get("value")))
+        return {**r, "key": p["key"], "value": _boot_on()} if r["ok"] else _err(ValueError(r["error"]))
     try:
         if "values" in p:
             r = companion_settings.set_many(p["values"], p.get("level", "global"), p.get("target", ""))
@@ -6960,6 +7037,22 @@ async def companion_preset(request: Request, payload: dict):
         return companion_settings.preset(str((payload or {}).get("name", "")))
     except ValueError as e:
         return _err(e)
+
+
+@app.get("/companion/souvenir")
+def companion_memory():
+    """Une conversation d'il y a une semaine, un mois ou un an, pour que le personnage en reparle. Rien ne quitte le PC."""
+    import random
+    if agent.guest:
+        return {}
+    now = time.time()
+    items = [c for c in conversations.list_conversations() if c["messages"] >= 2 and not re.match(r"nouvelle conversation|conversation$", c["title"], re.I)]
+    for days, slack, when in ((365, 15, "un an"), (30, 4, "un mois"), (7, 1.5, "une semaine")):
+        hits = [c for c in items if abs((now - c["updated_at"]) / 86400 - days) <= slack]
+        if hits:
+            c = random.choice(hits)
+            return {"id": c["id"], "titre": c["title"][:80], "quand": when}
+    return {}
 
 
 @app.post("/companion/context")
@@ -7224,7 +7317,7 @@ async def music_fact(payload: dict):
 # ---------------------------------------------------------------- écoute et profils vocaux
 @app.get("/listen/status")
 def listen_status():
-    return {"installed": listen_mod.status(), "profiles": voice_profiles.list()}
+    return {"whisper": stt.installed(), "profiles": voice_profiles.list()}
 
 
 @app.post("/listen/match")
@@ -7273,14 +7366,11 @@ def listen_enroll_script(name: str = ""):
     return {"name": n, "phrases": listen_mod.enroll_script(n), "engine": listen_mod.Embedder().kind}
 
 
-def _wake_alias(pid: str, x, name: str):
+def _wake_alias(pid: str, wav: bytes, name: str):
     """Si Whisper est installé : écoute comment il transcrit « Hey <nom> » avec TA voix, et retient les variantes
     (ex. « Nix » pour « Nyx ») pour ne plus rater le réveil."""
-    if not listen_mod.status().get("faster_whisper"):
-        return None
     try:
-        lst = listen_mod.Listener(lambda s: [name], _comp_effective, lambda *a: None, profiles=voice_profiles, models_dir=DATA / "models")
-        txt = lst.transcribe(x, _comp_effective().get("listen.vocabulary", ""))
+        txt = stt.transcribe(wav, ".wav").get("text", "") if stt.installed() else ""      # sans lui souffler le nom : on veut savoir comment il l'entend
         words = [w for w in listen_mod.re.findall(r"[a-z0-9']+", listen_mod.fold(txt)) if not listen_mod.re.fullmatch(listen_mod.WakeMatcher.PREFIX, w)]
         if not words:
             return None
@@ -7310,7 +7400,7 @@ async def listen_profile_sample(pid: str, request: Request, payload: dict):
     except (ValueError, TypeError) as e:
         return _err(e)
     if r.get("ok") and p.get("kind") == "wake":
-        alias = await asyncio.to_thread(_wake_alias, pid, listen_mod.read_wav(wav), str(p.get("name") or "Nyx"))
+        alias = await asyncio.to_thread(_wake_alias, pid, wav, str(p.get("name") or "Nyx"))
         if alias:
             r["alias"] = alias
     return r
@@ -7336,7 +7426,7 @@ async def listen_profile_sample_delete(pid: str, sid: str, request: Request):
 
 @app.post("/listen/identify")
 async def listen_identify(request: Request, payload: dict):
-    """« Qui parle ? » sur un enregistrement (bouton « Tester ma voix »)."""
+    """« Qui parle ? » sur un enregistrement (« Tester ma voix », et « Ne réagir qu'à ma voix »)."""
     if not _ui_only(request):
         return _deny()
     import base64
@@ -7344,7 +7434,7 @@ async def listen_identify(request: Request, payload: dict):
         x = listen_mod.read_wav(base64.b64decode((payload or {}).get("wav_b64", ""))[:8_000_000])
     except (ValueError, TypeError) as e:
         return _err(e)
-    return await asyncio.to_thread(voice_profiles.identify, x, False)
+    return await asyncio.to_thread(voice_profiles.identify, x, bool((payload or {}).get("learn")))
 
 
 @app.delete("/listen/profiles/{pid}")
@@ -7977,117 +8067,44 @@ async def search_all(q: str = ""):
     return {"groups": [g for g in groups if g["items"]]}
 
 
-# ---------- Accès depuis le téléphone (Wi-Fi local, appairage, liste blanche) ----------
+# ---------- Qui a le droit de parler à ce port ? Ce PC, et rien d'autre ----------
+# Les téléphones ont leur propre port, chiffré (voir « Contrôle depuis le téléphone » plus bas).
 from tools import mobile as _mob  # noqa: E402
-mobile = _mob.Mobile(DATA / "memory" / "telephones.json")
+LOCAL_NAMES = {"127.0.0.1", "localhost", "::1", "host.docker.internal", "testserver"}
+
+
+def _local_name(value: str) -> bool:
+    try:
+        return (urllib.parse.urlsplit(value if "//" in value else "//" + value).hostname or "") in LOCAL_NAMES
+    except ValueError:
+        return False
+
+
+def _from_here(conn) -> bool:
+    """Vrai si la demande vient de l'interface de NoctysAI ou d'un programme de ce PC. Faux pour un site web ouvert dans ton navigateur : sans ça,
+    n'importe quelle page pourrait écrire à ton IA (les navigateurs laissent un site ouvrir une WebSocket vers 127.0.0.1)."""
+    h = conn.headers
+    if not _mob.is_loopback(conn.client.host if conn.client else ""):
+        return False
+    if h.get("host") and not _local_name(h["host"]):      # un nom de domaine piégé qui pointe vers 127.0.0.1
+        return False
+    if h.get("origin") is not None:
+        return _local_name(h["origin"]) if h["origin"] != "null" else False
+    return not (h.get("sec-fetch-site") == "cross-site" and h.get("sec-fetch-mode") != "navigate")
 
 
 @app.middleware("http")
-async def _mobile_gate(request: Request, call_next):
-    """Tout ce qui ne vient pas de ce PC passe par ici : réseau local seulement, téléphone appairé, pages autorisées."""
-    host = request.client.host if request.client else ""
-    if _mob.is_loopback(host):
+async def _only_here(request: Request, call_next):
+    if _from_here(request):
         return await call_next(request)
-    path = request.url.path
-    if not _config_get("mobile.enabled", False) or not _mob.is_local_peer(host):
-        return JSONResponse({"error": "Accès refusé : NoctysAI n'accepte que ce PC (ou ton téléphone appairé, sur ton Wi-Fi)."}, 403)
-    if path in ("/m", "/m/", "/mobile/pair") or path.startswith("/static/"):
+    key = str(_config_get("api.key", "") or "").strip()      # API locale (/v1) appelée par une page web de ton choix : seulement avec ta clé
+    if request.url.path.startswith("/v1/") and key and request.headers.get("authorization", "") == f"Bearer {key}" and _mob.is_loopback(request.client.host if request.client else ""):
         return await call_next(request)
-    dev = mobile.check(request.cookies.get(_mob.COOKIE), host)
-    if not dev:
-        return JSONResponse({"error": "Téléphone non appairé.", "pair": True}, 401)
-    if not _mob.path_allowed(request.method, path):
-        return JSONResponse({"error": "Depuis le téléphone, cette action se fait sur le PC."}, 403)
-    return await call_next(request)
+    return JSONResponse({"error": "Accès refusé : ce port n'accepte que NoctysAI sur ce PC. Pour ton téléphone, ouvre la page Téléphone."}, 403)
 
 
 def _loopback(request: Request) -> bool:
     return _mob.is_loopback(request.client.host if request.client else "")
-
-
-@app.get("/mobile")
-def mobile_info(request: Request):
-    if not _loopback(request):
-        return JSONResponse({"error": "Seulement sur le PC."}, 403)
-    port = CONFIG["server"]["port"]
-    addrs = _mob.lan_addresses()
-    return {"enabled": bool(_config_get("mobile.enabled", False)), "listening": MOBILE_LISTENING, "devices": mobile.devices(),
-            "remote": bool(_config_get("mobile.remote", False)), "screen": bool(_config_get("mobile.screen", False)),
-            "urls": [f"http://{a}:{port}/m" for a in addrs], "pending": bool(mobile.pending and mobile.pending["until"] > time.time())}
-
-
-@app.post("/mobile/enable")
-def mobile_enable(request: Request, payload: dict):
-    if not _loopback(request) or not _ui_only(request):
-        return {"ok": False, "result": "Seulement sur le PC."}
-    on = bool((payload or {}).get("on"))
-    apply_settings({"mobile.enabled": on}, "toi", "accès depuis le téléphone")
-    return {"ok": True, "enabled": on, "restart": on != MOBILE_LISTENING,
-            "result": ("Accès depuis le téléphone activé." if on else "Accès depuis le téléphone coupé.") +
-                      (" Redémarre NoctysAI pour l'appliquer (Windows demandera peut-être d'autoriser le réseau privé)." if on != MOBILE_LISTENING else "")}
-
-
-@app.post("/mobile/pair/start")
-def mobile_pair_start(request: Request):
-    if not _loopback(request) or not _ui_only(request):
-        return {"ok": False}
-    r = mobile.start_pairing()
-    port = CONFIG["server"]["port"]
-    urls = [f"http://{a}:{port}/m" for a in _mob.lan_addresses()]
-    svg = ""
-    if urls:
-        try:
-            import io
-            import qrcode
-            import qrcode.image.svg
-            buf = io.BytesIO()
-            qrcode.make(urls[0] + "#" + r["code"], image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2).save(buf)
-            svg = buf.getvalue().decode("utf-8")
-        except Exception:
-            svg = ""
-    return {"ok": True, **r, "urls": urls, "qr": svg}
-
-
-@app.post("/mobile/pair")
-async def mobile_pair(request: Request, payload: dict):
-    host = request.client.host if request.client else ""
-    if not _mob.is_local_peer(host) and not _mob.is_loopback(host):
-        return JSONResponse({"ok": False}, 403)
-    p = payload or {}
-    token = mobile.pair(str(p.get("code", "")), str(p.get("name", "")), host)
-    if not token:
-        return JSONResponse({"ok": False, "result": "Code incorrect ou expiré : affiche un nouveau code sur le PC."}, 400)
-    resp = JSONResponse({"ok": True})
-    resp.set_cookie(_mob.COOKIE, token, max_age=365 * 86400, httponly=True, samesite="strict")
-    return resp
-
-
-@app.post("/mobile/logout")
-def mobile_logout(request: Request):
-    dev = mobile.check(request.cookies.get(_mob.COOKIE))
-    if dev:
-        mobile.revoke(dev["id"])
-    resp = JSONResponse({"ok": True})
-    resp.delete_cookie(_mob.COOKIE)
-    return resp
-
-
-@app.post("/mobile/revoke")
-def mobile_revoke(request: Request, payload: dict):
-    if not _loopback(request) or not _ui_only(request):
-        return {"ok": False}
-    return {"ok": mobile.revoke(str((payload or {}).get("id", "")))}
-
-
-@app.get("/mobile/me")
-def mobile_me(request: Request):
-    dev = mobile.check(request.cookies.get(_mob.COOKIE))
-    return {"device": {k: dev[k] for k in ("id", "name")} if dev else None, "pc": True if _loopback(request) else False}
-
-
-@app.get("/m")
-def mobile_page():
-    return FileResponse(str(ROOT / "static" / "m.html"))
 
 
 # ---------- Mode Équipe : un modèle planifie, un autre exécute (avec les outils), un troisième relit ----------
@@ -8390,81 +8407,6 @@ async def components_install(request: Request, payload: dict):
         return _err(e)
 
 
-# ---------------------------------------------------------------- télécommande du PC depuis le téléphone
-# Liste FIXE d'actions sans risque. Appuyer sur le bouton du téléphone appairé = la demande ET la confirmation de l'utilisateur.
-# Jamais : taper du texte, cliquer, ouvrir des fichiers, agir sur une fenêtre de mots de passe / banque / paiement.
-MOBILE_REMOTE = {"media_play_pause": "⏯", "media_prev": "⏮", "media_next": "⏭", "volume_down": "🔉", "volume_up": "🔊",
-                 "volume_mute": "🔇", "show_desktop": "🖥", "lock_pc": "🔒"}
-_SCREEN_LAST = {"t": 0.0}
-
-
-@app.get("/mobile/remote")
-def mobile_remote_info(request: Request):
-    return {"enabled": bool(_config_get("mobile.remote", False)), "screen": bool(_config_get("mobile.screen", False)),
-            "stopped": bool(pc_actions.stopped),
-            "actions": [{"id": a, "icon": ic, "label": pc_mod.ACTIONS[a][1]} for a, ic in MOBILE_REMOTE.items()]}
-
-
-@app.post("/mobile/remote")
-def mobile_remote(request: Request, payload: dict):
-    if _loopback(request) and not _ui_only(request):
-        return _deny()
-    if not _config_get("mobile.remote", False):
-        return {"ok": False, "error": "La télécommande est coupée : active-la sur le PC (Réglages → Téléphone)."}
-    action = str((payload or {}).get("action", ""))
-    if action not in MOBILE_REMOTE:
-        return {"ok": False, "error": "Action non disponible depuis le téléphone."}
-    args = {"steps": max(1, min(10, int((payload or {}).get("steps") or 3)))} if action.startswith("volume_") and action != "volume_mute" else {}
-    r = pc_actions.request(action, args, "téléphone")
-    if r.get("ok") and r.get("status") in ("annoncee", "en_attente") and r.get("id"):
-        r = pc_actions.confirm(r["id"])   # le geste sur le téléphone vaut confirmation
-    return r
-
-
-@app.post("/mobile/stop")
-async def mobile_stop(request: Request):
-    """Bouton d'urgence du téléphone : coupe les actions sur le PC (à réactiver sur le PC). Toujours permis : il ne fait que bloquer."""
-    r = pc_actions.stop()
-    audit_log.add("mobile_stop", {}, True, 0, "arrêt d'urgence depuis le téléphone")
-    return {"ok": True, "result": r.get("message", "Actions bloquées.")}
-
-
-@app.get("/mobile/screen")
-def mobile_screen(request: Request):
-    if _loopback(request) and not _ui_only(request):
-        return _deny()
-    if not _config_get("mobile.screen", False):
-        return JSONResponse({"error": "La vue de l'écran est coupée : active-la sur le PC (Réglages → Téléphone)."}, 403)
-    if time.time() - _SCREEN_LAST["t"] < 0.8:
-        return JSONResponse({"error": "Trop rapide."}, 429)
-    _SCREEN_LAST["t"] = time.time()
-    title = _mob.foreground_title()
-    if title and pc_mod.SENSITIVE.search(title):
-        return JSONResponse({"error": "Écran masqué : une fenêtre de mots de passe, de banque ou de paiement est au premier plan."}, 423)
-    try:
-        import io
-        from PIL import ImageGrab
-        im = ImageGrab.grab()
-        im.thumbnail((1280, 1280))
-        buf = io.BytesIO()
-        im.convert("RGB").save(buf, "JPEG", quality=60)
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"error": f"Capture impossible sur ce système ({type(e).__name__})."}, 501)
-    audit_log.add("mobile_screen", {}, True, 0, "vue de l'écran depuis le téléphone")
-    return Response(content=buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
-
-
-@app.post("/mobile/options")
-def mobile_options(request: Request, payload: dict):
-    if not _loopback(request) or not _ui_only(request):
-        return {"ok": False, "result": "Seulement sur le PC."}
-    p = payload or {}
-    ch = {k: bool(p[k2]) for k, k2 in (("mobile.remote", "remote"), ("mobile.screen", "screen")) if k2 in p}
-    if ch:
-        apply_settings(ch, "toi", "téléphone")
-    return {"ok": True, "remote": bool(_config_get("mobile.remote", False)), "screen": bool(_config_get("mobile.screen", False))}
-
-
 # ---------------------------------------------------------------- personnage sur le bureau (outils/compagnon_bureau.py)
 # Avant, l'interrupteur « Sur le bureau » ne faisait que changer un réglage : il fallait lancer Compagnon.bat à la main.
 # Maintenant le serveur lance le personnage (et pywebview s'il manque, avec uv) et le ferme quand on l'éteint.
@@ -8548,7 +8490,8 @@ async def app_show(request: Request, payload: dict | None = None):
     """Le personnage du bureau demande d'ouvrir une page dans NoctysAI."""
     if not _ui_only(request):
         return _deny()
-    await autonomous_runner._broadcast({"type": "ui_event", "action": "goto", "tab": str((payload or {}).get("tab") or "chat")})
+    await autonomous_runner._broadcast({"type": "ui_event", "action": "goto", "tab": str((payload or {}).get("tab") or "chat"),
+                                          "conversation": str((payload or {}).get("conversation") or "")})
     exe = ROOT / "NoctysAI.exe"
     if IS_WINDOWS and exe.exists():
         subprocess.Popen([str(exe)], cwd=str(ROOT))      # déjà ouverte : elle revient au premier plan
@@ -8584,41 +8527,6 @@ def _desk_boot():
 
 
 threading.Thread(target=_desk_boot, daemon=True).start()
-
-
-# ---------------------------------------------------------------- modèle par défaut plus léger (une fois)
-# Ancien défaut : Qwen 3.8 27B 3 bits (14 Go) sur les cartes de 16 Go → plantages « EOF » sur les longues tâches.
-# Si un modèle rapide et polyvalent est installé, il devient le modèle par défaut ; le 27B reste dans le sélecteur.
-OLD_DEFAULT = "huihui_ai/Qwen3.8-abliterated:27b-q3_K"
-LIGHT_DEFAULTS = ("noctysia:uncensored-9b", "noctysiafastuncensored:latest", "noctysiafastuncensored", "huihui_ai/qwen3.5-abliterated:9b")
-
-
-async def _lighter_default_once():
-    mark = DATA / "memory" / "modele_defaut_v2.json"
-    if mark.exists() or _config_get("model.roles.general", "") != OLD_DEFAULT:
-        return
-    try:
-        await asyncio.sleep(12)
-        names = [x["name"] for x in await llm.list_models()]
-        m = await asyncio.to_thread(_machine_cached)
-    except Exception:
-        return
-    if not m.get("vram_gb") or m["vram_gb"] > 20:
-        mark.write_text(json.dumps({"skip": "grosse carte"}), encoding="utf-8")
-        return
-    pick = next((n for n in LIGHT_DEFAULTS if n in names or f"{n}:latest" in names), None)
-    if not pick:
-        return
-    apply_settings({"model.roles.general": pick, "model.roles.coder": pick}, "toi", "modèle par défaut plus léger")
-    mark.write_text(json.dumps({"from": OLD_DEFAULT, "to": pick, "ts": time.time()}), encoding="utf-8")
-    _UI_EVENTS.append({"kind": "toast", "level": "info",
-                       "text": f"Modèle par défaut : {pick}, rapide et sans plantage. Qwen 3.8 27B reste dans le sélecteur de modèle (plus intelligent, plus lent)."})
-
-
-@app.on_event("startup")
-async def _lighter_default_start():
-    asyncio.create_task(_lighter_default_once())
-
 
 
 # ---------- Discord : bot officiel piloté par l'IA (page désactivée par défaut) ----------
@@ -8909,7 +8817,7 @@ def _pc_state_text() -> str:
 telegram_bot = TelegramBot(DATA / "memory" / "telegram.json", llm=llm, system_prompt=_discord_prompt,
                            audit=lambda a, d: audit_log.add(a, {}, True, 0, d), transcribe=stt.transcribe, stats=_pc_state_text,
                            remind=lambda text, when: reminders.tool_add(text, when).split(" [id ")[0],
-                           offline=lambda: bool(_config_get("app.offline", False)))
+                           offline=lambda: bool(_config_get("app.offline", False)), remote=lambda cmd, arg: _telegram_remote(cmd, arg))
 
 
 async def _task_finished(state: dict, result: str):
@@ -8955,7 +8863,7 @@ async def telegram_action(action: str, request: Request):
     return JSONResponse({"error": "Action inconnue."}, status_code=404)
 
 
-@app.on_event("startup")
+@on_start
 async def _bots_autostart():
     for bot in (discord_bot, telegram_bot):
         cfg = bot.status()
@@ -8966,13 +8874,601 @@ async def _bots_autostart():
                 pass
 
 
-@app.on_event("shutdown")
+@on_stop
 async def _bots_shutdown():
     for bot in (discord_bot, telegram_bot):
         try:
             await bot.stop()
         except Exception:
             pass
+
+
+# =============================================================================== Contrôle depuis le téléphone
+# Port à part, appairage et tunnel chiffré : tools/mobile.py et tools/phone_link.py. Écran, souris, volume : tools/pc_remote.py.
+from tools import bandeau, pc_remote, phone_link  # noqa: E402
+from tools.accounts import seal as _seal, unseal as _unseal  # noqa: E402
+
+mobile = _mob.Mobile(DATA / "memory" / "telephones.json", seal=_seal, unseal=_unseal)
+_PHONE_FW = "NoctysAI (telephone)"
+_PHONE_FW_MARK = DATA / "memory" / "telephone_parefeu.json"
+
+
+def _phone_who() -> str:
+    """« iPhone voit l'écran et tient la souris », ou "" : le texte du bandeau affiché sur le PC."""
+    out = []
+    for x in [] if pc_actions.stopped else phone_hub.online():
+        if x["screen"] or x["input"]:
+            out.append(x["name"] + (" voit l'écran et tient la souris" if x["screen"] and x["input"] else " voit l'écran" if x["screen"] else " tient la souris"))
+    return ", ".join(out)
+
+
+def _phone_cut():
+    """« Couper », depuis le bandeau : arrêt immédiat, à réactiver dans la page Téléphone."""
+    pc_actions.stop()
+    phone_banner.set("")
+    if _PHONE_LOOP.get("loop"):
+        asyncio.run_coroutine_threadsafe(phone_hub.notify({"t": "stopped", "on": True}), _PHONE_LOOP["loop"])
+
+
+_PHONE_LOOP: dict = {}
+phone_banner = bandeau.Bandeau(_phone_cut)
+
+
+def _phone_event(what: str, s=None):
+    """Prévient l'interface du PC : qui est connecté, et s'il regarde l'écran ou tient la souris."""
+    threading.Thread(target=phone_banner.set, args=(_phone_who(),), daemon=True).start()
+    _UI_EVENTS.append({"kind": "phone", "what": what, "name": getattr(s, "name", ""), "online": phone_hub.online()})
+    if what in ("relié", "écran", "souris et clavier"):
+        audit_log.add("telephone", {"telephone": getattr(s, "name", "")}, True, 0, {"relié": "téléphone relié", "écran": "regarde l'écran du PC"}.get(what, "utilise la souris et le clavier"))
+
+
+def _phone_file(s, path: Path):
+    _UI_EVENTS.append({"kind": "toast", "level": "success", "text": f"{s.name} a envoyé « {path.name} » dans {path.parent}"})
+    audit_log.add("telephone_fichier", {"telephone": s.name, "fichier": path.name}, True, 0, "fichier reçu")
+
+
+def _phone_scope(s):
+    """Tout ce qu'un téléphone lance garde ses droits (tâches comprises) et sa conversation."""
+    REMOTE.set("complet" if s.can("remote") else "discuter")
+    HERE.set(_phone_conv(s.id))
+
+
+phone_hub = phone_link.Hub(
+    app, mobile, pc_remote.PCRemote(DATA / "cache" / "telephone"), static=ROOT / "static", inbox=_downloads_dir() / "Téléphone", attachments=WORKSPACE / "uploads",
+    enabled=lambda: bool(_config_get("mobile.enabled", False)), blocked=lambda: pc_actions.stopped,
+    greeting=lambda: {"pc": socket_name(), "version": (ROOT / "RELEASE").read_text(encoding="utf-8").strip() if (ROOT / "RELEASE").exists() else ""},
+    chat=chat_ws, scope=_phone_scope, on_change=_phone_event, on_file=_phone_file, origin=f"http://127.0.0.1:{CONFIG['server']['port']}")
+phone_server = phone_link.PhoneServer(phone_link.PhoneGate(phone_hub))
+
+
+def socket_name() -> str:
+    import socket
+    return socket.gethostname()
+
+
+@on_start
+async def _phone_start():
+    _PHONE_LOOP["loop"] = asyncio.get_running_loop()
+    if _config_get("mobile.enabled", False):
+        await phone_server.start()
+
+    async def tidy():
+        n = 0
+        while True:
+            on = bool(_config_get("mobile.enabled", False)) and phone_server.listening
+            keep_awake("téléphone relié", on and bool(_config_get("mobile.awake", False)) and bool(mobile.devices()))
+            keep_awake("écran vu du téléphone", any(x["screen"] for x in phone_hub.online()), screen=True)      # sinon l'image devient noire
+            await asyncio.sleep(5)
+            n += 1
+            if phone_banner.text:      # la souris est lâchée depuis 30 s : le bandeau le dit, ou s'en va
+                await asyncio.to_thread(phone_banner.set, _phone_who())
+            if n % 60 == 0:
+                await phone_hub.tidy()
+    asyncio.create_task(tidy())
+
+
+@on_stop
+async def _phone_stop():
+    phone_banner.close()
+    await phone_server.stop()
+
+
+# ---------- pare-feu de Windows ----------
+def _phone_exe() -> str:
+    import psutil
+    return psutil.Process().exe()      # le vrai python, pas le petit lanceur du venv
+
+
+def _phone_fw_ok() -> bool | None:
+    """Vrai si Windows laisse entrer ton téléphone. None hors Windows."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        mark = json.loads(_PHONE_FW_MARK.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={_PHONE_FW}"], capture_output=True, timeout=15, creationflags=NO_WINDOW)
+    return r.returncode == 0 and mark.get("exe", "").lower() == _phone_exe().lower()
+
+
+def _phone_fw(allow: bool) -> dict:
+    """Ouvre (ou referme) les ports du téléphone, seulement pour ton réseau local. Windows demande ton accord (administrateur)."""
+    if not IS_WINDOWS:
+        return {"ok": True}
+    exe = _phone_exe().replace("'", "''")
+    ps = [f"Get-NetFirewallRule -DisplayName '{_PHONE_FW}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule"]
+    if allow:      # un ancien « Annuler » dans l'alerte de Windows laisse une règle qui bloque : elle passerait avant la nôtre
+        ps += [f"Get-NetFirewallApplicationFilter -Program '{exe}' -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object {{ $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' }} | Remove-NetFirewallRule",
+               f"New-NetFirewallRule -DisplayName '{_PHONE_FW}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort {_mob.PORTS[0]}-{_mob.PORTS[-1]} "
+               f"-RemoteAddress LocalSubnet,100.64.0.0/10 -Program '{exe}' -Profile Any | Out-Null"]
+    import base64
+    code = base64.b64encode(";".join(ps).encode("utf-16-le")).decode()
+    import ctypes
+    r = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", f"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {code}", None, 0)
+    if r <= 32:
+        return {"ok": False, "error": "Windows a besoin de ton accord pour laisser entrer le téléphone. Clique sur Oui dans la fenêtre qui s'ouvre."}
+    if not allow:
+        _PHONE_FW_MARK.unlink(missing_ok=True)
+        return {"ok": True}
+    _PHONE_FW_MARK.parent.mkdir(parents=True, exist_ok=True)
+    _PHONE_FW_MARK.write_text(json.dumps({"exe": _phone_exe()}), encoding="utf-8")
+    for _ in range(40):
+        time.sleep(0.5)
+        if _phone_fw_ok():
+            return {"ok": True}
+    return {"ok": False, "error": "Le pare-feu n'a pas enregistré la règle. Réessaie."}
+
+
+# ---------- ouverture avec Windows ----------
+def _boot_link() -> Path | None:
+    return Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "NoctysAI.lnk" if IS_WINDOWS and os.environ.get("APPDATA") else None
+
+
+def _boot_on() -> bool:
+    link = _boot_link()
+    return bool(link and link.exists())
+
+
+def _boot_set(on: bool) -> dict:
+    """NoctysAI s'ouvre avec Windows, sans fenêtre : seulement son icône près de l'horloge."""
+    link = _boot_link()
+    if not link:
+        return {"ok": False, "error": "Ce réglage n'existe que sous Windows."}
+    if not on:
+        link.unlink(missing_ok=True)
+        return {"ok": True}
+    exe = ROOT / "NoctysAI.exe"
+    target, args = (exe, "/discret") if exe.exists() else ("wscript.exe", f'"{ROOT / "NoctysAI.vbs"}"')
+    q = lambda x: "'" + str(x).replace("'", "''") + "'"      # noqa: E731
+    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({q(link)});$s.TargetPath={q(target)};$s.Arguments={q(args)};$s.WorkingDirectory={q(ROOT)};"
+          f"$s.IconLocation={q(ROOT / 'static' / 'agent.ico')};$s.Description='NoctysAI';$s.Save()")
+    import base64
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(ps.encode("utf-16-le")).decode()], capture_output=True, timeout=40, creationflags=NO_WINDOW)
+    return {"ok": True} if link.exists() else {"ok": False, "error": "Windows n'a pas créé le raccourci de démarrage. Ton antivirus le bloque peut-être."}
+
+
+# ---------- page « Téléphone » du PC (jamais accessible depuis le réseau) ----------
+def _phone_urls() -> list[dict]:
+    if not phone_server.port:
+        return []
+    out = [{"url": f"http://{a['ip']}:{phone_server.port}/m", "name": a["name"], "kind": "maison"} for a in _mob.lan_addresses()]
+    ts = _mob.tailscale_address()
+    return out + ([{"url": f"http://{ts}:{phone_server.port}/m", "name": "Tailscale", "kind": "dehors"}] if ts else [])
+
+
+def _qr(text: str) -> str:
+    try:
+        import io
+        import qrcode
+        import qrcode.image.svg
+        buf = io.BytesIO()
+        qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2).save(buf)
+        return buf.getvalue().decode("utf-8")
+    except Exception:
+        return ""
+
+
+@app.get("/phone")
+async def phone_state(request: Request):
+    if not _ui_only(request):
+        return _deny()
+    online = {x["id"]: x for x in phone_hub.online()}
+    p = mobile.pairing()
+    urls, fw = await asyncio.to_thread(_phone_urls), await asyncio.to_thread(_phone_fw_ok)
+    return {"enabled": bool(_config_get("mobile.enabled", False)), "listening": phone_server.listening, "port": phone_server.port, "error": phone_server.error,
+            "urls": urls, "tailscale": bool(await asyncio.to_thread(_mob.tailscale_address)), "firewall": fw, "rights": _mob.RIGHTS, "stopped": pc_actions.stopped,
+            "devices": [{**d, "online": d["id"] in online, "live": online.get(d["id"])} for d in mobile.devices()], "inbox": str(phone_hub.inbox), "power": _PHONE_POWER if _PHONE_POWER.get("at", 0) > time.time() else None,
+            "pairing": {"code": p["code"], "left": int(p["until"] - time.time())} if p and not p.get("replace") else None,
+            "keep": _launch_prefs().get("fermer") == "arriere_plan", "awake": bool(_config_get("mobile.awake", False)), "boot": _boot_on() if IS_WINDOWS else None,
+            "telegram": {"on": telegram_bot.running(), "phones": len(telegram_bot.status()["allowed"])}}
+
+
+@app.post("/phone/{action}")
+async def phone_action(action: str, request: Request, payload: dict | None = None):
+    if not _ui_only(request):
+        return _deny()
+    p = payload or {}
+    if action == "enable":
+        on = bool(p.get("on"))
+        apply_settings({"mobile.enabled": on}, "toi", "contrôle depuis le téléphone")
+        ok = await phone_server.start() if on else (await phone_server.stop() or True)
+        return {"ok": ok, "error": phone_server.error}
+    if action == "firewall":
+        return await asyncio.to_thread(_phone_fw, p.get("on", True) is not False)
+    if action == "pair":
+        if not phone_server.listening:
+            return {"ok": False, "error": phone_server.error or "Active d'abord le contrôle depuis le téléphone."}
+        rights = _mob.FULL if p.get("full") else p.get("rights") or {}
+        r = mobile.start_pairing(rights)
+        urls = await asyncio.to_thread(_phone_urls)
+        return {"ok": True, "code": r["code"], "expires_in": r["expires_in"], "rights": r["rights"],
+                "links": [{**u, "qr": _qr(f"{u['url']}#{r['secret']}")} for u in urls]}
+    if action == "pair-stop":
+        mobile.cancel_pairing()
+        return {"ok": True}
+    if action == "device":
+        d = mobile.update(str(p.get("id", "")), p.get("name"), p.get("rights"))
+        for s in phone_hub.sessions:
+            if d and s.id == d["id"]:
+                s.name = d["name"]
+                await s.push({"t": "rights", "rights": {k: s.can(k) for k in _mob.RIGHTS}})
+        return {"ok": bool(d)}
+    if action == "remove":
+        ok = mobile.revoke(str(p.get("id", "")))
+        await phone_hub.drop(str(p.get("id", "")))
+        return {"ok": ok}
+    if action == "cut":      # coupe tout de suite l'écran, la souris et la télécommande ; à réactiver sur le PC
+        pc_actions.stop()
+        await asyncio.to_thread(phone_banner.set, "")
+        await phone_hub.notify({"t": "stopped", "on": True})
+        return {"ok": True}
+    if action == "keep":      # fermer la fenêtre arrête tout (défaut), ou laisse NoctysAI près de l'horloge pour le téléphone
+        _launch_prefs(fermer="arriere_plan" if p.get("on") else "arreter")
+        return {"ok": True}
+    if action == "boot":
+        return await asyncio.to_thread(_boot_set, bool(p.get("on")))
+    if action == "awake":
+        apply_settings({"mobile.awake": bool(p.get("on"))}, "toi", "téléphone")
+        return {"ok": True}
+    if action == "power-cancel":
+        await asyncio.to_thread(_phone_power, "annuler", "ce PC")
+        return {"ok": True}
+    if action == "resume":
+        pc_actions.resume()
+        await phone_hub.notify({"t": "stopped", "on": False})
+        return {"ok": True}
+    return JSONResponse({"error": "Action inconnue."}, 404)
+
+
+# ---------- pages du tunnel : elles n'existent pas sur le réseau, ni pour l'IA ----------
+def _phone_need(ok: dict) -> dict:
+    if not ok.get("ok"):
+        raise phone_link.PhoneError(ok.get("error") or "Refusé.")
+    return ok
+
+
+def _phone_conv(did: str) -> str:
+    """La conversation ouverte sur ce téléphone. La première fois : celle du PC, pour continuer là où tu en étais."""
+    cid = (mobile.get(did) or {}).get("conv") or ""
+    if not conversations.exists(cid):
+        cid = conversations.shown if conversations.exists(conversations.shown or "") else conversations.create_conversation()["id"]
+    return cid
+
+
+def _phone_voice() -> dict:
+    """La voix choisie sur le PC (Studio voix), pour que l'IA ait la même sur le téléphone."""
+    try:
+        v = json.loads((ui_prefs_get().get("items") or {}).get("voiceProfile") or "{}")
+    except ValueError:
+        v = {}
+    engine = v.get("engine") if v.get("engine") not in (None, "", "browser") else "edge"
+    return {"engine": engine, "voice": (v.get("voices") or {}).get(engine) or "", "opts": {"rate": v.get("rate") or 1, "auto_lang": v.get("autoLang") is not False, **((v.get("opts") or {}).get(engine) or {})}}
+
+
+def _phone_live():
+    if pc_actions.stopped:
+        raise phone_link.PhoneError("Actions bloquées par le bouton d'arrêt. Réactive-les sur le PC, page Téléphone.", 423)
+
+
+@phone_hub.route("GET", "/tel/conv")
+async def tel_conv(s, body, q):
+    items = await asyncio.to_thread(conversations.search, q["q"]) if q.get("q") else await asyncio.to_thread(conversations.list_conversations)
+    return {"items": [{"id": c["id"], "title": c.get("title") or "Conversation", "t": c.get("updated_at"), "pin": bool(c.get("pinned")), "text": (c.get("match") or {}).get("snippet", "")}
+                      for c in items if c.get("title") != "Session invité"][:60], "current": _phone_conv(s.id), "pc": conversations.shown}
+
+
+@phone_hub.route("GET", "/tel/messages")
+async def tel_messages(s, body, q):
+    cid = _phone_conv(s.id)
+    msgs = await asyncio.to_thread(conversations.get_messages, cid)
+    n = max(10, min(400, int(q.get("n") or 40)))
+    title = (await asyncio.to_thread(conversations._load, cid) or {}).get("title", "")
+    return {"id": cid, "title": title, "total": len(msgs), "messages": [{"role": m.get("role"), "content": m.get("content", ""), "ts": m.get("ts")} for m in msgs[-n:]]}
+
+
+@phone_hub.route("POST", "/tel/conv")
+async def tel_conv_open(s, body, q):
+    """Ouvre une conversation sur ce téléphone (ou une nouvelle), sans toucher à celle affichée sur le PC."""
+    if phone_hub.chat_for(s).running:
+        raise phone_link.PhoneError("L'IA répond encore : attends la fin, ou arrête-la.", 409)
+    cid = str(body.get("id") or "")
+    if cid:
+        if not _CONV_ID.match(cid) or not conversations.exists(cid):
+            raise phone_link.PhoneError("Cette conversation n'existe plus.", 404)
+    else:
+        cid = _phone_conv(s.id)
+        if conversations.get_messages(cid):      # déjà vide : inutile d'en créer une deuxième
+            cid = conversations.create_conversation()["id"]
+    mobile.remember(s.id, conv=cid)
+    return {"id": cid}
+
+
+@phone_hub.route("POST", "/tel/speak")
+async def tel_speak(s, body, q):
+    """Lit une phrase avec la voix de ton IA. Sans Internet : les voix installées sur le PC, jamais celles de Windows."""
+    import base64
+    text, v, err = str(body.get("text", ""))[:1200], _phone_voice(), ""
+    for engine, voice, opts in ((v["engine"], v["voice"], v["opts"]), ("edge", "", {}), ("kokoro", "", {}), ("piper", "", {})):
+        try:
+            r = await tts.speak(engine, text, voice, {**opts, "ctx": str(body.get("ctx", ""))[:300]})
+        except Exception as e:
+            r = {"error": str(e)}
+        if r.get("audio"):
+            return r.get("mime") or "audio/mpeg", base64.b64decode(r["audio"])
+        err = err or r.get("error", "")
+    raise phone_link.PhoneError(err or "Aucune voix disponible.", 503)
+
+
+@phone_hub.route("GET", "/tel/pc", "remote")
+async def tel_pc(s, body, q):
+    def look():
+        pc = phone_hub.pc
+        try:
+            vol = pc.volume()
+        except Exception:
+            vol = None
+        return {"locked": pc.locked(), "front": pc.foreground(), "volume": vol, "screens": pc.screens()}
+    r, music = await asyncio.gather(asyncio.to_thread(look), music_now.now())
+    return {**r, "music": music if music.get("title") else None, "stopped": pc_actions.stopped, "awake": bool(_config_get("mobile.awake", False)), "power": _PHONE_POWER if _PHONE_POWER.get("at", 0) > time.time() else None}
+
+
+@phone_hub.route("POST", "/tel/volume", "remote")
+async def tel_volume(s, body, q):
+    _phone_live()
+    try:
+        return await asyncio.to_thread(phone_hub.pc.volume, body.get("level"), body.get("mute"))
+    except Exception:      # pas d'accès au volume exact : les touches du clavier font le travail
+        if body.get("step"):
+            return _phone_need(pc_actions.from_phone("volume_up" if body["step"] > 0 else "volume_down", {"steps": min(10, abs(int(body["step"])))}))
+        if "mute" in body:
+            return _phone_need(pc_actions.from_phone("volume_mute"))
+        raise phone_link.PhoneError("Le volume exact n'est pas disponible sur ce PC : utilise les boutons − et +.") from None
+
+
+@phone_hub.route("POST", "/tel/action", "remote")
+async def tel_action(s, body, q):
+    a = str(body.get("action", ""))
+    if a not in ("media_play_pause", "media_next", "media_prev", "show_desktop", "lock_pc", "tab_next", "tab_prev", "tab_close", "tab_reopen", "tab_new"):
+        raise phone_link.PhoneError("Action inconnue.")
+    return _phone_need(await asyncio.to_thread(pc_actions.from_phone, a))
+
+
+@phone_hub.route("GET", "/tel/windows", "remote")
+async def tel_windows(s, body, q):
+    ws = await asyncio.to_thread(pc_actions.windows)
+    return {"items": [{"id": w["id"], "title": w["title"][:120], "app": re.sub(r"\.exe$", "", w["app"], flags=re.I), "min": w["minimized"], "on": w.get("active")}
+                      for w in ws if not pc_mod.SENSITIVE.search(w["title"] + " " + w["app"])][:40], "hidden": sum(bool(pc_mod.SENSITIVE.search(w["title"] + " " + w["app"])) for w in ws)}
+
+
+@phone_hub.route("POST", "/tel/window", "remote")
+async def tel_window(s, body, q):
+    a = {"focus": "window_focus", "close": "window_close", "min": "window_minimize", "max": "window_maximize"}.get(str(body.get("do")))
+    if not a:
+        raise phone_link.PhoneError("Action inconnue.")
+    return _phone_need(await asyncio.to_thread(pc_actions.from_phone, a, None, int(body.get("id") or -1)))
+
+
+@phone_hub.route("GET", "/tel/apps", "remote")
+async def tel_apps(s, body, q):
+    items = await asyncio.to_thread(phone_hub.pc.apps, q.get("refresh") == "1")
+    return {"items": [{"name": a["name"], "key": a["key"]} for a in items]}
+
+
+@phone_hub.route("GET", "/tel/icon", "remote")
+async def tel_icon(s, body, q):
+    return "image/png", await asyncio.to_thread(phone_hub.pc.app_icon, str(q.get("k", "")))
+
+
+@phone_hub.route("POST", "/tel/open", "remote")
+async def tel_open(s, body, q):
+    _phone_live()
+    if body.get("url"):
+        return _phone_need(await asyncio.to_thread(pc_actions.from_phone, "open_url", {"url": str(body["url"])[:2000]}))
+    a = phone_hub.pc.app(str(body.get("key", "")))
+    await asyncio.to_thread(phone_hub.pc.open_app, a["id"])
+    audit_log.add("telephone_ouvrir", {"application": a["name"]}, True, 0, "ouverte depuis le téléphone")
+    return {"ok": True, "name": a["name"]}
+
+
+_PHONE_POWER: dict = {}
+
+
+def _phone_power(what: str, who: str):
+    """Veille, arrêt ou redémarrage dans 60 secondes, annulation. Windows affiche aussi son propre avertissement."""
+    if what == "veille":
+        threading.Timer(1.5, phone_hub.pc.sleep).start()      # la réponse part avant
+    else:
+        phone_hub.pc.power(what, 60)
+        _PHONE_POWER.clear()
+        if what != "annuler":
+            _PHONE_POWER.update(what=what, at=time.time() + 60)
+            _UI_EVENTS.append({"kind": "toast", "level": "error", "text": f"{who} a demandé {'d’éteindre' if what == 'eteindre' else 'de redémarrer'} ce PC : dans 60 secondes. Annule depuis le téléphone, ou page Téléphone."})
+    audit_log.add("telephone_alimentation", {"action": what, "depuis": who}, True, 0, "demandé depuis le téléphone")
+
+
+@phone_hub.route("POST", "/tel/power", "remote")
+async def tel_power(s, body, q):
+    _phone_live()
+    what = str(body.get("do", ""))
+    if what == "eveil":
+        apply_settings({"mobile.awake": bool(body.get("on"))}, s.name, "téléphone")
+        return {"ok": True, "awake": bool(_config_get("mobile.awake", False))}
+    if what not in ("veille", "eteindre", "redemarrer", "annuler"):
+        raise phone_link.PhoneError("Action inconnue.")
+    await asyncio.to_thread(_phone_power, what, s.name)
+    return {"ok": True, "power": _PHONE_POWER or None}
+
+
+def _telegram_remote(cmd: str, arg: str) -> str:
+    """Commandes du PC tapées dans Telegram : liste fermée, désactivée par défaut, coupée par le bouton d'arrêt. L'IA ne peut pas les lancer."""
+    if pc_actions.stopped:
+        return "Actions bloquées par le bouton d'arrêt. Réactive-les sur le PC, page Téléphone."
+    keys = {"pause": "media_play_pause", "suivant": "media_next", "precedent": "media_prev", "verrouiller": "lock_pc"}
+    try:
+        if cmd in keys:
+            r = pc_actions.from_phone(keys[cmd])
+            return ("PC verrouillé." if cmd == "verrouiller" else "C'est fait.") if r.get("ok") else r.get("error", "Refusé.")
+        if cmd in ("volume", "muet"):
+            v = phone_hub.pc.volume()
+            m = re.fullmatch(r"([+-]?)\s*(\d{1,3})\s*%?", arg)
+            if cmd == "muet":
+                v = phone_hub.pc.volume(mute=not v["mute"])
+            elif m:
+                n = int(m[2]) / 100
+                v = phone_hub.pc.volume(level=max(0.0, min(1.0, v["level"] + n if m[1] == "+" else v["level"] - n if m[1] else n)))
+            elif arg:
+                return "Écris par exemple /volume 30, /volume +10 ou /volume -10."
+            return f"Volume : {round(v['level'] * 100)} %" + (", son coupé." if v["mute"] else ".")
+        _phone_power(cmd, "Telegram")
+        return {"veille": "Le PC s'endort.", "eteindre": "Le PC s'éteint dans 60 secondes. /annuler pour l'arrêter.",
+                "redemarrer": "Le PC redémarre dans 60 secondes. /annuler pour l'arrêter.", "annuler": "Annulé."}[cmd]
+    except Exception as e:  # noqa: BLE001
+        return f"Impossible : {str(e)[:200]}"
+
+
+@phone_hub.route("GET", "/tel/screens", "screen")
+async def tel_screens(s, body, q):
+    return {"items": [{"id": x["id"], "w": x["w"], "h": x["h"], "main": x["main"]} for x in await asyncio.to_thread(phone_hub.pc.screens)]}
+
+
+@phone_hub.route("GET", "/tel/ask")
+async def tel_ask(s, body, q):
+    """Ce que l'IA attend de toi. Sans la télécommande, un téléphone ne voit que ce que lui-même a déclenché."""
+    return {"items": [{"id": x["id"], "message": x["message"]} for x in user_actions.list_pending() if s.can("remote") or x.get("level") == "discuter"]}
+
+
+@phone_hub.route("POST", "/tel/ask")
+async def tel_answer(s, body, q):
+    item = next((x for x in user_actions.list_pending() if x["id"] == str(body.get("id"))), None)
+    if not item or not (s.can("remote") or item.get("level") == "discuter"):
+        raise phone_link.PhoneError("Cette demande n'attend plus de réponse.", 404)
+    return {"ok": user_actions.resolve(item["id"], str(body.get("text", ""))[:2000], bool(body.get("no")))}
+
+
+@phone_hub.route("GET", "/tel/clip", "input")
+async def tel_clip(s, body, q):
+    return {"text": await asyncio.to_thread(phone_hub.pc.clip_get)}
+
+
+@phone_hub.route("POST", "/tel/clip", "input")
+async def tel_clip_set(s, body, q):
+    _phone_live()
+    await asyncio.to_thread(phone_hub.pc.clip_set, str(body.get("text", "")))
+    return {"ok": True}
+
+
+@phone_hub.route("POST", "/tel/say", "remote")
+async def tel_say(s, body, q):
+    text = str(body.get("text", "")).strip()[:600]
+    if not text:
+        raise phone_link.PhoneError("Écris ce que le PC doit dire.")
+    if not _interfaces():
+        raise phone_link.PhoneError("Ouvre NoctysAI sur le PC : c'est elle qui parle.")
+    _UI_EVENTS.append({"kind": "phone_say", "text": text, "name": s.name})
+    return {"ok": True}
+
+
+@phone_hub.route("POST", "/tel/stt")
+async def tel_stt(s, body, q):
+    import base64
+    try:
+        data = base64.b64decode(str(body.get("data", "")), validate=True)
+    except ValueError:
+        raise phone_link.PhoneError("Enregistrement illisible.") from None
+    r = await asyncio.to_thread(stt.transcribe, data, ".mp4" if "mp4" in str(body.get("mime")) else ".webm", "", "fr")
+    if r.get("error"):
+        raise phone_link.PhoneError(str(r["error"]))
+    return {"text": r.get("text", "")}
+
+
+@phone_hub.route("GET", "/tel/ia")
+async def tel_ia(s, body, q):
+    up = await llm.is_reachable()
+    stats, tasks = await asyncio.gather(asyncio.to_thread(system_monitor.snapshot, False), asyncio.to_thread(autonomous_runner.list_tasks))
+    g = (stats.get("gpu") or [None])[0]
+    ram = stats.get("ram") or {}
+    order = {"running": 0, "scheduled": 1, "paused": 2}
+    tasks = sorted((t for t in tasks or [] if t.get("id") != "learning_mode"), key=lambda t: (order.get(t.get("status"), 3), -float(t.get("updated_at") or t.get("started_at") or 0)))
+    return {"ollama": up, "model": llm.resolve_model(), "loaded": [m["name"] for m in await _loaded_models_safe()] if up else [], "online_mode": api_models.mode(),
+            "cpu": (stats.get("cpu") or {}).get("percent"), "ram": {"percent": ram.get("percent"), "used": ram.get("used_h"), "total": ram.get("total_h")},
+            "gpu": {"name": g.get("name"), "util": g.get("util"), "used": g.get("mem_used_mb"), "total": g.get("mem_total_mb"), "temp": g.get("temp")} if g else None,
+            "tasks": [{"id": t["id"], "goal": str(t.get("goal", ""))[:300], "status": t.get("status"), "at": t.get("scheduled_at"), "step": t.get("steps"),
+                       "plan": [sum(bool(x.get("done")) for x in t["plan"]), len(t["plan"])] if isinstance(t.get("plan"), list) and t["plan"] else None,
+                       "last": next((str(e.get("payload") or "")[:300] for e in reversed(t.get("log") or []) if e.get("type") in ("progress", "done", "error")), "")} for t in tasks[:15]],
+            "desk": _desk_wanted(), "stopped": pc_actions.stopped, "control": pc_actions.control_active()}
+
+
+@phone_hub.route("POST", "/tel/desk", "remote")
+async def tel_desk(s, body, q):
+    companion_settings.set("general.enabled", bool(body.get("on")))
+    await asyncio.to_thread(desk_sync)
+    return {"ok": True, "desk": _desk_wanted()}
+
+
+@phone_hub.route("GET", "/tel/files", "files")
+async def tel_files(s, body, q):
+    def recent(folder: Path, base: Path, deep: bool):
+        out = []
+        for f in (folder.rglob("*") if deep else folder.glob("*")):
+            rel = f.relative_to(base).as_posix()
+            if f.is_file() and not any(x.startswith((".", "_")) or x in ("node_modules", "venv") for x in rel.split("/")):
+                st = f.stat()
+                out.append({"path": rel, "name": f.name, "size": st.st_size, "t": st.st_mtime})
+            if len(out) > 4000:
+                break
+        return sorted(out, key=lambda x: -x["t"])[:80]
+    ws = _ws_path(".")
+    return {"ia": await asyncio.to_thread(recent, ws, ws, True), "recus": await asyncio.to_thread(recent, phone_hub.inbox, phone_hub.inbox, False) if phone_hub.inbox.is_dir() else []}
+
+
+@phone_hub.route("GET", "/tel/file", "files")
+async def tel_file(s, body, q):
+    if q.get("in") == "recus":
+        f = phone_hub.inbox / Path(q.get("path", "")).name
+    else:
+        f = _ws_path(q.get("path", ""))
+    if not f.is_file():
+        raise phone_link.PhoneError("Fichier introuvable.", 404)
+    return f
+
+
+@phone_hub.route("POST", "/tel/install")
+async def tel_install(s, body, q):
+    return mobile.start_transfer(s.id)
+
+
+@phone_hub.route("POST", "/tel/me")
+async def tel_me(s, body, q):
+    d = mobile.update(s.id, str(body.get("name", "")))
+    s.name = d["name"] if d else s.name
+    return {"name": s.name}
+
+
+@phone_hub.route("POST", "/tel/bye")
+async def tel_bye(s, body, q):
+    mobile.revoke(s.id)
+    asyncio.get_running_loop().call_later(0.5, lambda: asyncio.ensure_future(phone_hub.drop(s.id)))
+    return {"ok": True}
 
 
 # Doit rester TOUT EN BAS : tout ce qui est défini après uvicorn.run() ne serait jamais chargé quand main.py est lancé.
@@ -8983,9 +9479,6 @@ if __name__ == "__main__":
     import uvicorn
 
     host, port = CONFIG["server"]["host"], CONFIG["server"]["port"]
-    if _config_get("mobile.enabled", False):
-        host = "0.0.0.0"   # aussi sur le Wi-Fi : le filtre _mobile_gate n'accepte que ce PC et les téléphones appairés
-        MOBILE_LISTENING = True
     # Après un redémarrage, l'ancien serveur peut tenir le port une seconde de plus : on attend qu'il le lâche
     for _ in range(60):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as _s:

@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import base64
 import ctypes
 import json
 import os
@@ -130,9 +131,102 @@ def companion():
     u32.WindowFromPoint.restype = ctypes.c_void_p
     under = u32.WindowFromPoint(ctypes.c_longlong((T + 6) << 32 | (L + 6) & 0xFFFFFFFF))
     check(under != h, "les clics traversent autour de lui")
+    grab_it(h)
+    roam(h)
     api("companion/settings", {"key": "general.enabled", "value": False})
     check(wait(lambda: not find("NoctysCompagnon"), 30) is not None, "personnage rangé")
     u32.ShowWindow(ctypes.c_void_p(app), 9)
+
+
+WINDOW = """import tkinter as t
+w = t.Tk(); w.title("Fenetre d'essai"); w.geometry("620x360+180+320"); w.protocol("WM_DELETE_WINDOW", w.destroy); w.mainloop()"""
+
+
+def grab_it(h):
+    """L'attraper à la souris, l'emmener, le lâcher en l'air."""
+    r = (ctypes.c_long * 4)()
+
+    def rect():
+        u32.GetWindowRect(ctypes.c_void_p(h), r)
+        return list(r)
+    a = rect()
+    u32.SetCursorPos((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+    time.sleep(.6)
+    u32.mouse_event(2, 0, 0, 0, 0)
+    time.sleep(.2)
+    for _ in range(30):
+        u32.mouse_event(1, -9, -7, 0, 0)
+        time.sleep(.02)
+    time.sleep(.4)
+    b = rect()
+    u32.mouse_event(4, 0, 0, 0, 0)
+    check(b[0] < a[0] - 60 and b[1] < a[1] - 40, f"attrapé à la souris : il suit ({a[:2]} → {b[:2]})")
+    t = wait(lambda: abs(rect()[3] - a[3]) < 8, 12)
+    check(t is not None, f"lâché en l'air : il retombe sur la barre des tâches ({rect()[3]} / {a[3]})")
+
+
+def context():
+    """Ce que NoctysAI remarque (appel Discord, plein écran), et l'arrêt immédiat au clavier."""
+    import winreg
+    path = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged\C:#essai#Discord.exe"
+    now = lambda: api("companion/settings").get("situations", [])      # noqa: E731
+    k = winreg.CreateKey(winreg.HKEY_CURRENT_USER, path)
+    winreg.SetValueEx(k, "LastUsedTimeStart", 0, winreg.REG_QWORD, 133000000000000000)
+    winreg.SetValueEx(k, "LastUsedTimeStop", 0, winreg.REG_QWORD, 0)
+    check(wait(lambda: "discord" in now(), 20) is not None, "appel Discord repéré (micro utilisé)")
+    winreg.SetValueEx(k, "LastUsedTimeStop", 0, winreg.REG_QWORD, 133000000000000001)
+    check(wait(lambda: "discord" not in now(), 20) is not None, "et sa fin aussi")
+    winreg.CloseKey(k)
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+    p = subprocess.Popen([sys.executable, "-c", "import tkinter as t; w = t.Tk(); w.attributes('-fullscreen', True, '-topmost', True); w.title('Jeu essai'); w.focus_force(); w.after(16000, w.destroy); w.mainloop()"])
+    t = wait(lambda: "jeu" in now(), 15)
+    print("jeu en plein écran :", "repéré" if t is not None else "pas repéré ici")
+    p.kill()
+    for up_ in (0, 2):
+        for vk in (0x11, 0x12, 0x1B):
+            u32.keybd_event(vk, 0, up_, 0)
+            time.sleep(.05)
+    check(wait(lambda: api("pc/control").get("stopped"), 6) is not None, "Ctrl+Alt+Échap bloque les actions, où que tu sois")
+    api("phone/resume", {})
+    check(not api("pc/control").get("stopped"), "et on peut les réactiver")
+
+
+def roam(h):
+    """Il se promène, saute sur une vraie fenêtre, s'y assoit, la suit quand elle bouge, tombe quand elle se ferme."""
+    r = (ctypes.c_long * 4)()
+
+    def feet():
+        u32.GetWindowRect(ctypes.c_void_p(h), r)
+        return (r[0] + r[2]) / 2, r[1] + (r[3] - r[1]) * .97
+
+    def top(w):
+        q = (ctypes.c_long * 4)()
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(w), 9, ctypes.byref(q), 16)
+        return list(q)
+    x0, floor = feet()
+    for k, v in (("move.walk", True), ("move.jump_windows", True), ("move.wander", 10), ("move.speed", 10)):
+        print("réglage", k, str(api("companion/settings", {"key": k, "value": v}))[:60])
+    t = wait(lambda: abs(feet()[0] - x0) > 40, 60)
+    check(t is not None, f"il marche ({x0:.0f} → {feet()[0]:.0f} px)")
+    p = subprocess.Popen([sys.executable, "-c", WINDOW])
+    wait(lambda: has("Fenetre d'essai"), 20)
+    w = has("Fenetre d'essai")[0]
+
+    def seated():
+        a = top(w)
+        x, y = feet()
+        return abs(y - a[1]) < 8 and a[0] < x < a[2]
+    t = wait(seated, 240)
+    check(t is not None, f"assis sur une vraie fenêtre après {t or 0:.0f} s (pieds {feet()}, fenêtre {top(w)})")
+    api("companion/settings", {"key": "move.walk", "value": False})
+    time.sleep(8)      # il finit son trajet
+    if seated():
+        u32.MoveWindow(ctypes.c_void_p(w), 260, 250, 620, 360, True)
+        check(wait(seated, 10) is not None, "il suit la fenêtre qui bouge")
+    close(w)
+    p.wait(10)
+    t = wait(lambda: abs(feet()[1] - floor) < 8, 15)
+    check(t is not None, f"fenêtre fermée : il retombe sur la barre des tâches ({feet()[1]:.0f} / {floor:.0f})")
 
 
 def online():
@@ -148,8 +242,28 @@ def online():
     for text in ("Bonjour, je suis prête.", "こんにちは、元気ですか？", "مرحبا، كيف حالك؟"):
         s = api("tts/speak", {"engine": "edge", "text": text, "voice": "fr-FR-VivienneMultilingualNeural"})
         print("lecture :", text, "→", f"{len(s['audio']) * 3 // 4096} Ko, {len(s.get('words', []))} mots" if s.get("audio") else s)
+    print("Whisper :", str(api("stt/install", {}, 420))[:160])
+    s = api("tts/speak", {"engine": "edge", "text": "Dis Nyx, quelle heure est-il ?", "voice": "fr-FR-DeniseNeural"})
+    if s.get("audio"):
+        q = urllib.request.Request(URL + "stt?model=base&lang=fr&hint=Nyx", base64.b64decode(s["audio"]), {"Content-Type": "audio/mpeg", "X-Agent-UI": "1"})
+        try:
+            t = json.loads(urllib.request.urlopen(q, timeout=300).read())
+        except urllib.error.HTTPError as e:
+            t = {"text": "", "error": e.read().decode("utf-8", "replace")[:300]}
+        print("écoute :", t, "→", api("listen/match", {"text": t.get("text", ""), "name": "Nyx"}))
     print("accord :", api("enligne", {"mode": "tout"}), "| réponse :", api("apimodels/test", {"provider": "auto"}, 120))
+    print("Kilo :", api("apimodels/test", {"provider": "kilo"}, 120))
     api("enligne", {"mode": ""})
+
+
+def phone() -> bool:
+    """Un faux téléphone relié par le réseau : souris, clavier, écran, applications, bandeau (outils/essai_telephone.py)."""
+    py = root / "venv" / "Scripts" / "python.exe"
+    try:
+        return subprocess.run([str(py), str(root / "outils" / "essai_telephone.py"), str(root)], timeout=600).returncode == 0
+    except subprocess.TimeoutExpired:
+        print("essai du téléphone trop long")
+        return False
 
 
 def shot(name: str):
@@ -198,7 +312,14 @@ check(not has("Ouverture de NoctysAI"), "écran d'ouverture refermé")
 code = subprocess.run([exe], timeout=30).returncode
 check(code == 0 and len(has("NoctysAI")) == 1, "deuxième double-clic : une seule fenêtre")
 online()
+tel = phone()
+shot("2c-telephone")
 companion()
+check(tel, "contrôle depuis le téléphone")
+context()
+link = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/NoctysAI.lnk"
+r = api("phone/boot", {"on": True})
+check(r.get("ok") and link.exists() and api("phone")["boot"] is True, f"« Ouvrir NoctysAI avec Windows » : raccourci de démarrage créé {r}")
 close(has("NoctysAI")[0])
 check(wait(lambda: not has("NoctysAI") and not up(), 40) is not None, "fermeture : fenêtre et serveur arrêtés")
 check(wait(lambda: p.poll() is not None, 15) is not None, "NoctysAI.exe terminée")
@@ -208,6 +329,27 @@ check(wait(lambda: has("NoctysAI") and up(), 90) is not None, "réouverture")
 time.sleep(5)
 p.kill()
 check(wait(lambda: not up(), 60) is not None, "fermée de force : le serveur s'arrête quand même")
+time.sleep(8)
+
+os.startfile(link)      # ce que fait Windows à l'ouverture de session
+t = wait(up, 90)
+check(t is not None and wait(ui, 60) is not None, f"ouverture avec Windows : serveur prêt en {t or 0:.1f} s")
+time.sleep(4)
+check(not has("NoctysAI") and not has("Ouverture de NoctysAI") and u32.FindWindowW("NoctysApp", None), "sans aucune fenêtre à l'écran")
+subprocess.run([exe], timeout=30)
+check(wait(lambda: has("NoctysAI"), 15) is not None, "un double-clic sur l'icône affiche la fenêtre")
+api("phone/keep", {"on": True})
+close(has("NoctysAI")[0])
+time.sleep(12)
+check(not has("NoctysAI") and up(), "« Garder active » : fenêtre fermée, le serveur continue pour le téléphone")
+api("phone/keep", {"on": False})
+r = api("phone/boot", {"on": False})
+check(r.get("ok") and not link.exists(), "« Ouvrir avec Windows » décoché : raccourci retiré")
+subprocess.run([exe], timeout=30)
+check(wait(lambda: has("NoctysAI"), 15) is not None, "la fenêtre revient")
+time.sleep(2)
+close(has("NoctysAI")[0])
+check(wait(lambda: not has("NoctysAI") and not up(), 40) is not None, "et la fermer arrête de nouveau tout")
 time.sleep(8)
 
 app = root / "outils" / "app.py"

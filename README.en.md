@@ -1,4 +1,4 @@
-# NoctysAI — a local, uncensored AI agent with a desktop companion
+# NoctysAI 1.9 — a local, uncensored AI agent with a desktop companion
 
 **[Version française](README.md)**
 
@@ -11,7 +11,8 @@ NoctysAI is a Windows app that runs an AI agent **entirely on your PC** through 
 - **Agent with tools**: files, sandboxed code execution (Docker or restricted mode), web search and browsing, long-term memory, image understanding, image generation, a virtual machine, scheduled tasks and routines.
 - **NoctysIA model family, uncensored**: 18 models named `noctysia:<type>-<size>`. They cover general models from 0.8B to 120B parameters plus Vision, Code, Think and Roleplay. All are built on "abliterated" open models and tuned for your GPU. Install them in one click from *Models → NoctysIA family*.
 - **AI Marketplace**: browse thousands of Hugging Face GGUF models by category, sorted by trending or downloads and filtered to what fits your GPU. Install one as is, or turn it into a NoctysIA model.
-- **Desktop companion**: a VRoid/VRM character that walks across your windows and screens. It talks with emotions and 20 personality archetypes, and reacts to your music. It can listen (off by default; wake word, recognizes your voice) and perform a fixed list of safe PC actions, which it announces or asks you to confirm.
+- **Your PC from your phone**: live screen, touch to click, keyboard, apps, music, files and your AI, from any phone browser. Pair with a QR code. End-to-end encrypted, no server in between, bank and password windows stay hidden, and a banner shows on the PC while a phone is watching. Away from home, it works over [Tailscale](https://tailscale.com).
+- **Desktop companion**: a VRoid/VRM character that walks across your windows and screens. It talks with emotions and 20 personality archetypes, and reacts to your music. It can listen (off by default; wake word or push-to-talk, recognizes your voice, transcribed on your PC) and perform a fixed list of safe PC actions, which it announces or asks you to confirm.
 - **Every conversation is kept**: 30-day trash, archives, a version saved before each regeneration or edit, and full export/import.
 - **Safety**:
   - automatic backups and an encrypted vault for secrets (never shown to the AI);

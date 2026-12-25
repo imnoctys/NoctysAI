@@ -1,21 +1,14 @@
-"""Écoute : mot de réveil sérieux, profils vocaux avec consentement, écoute de Discord par surnom.
+"""Écoute : reconnaître son nom dans une phrase, et reconnaître ta voix.
 
-Chaîne en trois filtres (rien ne tourne tant que personne ne parle) :
-  1. détecteur de voix (énergie + webrtcvad si présent)
-  2. détection du nom : Vosk avec une grammaire limitée au nom (immédiat), ou un modèle entraîné
-  3. vérification : Whisper réécoute les ~2 s et confirme que le nom a bien été dit (pas un mot proche)
-Option « seulement ma voix » / reconnaissance des amis : empreinte vocale (resemblyzer si présent),
-uniquement pour les personnes qui ont enregistré leur profil en acceptant.
+- WakeMatcher : « Hey Nyx, ferme cet onglet » la réveille, « on va chez Nyxie » non. Il apprend aussi comment tu prononces son nom.
+- VoiceProfiles : empreinte vocale (resemblyzer si présent), seulement pour les personnes qui ont enregistré leur voix en acceptant.
 
-Discord : on écoute le SON QUI SORT du PC (pas de bot, pas de connexion au compte). Seule la phrase qui
-commence par le surnom est transcrite et envoyée à l'IA ; le reste est jeté aussitôt, rien n'est enregistré.
-
-Les dépendances lourdes sont facultatives : status() dit ce qui manque, l'installateur les ajoute selon les modules.
+Le micro est ouvert par la fenêtre de NoctysAI (static/voice.js), seulement si un mode d'écoute est choisi, et la transcription se fait
+sur ce PC avec Whisper (tools/stt.py). Rien n'est enregistré : une phrase qui ne contient pas son nom est jetée aussitôt.
 """
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
@@ -41,10 +34,19 @@ def _lev(a: str, b: str) -> int:
     return prev[-1]
 
 
+def phon(t: str) -> str:
+    """À peu près comment ça se dit, en français : « Nyx », « Nix » et « Niks » donnent la même chose."""
+    t = re.sub(r"[^a-z]", "", fold(t))
+    for a, b in ((r"ch", "#"), (r"ph", "f"), (r"qu", "k"), (r"c(?=[eiy])", "s"), (r"[cq]", "k"), (r"x", "ks"), (r"y", "i"), (r"z", "s"), (r"w", "v"), (r"ai|ei", "e"), (r"h", ""), (r"(.)\1+", r"\1")):
+        t = re.sub(a, b, t)
+    return t
+
+
 class WakeMatcher:
     """Reconnaît « (hey|dis|ok|…) <nom>, la suite » dans une transcription, avec une petite tolérance
     (Whisper écrit parfois « Nix » pour « Nyx ») mais sans se déclencher sur un mot quelconque."""
     PREFIX = r"(?:hey|he|hé|eh|dis|ok|okay|salut|coucou|yo|bon)"
+    SOUNDS = ("", "e", "et", "dis", "di", "ok", "oke", "salut", "salu", "koukou", "io", "bon")      # les mêmes, à l'oreille : « D'inix » est « Dis Nyx »
 
     def __init__(self, names: list[str], strict: bool = False, aliases: list[str] | None = None):
         self.names = [fold(n).strip() for n in list(names) + list(aliases or []) if n and n.strip()]
@@ -80,6 +82,15 @@ class WakeMatcher:
                         idx = t.find(w, idx) + len(w)
                     rest = raw[idx:].lstrip(" ,!.?:;-").strip()
                     return {"name": name, "rest": rest, "exact": " ".join(seg) == name, "consumed": consumed}
+        for name in self.names:      # collé au mot d'appel, ou écrit autrement : on compare les sons
+            target = phon(name)
+            for k in range(1, min(len(words), len(name.split()) + 2) + 1):
+                heard = phon("".join(words[:k]))
+                if not self.strict and len(target) >= 3 and any(heard == p + target or len(target) >= 5 and heard.startswith(p + target[0]) and _lev(heard[len(p):], target) <= 1 for p in self.SOUNDS):
+                    idx = 0
+                    for w in words[:k]:
+                        idx = t.find(w, idx) + len(w)
+                    return {"name": name, "rest": raw[idx:].lstrip(" ,!.?:;-").strip(), "exact": False, "consumed": " ".join(words[:k])}
         return None
 
 
@@ -306,7 +317,6 @@ class VoiceProfiles:
 
     def add_sample(self, pid: str, wav: bytes, kind: str = "phrase", text: str = "", index: int | None = None) -> dict:
         """Ajoute un enregistrement au profil : contrôle qualité, empreinte, puis recalcule le profil."""
-        import numpy as np
         x = read_wav(wav)
         q = quality(x)
         if not q["ok"]:
@@ -406,174 +416,3 @@ class VoiceProfiles:
         if not p:
             raise ValueError("Profil introuvable")
         return self._public(p)
-
-
-def can_act(speaker: dict | None, settings: dict) -> bool:
-    """Qui peut déclencher une action sur le PC : le propriétaire ; les autres seulement si autorisé deux fois."""
-    if speaker is None:
-        return False
-    if speaker.get("owner"):
-        return True
-    return bool(settings.get("discord.others_actions")) and bool(speaker.get("can_act"))
-
-
-def status() -> dict:
-    """Ce qui est installé pour l'écoute sur ce PC."""
-    def has(mod):
-        try:
-            __import__(mod)
-            return True
-        except Exception:
-            return False
-    return {"vosk": has("vosk"), "faster_whisper": has("faster_whisper"), "sounddevice": has("sounddevice"),
-            "loopback": has("pyaudiowpatch") or has("soundcard"), "webrtcvad": has("webrtcvad"), "speaker_id": has("resemblyzer"),
-            "numpy": has("numpy")}
-
-
-class Listener:
-    """Boucle d'écoute native (micro ou son du PC). Démarrée seulement si le mode d'écoute est activé.
-    Appelle on_command(texte, orateur, source) quand le nom a été dit et vérifié."""
-
-    def __init__(self, names_fn, settings_fn, on_command, on_state=None, profiles: VoiceProfiles | None = None, models_dir: Path | None = None):
-        self.names_fn, self.settings_fn, self.on_command = names_fn, settings_fn, on_command
-        self.on_state = on_state or (lambda s: None)
-        self.profiles = profiles
-        self.models_dir = Path(models_dir or ".")
-        self.threads = {}
-        self.stop_flags = {}
-        self._whisper = None
-
-    def running(self) -> dict:
-        return {k: t.is_alive() for k, t in self.threads.items()}
-
-    def start(self, source: str = "mic") -> dict:
-        st = status()
-        need = ["numpy", "vosk"] + (["loopback"] if source == "discord" else ["sounddevice"])
-        missing = [n for n in need if not st.get(n)]
-        if missing:
-            return {"ok": False, "error": "À installer pour l'écoute : " + ", ".join(missing), "missing": missing}
-        if self.threads.get(source) and self.threads[source].is_alive():
-            return {"ok": True, "already": True}
-        self.stop_flags[source] = threading.Event()
-        t = threading.Thread(target=self._loop, args=(source,), daemon=True, name=f"ecoute-{source}")
-        self.threads[source] = t
-        t.start()
-        return {"ok": True}
-
-    def stop(self, source: str | None = None) -> dict:
-        for s, f in self.stop_flags.items():
-            if source in (None, s):
-                f.set()
-        return {"ok": True}
-
-    # -- implémentation (testée ce soir sur le vrai PC)
-    def _vosk_model(self):
-        import vosk  # type: ignore
-        p = self.models_dir / "vosk-model-small-fr-0.22"
-        if not p.exists():
-            raise RuntimeError("Modèle Vosk français absent (l'installateur le télécharge avec le module Écoute).")
-        return vosk.Model(str(p))
-
-    def _whisper_model(self):
-        if self._whisper is None:
-            from faster_whisper import WhisperModel  # type: ignore
-            s = self.settings_fn()
-            dev = s.get("perf.whisper_device", "auto")
-            device = "cuda" if dev in ("auto", "gpu") else "cpu"
-            try:
-                self._whisper = WhisperModel(s.get("listen.whisper", "large-v3-turbo"), device=device, compute_type="float16" if device == "cuda" else "int8")
-            except Exception:
-                self._whisper = WhisperModel("small", device="cpu", compute_type="int8")
-        return self._whisper
-
-    def transcribe(self, audio_f32, vocabulary: str = "") -> str:
-        m = self._whisper_model()
-        segs, _ = m.transcribe(audio_f32, language="fr", vad_filter=True, initial_prompt=(vocabulary or None), beam_size=5)
-        return " ".join(s.text for s in segs).strip()
-
-    def _loop(self, source: str):
-        import numpy as np  # type: ignore
-        import vosk  # type: ignore
-        flag = self.stop_flags[source]
-        model = self._vosk_model()
-        names = self.names_fn(source)
-        grammar = json.dumps([fold(n) for n in names] + ["[unk]"])
-        rec = vosk.KaldiRecognizer(model, 16000, grammar)
-        matcher = WakeMatcher(names)
-        ring = []                              # ~8 s d'audio pour la vérification et la commande
-        self.on_state({"source": source, "state": "veille"})
-        for chunk in self._frames(source, flag):
-            ring.append(chunk)
-            ring = ring[-80:]                  # 80 × 0,1 s
-            if rec.AcceptWaveform((chunk * 32767).astype(np.int16).tobytes()):
-                txt = json.loads(rec.Result()).get("text", "")
-                if not any(fold(n) in txt for n in names):
-                    continue
-                self.on_state({"source": source, "state": "entendu"})
-                # on laisse la phrase se terminer (silence 0,8 s, max 8 s), puis Whisper confirme et transcrit
-                tail, quiet = [], 0
-                for c2 in self._frames(source, flag):
-                    tail.append(c2)
-                    quiet = quiet + 1 if float(np.sqrt((c2 ** 2).mean())) < 0.01 else 0
-                    if quiet >= 8 or len(tail) >= 80:
-                        break
-                audio = np.concatenate(ring[-25:] + tail)
-                s = self.settings_fn()
-                text = self.transcribe(audio, s.get("listen.vocabulary", "")) if s.get("listen.verify", True) else txt
-                m = matcher.match(text)
-                if not m:
-                    self.on_state({"source": source, "state": "veille", "note": "faux réveil évité"})
-                    continue
-                speaker = self.identify(audio)
-                if source == "discord" and not speaker and not s.get("discord.unknown"):
-                    self.on_state({"source": source, "state": "veille", "note": "voix sans profil ignorée"})
-                    continue
-                self.on_command(m["rest"], speaker, source)
-                ring = []
-                self.on_state({"source": source, "state": "veille"})
-        self.on_state({"source": source, "state": "arret"})
-
-    def identify(self, audio):
-        """Qui parle (profil vocal appris) ; None si personne n'est reconnu avec assez de certitude."""
-        if not self.profiles:
-            return None
-        try:
-            r = self.profiles.identify(audio, learn=bool(self.settings_fn().get("listen.learn", True)))
-            return r.get("speaker")
-        except Exception:
-            pass
-        try:
-            from resemblyzer import VoiceEncoder, preprocess_wav  # type: ignore
-            import numpy as np  # type: ignore
-        except Exception:
-            return None
-        enc = getattr(self, "_enc", None) or VoiceEncoder()
-        self._enc = enc
-        e = enc.embed_utterance(preprocess_wav(audio, source_sr=16000))
-        best, score = None, 0.0
-        for p in self.profiles._data():
-            if p.get("embedding") is None:
-                f = self.profiles.dir / p["file"]
-                if not f.exists():
-                    continue
-                p["embedding"] = enc.embed_utterance(preprocess_wav(str(f))).tolist()
-            sc = float(np.dot(e, np.array(p["embedding"])))
-            if sc > score:
-                best, score = p, sc
-        return best if score >= 0.75 else None
-
-    def _frames(self, source: str, flag):
-        """Morceaux de 0,1 s en float32 mono 16 kHz, depuis le micro ou le son qui sort du PC."""
-        import numpy as np  # type: ignore
-        if source == "discord":
-            import soundcard as sc  # type: ignore
-            spk = sc.default_speaker()
-            with sc.get_microphone(id=str(spk.name), include_loopback=True).recorder(samplerate=16000, channels=1) as r:
-                while not flag.is_set():
-                    yield r.record(numframes=1600)[:, 0].astype(np.float32)
-        else:
-            import sounddevice as sd  # type: ignore
-            with sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=1600) as st:
-                while not flag.is_set():
-                    data, _ = st.read(1600)
-                    yield data[:, 0]

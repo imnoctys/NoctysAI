@@ -25,6 +25,7 @@ from pathlib import Path
 SENSITIVE = re.compile(r"bitwarden|1password|keepass|dashlane|lastpass|proton pass|enpass|mot de passe|password|"
                        r"banque|bank|boursorama|bnp|soci[ée]t[ée] g[ée]n[ée]rale|cr[ée]dit (agricole|mutuel)|caisse d.[ée]pargne|lcl|"
                        r"la banque postale|revolut|n26|paypal|lydia|stripe|paiement|checkout|payment|carte bancaire", re.I)
+PHONE = "téléphone"
 BROWSERS = re.compile(r"chrome|msedge|edge|firefox|brave|opera|vivaldi|arc", re.I)
 
 # nom : (famille, description, paramètres, annulable)
@@ -366,7 +367,8 @@ class PCActions:
         req["due"] = time.time() + int(st.get("actions.announce_s", 3)) if level == "annonce" else None
         with self._lock:
             self.pending[req["id"]] = req
-        self.notify({"kind": "pc_pending", "request": self._public(req)})
+        if source != PHONE:
+            self.notify({"kind": "pc_pending", "request": self._public(req)})
         what = f"{label}" + (f" « {req['target']['title'][:50]} »" if req.get("target") else "")
         return {"ok": True, "status": "annoncee" if level == "annonce" else "en_attente", "id": req["id"],
                 "message": (f"J'annonce : {what} dans {st.get('actions.announce_s', 3)} s (l'utilisateur peut annuler)." if level == "annonce"
@@ -404,9 +406,26 @@ class PCActions:
                 done.append(self._run(req))
         return done
 
+    # ---------------------------------------------------------------- téléphone : un geste sur l'écran vaut demande ET confirmation
+    def from_phone(self, action: str, args: dict | None = None, wid: int = 0) -> dict:
+        """Même liste d'actions, mêmes interdits (réglages, bouton d'arrêt, banque, mots de passe). wid : fenêtre choisie dans la liste."""
+        if wid:
+            w = next((x for x in self.windows() if x["id"] == wid), None)
+            if not w:
+                return {"ok": False, "error": "Cette fenêtre est déjà fermée."}
+            if SENSITIVE.search(w["title"] + " " + w["app"]):
+                return {"ok": False, "error": "Je n'agis jamais sur un gestionnaire de mots de passe, une banque ou un paiement."}
+            st = self.settings_get()
+            if self.stopped or not st.get("actions.enabled", True) or st.get("actions.windows") == "interdit" or action not in ACTIONS:
+                return {"ok": False, "error": "Actions bloquées sur le PC."}
+            return self._run({"id": "t" + uuid.uuid4().hex[:8], "action": action, "label": ACTIONS[action][1], "family": "windows", "args": {}, "_args": {},
+                              "target": {"id": w["id"], "title": w["title"][:90], "app": w["app"]}, "source": PHONE})
+        r = self.request(action, args, PHONE)
+        return self.confirm(r["id"]) if r.get("ok") and r.get("status") in ("annoncee", "en_attente") else r
+
     # ---------------------------------------------------------------- exécution
     def _audit(self, req, ok, res):
-        if self.audit:
+        if self.audit and not (req.get("source") == PHONE and req.get("family") == "media" and ok):      # chaque cran de volume n'a rien à faire dans le journal
             try:
                 self.audit.add("pc_" + req["action"], {**req["args"], **({"cible": req["target"]["title"]} if req.get("target") else {})}, ok, 0, res)
             except Exception:
@@ -483,7 +502,8 @@ class PCActions:
             if undo:
                 self.undo_stack = (self.undo_stack + [{"id": req["id"], "label": req["label"], "undo": undo, "target": tid}])[-20:]
             self._audit(req, True, res["message"])
-            self.notify({"kind": "pc_done", "id": req["id"], "message": res["message"], "undo": bool(undo)})
+            if req.get("source") != PHONE:      # sur le téléphone, le bouton réagit déjà
+                self.notify({"kind": "pc_done", "id": req["id"], "message": res["message"], "undo": bool(undo)})
             return res
         except Exception as e:
             self._audit(req, False, str(e))

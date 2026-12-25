@@ -60,7 +60,7 @@ SCHEMA = [
         _n("general.size", "Taille", 100, 40, 250, 5, "%"),
         _n("general.opacity_hover", "Opacité quand la souris passe dessus", 100, 15, 100, 5, "%", "Pour voir ce qu'il y a derrière."),
         _s("general.screens", "Écrans", "tous", [("tous", "Tous les écrans"), ("principal", "Écran principal seulement"), ("actuel", "Celui où est la souris")]),
-        _b("general.start_with_windows", "Démarrer avec Windows", False),
+        _b("general.start_with_windows", "Ouvrir NoctysAI avec Windows", False, "Sans fenêtre : l'icône près de l'horloge, et le personnage s'il vit sur le bureau."),
         _b("general.metrics", "Afficher les mesures (ips, mémoire, latence)", False),
     ]},
     {"id": "move", "icon": "🚶", "title": "Déplacements", "items": [
@@ -76,7 +76,7 @@ SCHEMA = [
         _s("move.home", "Son coin préféré", "aucun", [("aucun", "Aucun, il va où il veut"), ("bas-droite", "En bas à droite"), ("bas-gauche", "En bas à gauche"), ("barre", "Sur la barre des tâches")]),
     ]},
     {"id": "touch", "icon": "🖐", "title": "Interactions", "items": [
-        _b("touch.eyes_mouse", "Suivre la souris des yeux", True),
+        _b("touch.eyes_mouse", "Suivre la souris des yeux", True, "Partout sur l'écran, même quand elle est loin de lui."),
         _b("touch.hover", "Réagir quand la souris le survole", True),
         _b("touch.pats", "Caresses sur la tête", True),
         _b("touch.grab", "L'attraper et le lâcher", True),
@@ -87,10 +87,9 @@ SCHEMA = [
         _b("life.idle", "Petits gestes (s'étirer, regarder autour)", True),
         _b("life.sleep", "S'endormir quand tu es absent", True),
         _n("life.away_min", "Absent après", 10, 1, 120, 1, "min"),
-        _b("life.routines", "Routines de la journée (café le matin, lecture le soir)", True),
-        _b("life.memories", "Rappeler vos moments passés", True),
-        _b("life.events", "Réagir à ce qui se passe (mail, tâche finie, batterie faible)", True),
-        _b("life.outfits", "Changer de tenue selon l'heure ou la météo (si le modèle en a)", False),
+        _b("life.routines", "Routines de la journée (s'étirer le matin, lire le soir, bâiller tard)", True),
+        _b("life.memories", "Rappeler vos moments passés", True, "Une fois par jour au plus : une conversation d'il y a une semaine, un mois ou un an."),
+        _b("life.events", "Réagir à ce qui se passe (rappel, tâche finie, fichier reçu, batterie faible)", True),
     ]},
     {"id": "music", "icon": "🎵", "title": "Musique", "items": [
         _b("music.detect", "Savoir ce que tu écoutes", True, "Titre et artiste donnés par Windows (Spotify, YouTube, Deezer…). Rien n'est enregistré."),
@@ -109,30 +108,19 @@ SCHEMA = [
         _b("talk.dnd", "Ne pas déranger", False),
     ]},
     {"id": "listen", "icon": "👂", "title": "Écoute", "items": [
-        _s("listen.mode", "Mode d'écoute", "off", [("off", "Micro coupé"), ("ptt", "Appuyer pour parler"), ("wake", "Quand je dis son nom"), ("conversation", "Conversation (après son nom, continue tant qu'on parle)"), ("always", "Toujours à l'écoute (lourd, intrusif)")],
+        _s("listen.mode", "Mode d'écoute", "off", [("off", "Micro coupé"), ("ptt", "Appuyer pour parler"), ("wake", "Quand je dis son nom"), ("conversation", "Conversation (après son nom, continue tant qu'on parle)")],
            "Désactivé par défaut. Un indicateur reste visible dès que le micro est ouvert."),
         _t("listen.wake_name", "Son nom pour la réveiller", "", "Vide = le nom du personnage actif.", "Nyx"),
-        _s("listen.wake_engine", "Détection du nom", "vosk", [("vosk", "Immédiate (Vosk, petit modèle français)"), ("trained", "Modèle entraîné pour ce nom (plus précis)")]),
-        _b("listen.verify", "Vérifier avec Whisper avant de répondre", True, "Évite les réveils pour un mot qui ressemble."),
         _b("listen.only_me", "Ne réagir qu'à ma voix", False, "Apprends-lui ta voix d'abord (Écoute → Apprendre ma voix)."),
         _b("listen.learn", "Continuer d'apprendre ma voix en l'utilisant", True, "Quand elle est sûre que c'est toi, elle affine doucement ton empreinte vocale."),
-        _n("listen.sensitivity", "Sensibilité", 5, 1, 10),
+        _n("listen.sensitivity", "Sensibilité du micro", 5, 1, 10, 1, "", "Monte si elle ne t'entend pas, baisse si un bruit la réveille."),
         _n("listen.timeout", "Fin de conversation après", 8, 3, 60, 1, "s de silence"),
-        _t("listen.ptt_key", "Raccourci appuyer-pour-parler", "Ctrl+Alt+Espace"),
+        _t("listen.ptt_key", "Raccourci appuyer-pour-parler", "Ctrl+Alt+Espace", "Maintiens les touches, parle, relâche. La fenêtre de NoctysAI doit être au premier plan."),
         _s("listen.whisper", "Modèle de transcription", "large-v3-turbo", [("large-v3-turbo", "large-v3-turbo (le meilleur, carte graphique)"), ("medium", "medium"), ("small", "small (léger)"), ("base", "base (très léger)")]),
         _t("listen.vocabulary", "Mots à bien reconnaître", "", "Noms d'amis, jeux, mots techniques, séparés par des virgules.", "Léa, Valorant, FastAPI"),
     ]},
-    {"id": "discord", "icon": "🎧", "title": "Discord", "items": [
-        _b("discord.enabled", "Répondre sur Discord quand on l'appelle", False, "Elle n'écoute que son surnom dans le son de l'appel ; le reste n'est ni gardé ni envoyé à l'IA."),
-        _t("discord.nickname", "Surnom à dire", "", "Vide = son nom.", "Nyx"),
-        _s("discord.reply", "Où elle répond", "casque", [("casque", "Dans mon casque seulement"), ("bulle", "En bulle à l'écran"), ("salon", "Dans le salon (micro virtuel VB-CABLE)")]),
-        _b("discord.announce", "Annoncer qu'elle écoute le salon", True),
-        _b("discord.unknown", "Répondre aux voix sans profil", False),
-        _b("discord.others_actions", "Les autres voix peuvent déclencher des actions sur mon PC", False, "Déconseillé."),
-    ]},
     {"id": "context", "icon": "🪟", "title": "Contexte", "items": [
         _b("context.window_title", "Connaître le titre de la fenêtre active", True, "Pour des conseils adaptés (« tu codes depuis 2 h »). Jamais le contenu."),
-        _b("context.screen_on_demand", "Regarder l'écran seulement quand je le demande", True),
     ]},
     {"id": "actions", "icon": "⚡", "title": "Actions sur mon PC", "items": [
         _b("actions.enabled", "Autoriser les actions sur mon PC", True, "Liste d'actions précises (fermer un onglet, pause…), jamais de contrôle libre de la souris."),
@@ -143,10 +131,8 @@ SCHEMA = [
         _s("actions.files", "Dossiers et fichiers", "demande", LEVELS),
         _s("actions.system", "Système (verrouiller, capture…)", "demande", LEVELS),
         _n("actions.announce_s", "Délai pour annuler", 3, 1, 15, 1, "s"),
-        _t("actions.stop_key", "Raccourci d'arrêt immédiat", "Ctrl+Alt+Échap"),
     ]},
     {"id": "feel", "icon": "💗", "title": "Émotions", "items": [
-        _s("feel.mode", "Qui décide de ses émotions", "auto", [("auto", "Elle-même"), ("guided", "Elle, dans mes limites"), ("manual", "Moi")]),
         _n("feel.expressiveness", "Expressivité", 6, 0, 10, 1, "", "0 = impassible."),
         _b("feel.voice", "Les émotions changent sa voix", True),
         _b("feel.words", "Les émotions changent ses mots", True),
@@ -154,13 +140,12 @@ SCHEMA = [
     ]},
     {"id": "game", "icon": "🎮", "title": "Jeux", "items": [
         _b("game.hide", "Se cacher pendant les jeux en plein écran", True),
-        _b("game.voice", "Rester joignable à la voix pendant les jeux (réponse dans le casque)", True),
-        _b("game.unload", "Libérer la carte graphique pendant les jeux", True),
+        _b("game.voice", "Rester joignable à la voix pendant les jeux", True, "Seulement si un mode d'écoute est choisi."),
+        _b("game.unload", "Libérer la carte graphique pendant les jeux", True, "Le modèle d'IA est déchargé quand un jeu prend tout l'écran. Il revient au prochain message."),
     ]},
     {"id": "perf", "icon": "🚀", "title": "Performances", "items": [
-        _n("perf.unload_min", "Libérer le modèle d'IA après", 10, 1, 240, 1, "min sans parler"),
         _s("perf.whisper_device", "Transcription sur", "auto", [("auto", "Automatique"), ("gpu", "Carte graphique"), ("cpu", "Processeur")]),
-        _b("perf.low_power", "Économie d'énergie sur batterie", True),
+        _b("perf.low_power", "Économie d'énergie sur batterie", True, "Moins d'images par seconde, et il ne se promène plus."),
     ]},
 ]
 ITEMS = {it["key"]: it for sec in SCHEMA for it in sec["items"]}
@@ -168,8 +153,8 @@ SITUATIONS = [("jeu", "🎮 Pendant un jeu"), ("musique", "🎵 Quand de la musi
 PRESETS = {
     "calme": {"move.wander": 2, "move.jump_windows": False, "talk.proactive": "discret", "music.facts": "jamais", "general.fps": 30, "life.idle": True},
     "normal": {},
-    "vivant": {"move.wander": 8, "talk.proactive": "bavard", "music.facts": "artiste", "general.fps": 60, "life.outfits": True},
-    "economie": {"general.fps": 20, "general.fps_idle": 5, "listen.whisper": "small", "perf.unload_min": 3, "move.wander": 3},
+    "vivant": {"move.wander": 8, "talk.proactive": "bavard", "music.facts": "artiste", "general.fps": 60},
+    "economie": {"general.fps": 20, "general.fps_idle": 5, "listen.whisper": "small", "move.wander": 3},
 }
 
 
@@ -354,7 +339,7 @@ class CompanionSettings:
 
         def apply(layer: dict, label: str):
             for k, v in layer.items():
-                if k in out:
+                if k in out and (ITEMS[k]["type"] != "select" or v in [o[0] for o in ITEMS[k]["options"]]):      # un choix retiré depuis : valeur par défaut
                     out[k], src[k] = v, label
         apply(d["global"], "général")
         apply(d["personas"].get(ctx.get("persona") or "nyx", {}), "personnage")

@@ -393,7 +393,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (task) { task->SetProgressState(w, ph == RUNNING ? (mode == UNINSTALL ? TBPF_INDETERMINATE : TBPF_NORMAL) : ph == FAILED ? TBPF_ERROR : TBPF_NOPROGRESS); if (ph == RUNNING && mode != UNINSTALL) task->SetProgressValue(w, (ULONGLONG)(ov * 1000), 1000); }
         if (mode == LAUNCH) { if (ph == OK) { DestroyWindow(w); return 0; } Redraw(); return 0; }
         if (page == WORK) Redraw(false);
-        if (page == WORK && ph != RUNNING && ph != IDLE) { dlg.on = false; Go(ph == OK ? DONE : FAIL); if (GetForegroundWindow() != w) { FLASHWINFO f = {sizeof f, w, FLASHW_ALL | FLASHW_TIMERNOFG, 4, 0}; FlashWindowEx(&f); } }
+        if (page == WORK && ph != RUNNING && ph != IDLE) { dlg.on = false; Go(ph == OK ? DONE : FAIL); if (g_quiet && page == FAIL) { g_quiet = false; ShowWindow(w, SW_SHOWNOACTIVATE); } if (GetForegroundWindow() != w) { FLASHWINFO f = {sizeof f, w, FLASHW_ALL | FLASHW_TIMERNOFG, 4, 0}; FlashWindowEx(&f); } }
         return 0; }
     case WM_SETTINGCHANGE: Theme(); Redraw(); return 0;
     case WM_DPICHANGED: { S = LOWORD(a) / 96.f; RECT *r = (RECT *)b; SetWindowPos(w, nullptr, r->left, r->top, WW * S, HH * S, SWP_NOZORDER); if (back) { HDC h = GetDC(w); MakeBack(h); ReleaseDC(w, h); } slide = 0; Redraw(); return 0; }
@@ -414,14 +414,16 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); InitializeCriticalSection(&g.cs); WSADATA ws; WSAStartup(MAKEWORD(2, 2), &ws); wstring self = SelfPath(), here = Parent(self);
     if (arg == L"/compagnon") { if (argc > 2) g_web = _wtoi(argv[2]); ULONG_PTR gx; GdiplusStartupInput gi; GdiplusStartup(&gx, &gi, nullptr); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); return DeskMain(hi, here); }
     if (arg == L"/reprise") { Sleep(2000); arg = L""; }
+    if (arg == L"/discret") { g_quiet = true; arg = L""; }      // ouverture avec Windows
     if (arg == L"/identite") { for (auto &d : {Known(FOLDERID_Desktop), Env(L"USERPROFILE") + L"\\Desktop", Known(FOLDERID_Programs), Known(FOLDERID_Startup)}) StampLink(d + L"\\NoctysAI.lnk"); return 0; }
     hasPayload = Payload();
     if (arg == L"/desinstaller") {      // travaille depuis une copie temporaire : le dossier d'origine peut être supprimé en entier
         wstring root = Env(L"NOCTYS_DESINSTALLER"); if (root.empty()) { wstring t = LogDir() + L"\\Desinstaller-NoctysAI.exe"; if (!CopyFileW(self.c_str(), t.c_str(), FALSE)) return 1; SetEnvironmentVariableW(L"NOCTYS_DESINSTALLER", here.c_str()); SetCurrentDirectoryW(LogDir().c_str()); HANDLE p = Spawn(L"\"" + t + L"\" /desinstaller", LogDir()); if (p) CloseHandle(p); return p ? 0 : 1; }
         SetEnvironmentVariableW(L"NOCTYS_DESINSTALLER", nullptr); C.dir = root; mode = UNINSTALL; if (!IsNoctys(root)) { MessageBoxW(nullptr, L"NoctysAI est introuvable : elle a peut-être déjà été supprimée.", L"NoctysAI", MB_ICONINFORMATION); return 1; } relOld = W(Trim(ReadAll(root + L"\\RELEASE")));
     } else if (!hasPayload && arg != L"/installer" && IsInstalled(here)) {
-        mode = LAUNCH; C.dir = here; HWND n = FindWindowW(L"NoctysApp", nullptr); if (n) { Front(n); return 0; } HWND h = AppWindow(false); if (h) { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0; } WW = 420; HH = 320;
+        mode = LAUNCH; C.dir = here; HWND n = FindWindowW(L"NoctysApp", nullptr); if (n) { if (!g_quiet) Front(n); return 0; } HWND h = AppWindow(false); if (h && g_quiet) return 0; if (h) { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0; } WW = 420; HH = 320;
     } else if (!hasPayload && !IsNoctys(here)) { MessageBoxW(nullptr, L"Ce Setup est incomplet. Télécharge-le à nouveau sur github.com/imnoctys/NoctysAI.", L"NoctysAI", MB_ICONERROR); return 1; }
+    if (mode != LAUNCH) g_quiet = false;
     CreateMutexW(nullptr, FALSE, mode == LAUNCH ? L"NoctysAI.Lanceur" : L"NoctysAI.Setup"); if (GetLastError() == ERROR_ALREADY_EXISTS) { HWND o = FindWindowW(L"NoctysSetup", nullptr); if (o) { ShowWindow(o, SW_RESTORE); SetForegroundWindow(o); } return 0; }
     DeleteFileW((LogDir() + L"\\assistant.log").c_str()); g_job = CreateJobObjectW(nullptr, nullptr);
     if (mode == INSTALL) {
@@ -443,7 +445,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
         (mi.rcWork.left + mi.rcWork.right - pw) / 2, (mi.rcWork.top + mi.rcWork.bottom - ph) / 2, pw, ph, nullptr, nullptr, hi, nullptr);
     int round = 2; DwmSetWindowAttribute(g_wnd, 33, &round, 4); COLORREF none = 0xFFFFFFFE; DwmSetWindowAttribute(g_wnd, 34, &none, 4); SetWindowPos(g_wnd, nullptr, 0, 0, pw, ph, SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
     if (mode == LAUNCH) CloseHandle(CreateThread(nullptr, 0, NativeLaunch, nullptr, 0, nullptr));
-    ShowWindow(g_wnd, SW_SHOW); SetForegroundWindow(g_wnd); lastFrame = Now();
+    if (!g_quiet) { ShowWindow(g_wnd, SW_SHOW); SetForegroundWindow(g_wnd); } lastFrame = Now();
     // Une image par rafraîchissement de l'écran (60, 144, 240 Hz) : DwmFlush attend la fin de la composition en cours.
     if (HMODULE mm = LoadLibraryW(L"winmm.dll")) if (auto f = (UINT (WINAPI *)(UINT))(void *)GetProcAddress(mm, "timeBeginPeriod")) f(1);
     DEVMODEW dm = {}; dm.dmSize = sizeof dm; int hz = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) ? (int)dm.dmDisplayFrequency : 60; double period = 1. / std::max(60, std::min(240, hz)), next = 0; bool timer = false; int late = 0;
@@ -451,7 +453,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     MSG m; bool run = true; double t0 = Now(); while (run) {
         while (run && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) run = false; else { TranslateMessage(&m); DispatchMessageW(&m); } } if (!run) break;
         if (!IsWindow(g_wnd)) { while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); } break; }      // l'écran d'ouverture a laissé la place à la fenêtre
-        if (IsIconic(g_wnd)) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); Frame(); continue; }
+        if (IsIconic(g_wnd) || g_quiet) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); Frame(); continue; }
         double start = Now(); Frame(); double used = Now() - start;
         if (used > .012 && frames > 20) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 16, QS_ALLINPUT); continue; }      // PC lent : une image sur deux, le processeur reste à l'installation
         if (!timer) { bool ok = SUCCEEDED(DwmFlush()); double d = Now() - start; if (!ok || d < .003) timer = true; else if (d > period * 1.5) { if (++late > 12) timer = true; } else if (late) late--; }

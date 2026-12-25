@@ -200,6 +200,16 @@
   // ---------- Fenêtre « Nouveautés » ----------
   // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "1.9",
+    ["📱", "Ton PC dans ta poche", "Nouvelle page Téléphone. Vois l'écran en direct, touche pour cliquer, tape au clavier, lance une application, change la musique, envoie des fichiers et discute avec ton IA. Rien à installer sur le téléphone : tu vises un QR code."],
+    ["🔒", "Chiffré, et jamais en cachette", "Le téléphone et le PC se parlent directement, sans serveur. Banques et mots de passe restent cachés. Un bandeau s'affiche sur le PC tant qu'un téléphone regarde, et « Couper » arrête tout."],
+    ["🌍", "Aussi quand tu n'es pas chez toi", "Avec Tailscale (gratuit) sur le PC et le téléphone, tout marche de partout. Trois réglages gardent le PC joignable : rester active fenêtre fermée, s'ouvrir avec Windows, ne pas s'endormir. Telegram accepte aussi /pause, /volume 30 ou /verrouiller."],
+    ["🧍", "Le personnage du bureau se laisse enfin attraper", "L'attraper, le caresser ou double-cliquer dessus ne faisait rien : c'est réparé. Il te suit des yeux sur tout l'écran, dort quand tu t'absentes, lit le soir, te montre tes rappels et parle un peu de lui-même."],
+    ["👂", "Elle t'entend", "Dis « Hey Nyx » suivi de ta question, ou maintiens Ctrl+Alt+Espace et parle. Tout est transcrit sur ton PC. Elle peut ne répondre qu'à ta voix (page Compagnon, Écoute)."],
+    ["🔧", "Des réglages qui règlent", "Une trentaine de réglages de la page Compagnon ne changeaient rien. Ils marchent tous, ou ont disparu. Et Ctrl+Alt+Échap bloque vraiment les actions sur le PC, où que tu sois."],
+    ["🔁", "Ce qui devait démarrer tout seul démarre", "La sauvegarde quotidienne, les bots Discord et Telegram et la libération de la carte graphique au repos ne se lançaient jamais d'eux-mêmes. C'est réparé."],
+    ["🛡", "Les sites web tenus à l'écart", "Un site ouvert dans ton navigateur ne peut plus envoyer de message à ton IA."],
+    ["🪟", "À l'aise dans une petite fenêtre", "Menu repliable, pages qui ne débordent plus, textes plus lisibles. Et une réponse en cours reste dans sa conversation, même si tu en ouvres une autre."],
     "1.8",
     ["🪟", "Une vraie application Windows", "La fenêtre appartient maintenant à NoctysAI.exe, avec sa propre icône près de l'horloge. L'écran d'ouverture laisse la place à l'interface dès qu'elle est prête."],
     ["🧍", "Personnage du bureau refait", "Vraiment transparent, il marche sur la barre des tâches, s'assoit en haut de tes fenêtres, saute, change d'écran et se laisse attraper. Les danses sont supprimées."],

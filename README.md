@@ -1,4 +1,4 @@
-# NoctysAI 1.8 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.9 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -16,12 +16,41 @@ Configuration conseillée : Windows 10/11, une carte NVIDIA de 8 Go ou plus (16 
 
 Assistant IA local, pensé pour tourner sur Windows avec RTX 5080 / Ryzen 9800X3D (16 Go de RAM suffisent ; l'installateur détecte ta machine et choisit le modèle).
 - Modèle LLM 100% local (via Ollama) — aucune donnée n'est envoyée en ligne, sauf quand TU demandes explicitement une recherche web.
-- Interface web locale (ouverte dans ton navigateur, aucun install lourd), avec sa propre identité visuelle et plusieurs thèmes.
+- Une vraie application Windows, avec sa propre identité visuelle, deux interfaces et une centaine de thèmes.
+- Ton PC et ton IA depuis ton téléphone : écran en direct, souris, clavier, applications, musique, fichiers ([mode d'emploi](#depuis-ton-téléphone)).
 - L'IA peut : lire/écrire des fichiers, exécuter du code (en s'installant elle-même les bibliothèques qui lui manquent), chercher/naviguer/interagir sur internet, se souvenir d'informations d'une session à l'autre, analyser des images, se fabriquer de nouveaux outils, et modifier son propre code.
 - Tout ce que l'IA exécute (code, commandes) tourne dans une sandbox isolée (Docker si dispo, sinon un mode restreint).
-- Portable : tout le dossier `local-ai-agent` peut vivre sur une clé USB/SSD externe.
+- Portable : tout le dossier peut vivre sur une clé USB ou un SSD externe.
+
+## Depuis ton téléphone
+
+1. Sur le PC, ouvre la page **Téléphone** et choisis ce que le téléphone pourra faire : **Tout contrôler** ou **Discuter seulement**. La première fois, Windows demande s'il peut laisser entrer le téléphone : clique sur Oui.
+2. Sur le téléphone (même Wi-Fi), ouvre l'appareil photo, vise le QR code et touche le lien. Sans appareil photo, tape l'adresse et les 6 chiffres affichés.
+3. Ajoute la page à l'écran d'accueil : elle s'ouvre ensuite comme une application.
+
+Pour que le téléphone trouve toujours le PC, regarde **Toujours joignable** sur la même page : garder NoctysAI active quand tu fermes sa fenêtre, l'ouvrir avec Windows, empêcher la mise en veille.
+
+Hors de chez toi, installe [Tailscale](https://tailscale.com/download) sur le PC et sur le téléphone, avec le même compte. NoctysAI n'ouvre jamais ton PC sur Internet.
+
+Limites : le PC doit être allumé, un écran verrouillé ou une demande d'autorisation administrateur ne se pilotent que sur place, et certains jeux en plein écran exclusif peuvent apparaître noirs.
 
 > **Créé avec Claude, prompté par imnoctys (Discord : imnoctys).** NoctysAI a été entièrement écrit par Claude, l'IA d'Anthropic, à partir des demandes d'imnoctys, qui a imaginé le projet, décidé de chaque fonction et testé l'application. Projet indépendant, non affilié à Anthropic. Voir [legal/CREDITS.md](legal/CREDITS.md).
+
+## Nouveautés de la version 2027.01.30
+
+- **Contrôle depuis le téléphone** : nouvelle page Téléphone. Vois l'écran du PC en direct, touche pour cliquer, tape au clavier, lance une application, change la musique, envoie des fichiers et discute avec ton IA. Rien à installer sur le téléphone, tu vises un QR code.
+- **Chiffré de bout en bout, sans serveur** : le téléphone et le PC se parlent directement sur ton Wi-Fi. Les fenêtres de banque et de mots de passe restent cachées, et un bandeau s'affiche sur le PC tant qu'un téléphone voit l'écran, avec un bouton pour tout couper.
+- **Hors de chez toi** : avec Tailscale (gratuit) sur le PC et le téléphone, tout marche de partout. Trois réglages gardent le PC joignable : rester active fenêtre fermée, s'ouvrir avec Windows, ne pas s'endormir.
+- **Personnage du bureau** : l'attraper, le caresser ou double-cliquer dessus marche enfin. Il te suit des yeux sur tout l'écran, dort quand tu t'absentes, montre tes rappels et parle un peu de lui-même.
+- **Écoute** : dis « Hey Nyx » suivi de ta question, ou maintiens Ctrl+Alt+Espace et parle. Tout est transcrit sur ton PC, et elle peut ne répondre qu'à ta voix.
+- **Page Compagnon** : une trentaine de réglages ne changeaient rien. Ils marchent tous, ou ont disparu. Les situations et les règles (musique, jeu, appel Discord) fonctionnent même sans le personnage sur le bureau.
+- **Ctrl+Alt+Échap** bloque les actions sur le PC, où que tu sois dans Windows.
+- **Ce qui devait démarrer tout seul démarre enfin** : la sauvegarde quotidienne, les bots Discord et Telegram et la libération de la carte graphique au repos ne se lançaient jamais d'eux-mêmes.
+- **Petites fenêtres** : menu repliable, pages qui ne débordent plus, textes plus lisibles, et la liste des conversations garde toujours sa place.
+- **Sécurité** : un site web ouvert dans ton navigateur ne peut plus envoyer de message à ton IA.
+- **Conversations** : une réponse en cours reste dans sa conversation, même si tu en ouvres une autre pendant ce temps.
+- **Réponse en ligne** : si le premier modèle gratuit rend une réponse vide, NoctysAI en essaie deux autres.
+- Un téléphone relié avec une version d'avant la 1.9 est à relier de nouveau : la liaison est maintenant chiffrée.
 
 ## Nouveautés de la version 2027.01.29
 

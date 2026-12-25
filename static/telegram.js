@@ -108,7 +108,7 @@
     const checks = {};
     const chk = (k, t) => { const l = mk("label", "dc-check"), c = checks[k] = mk("input"); c.type = "checkbox"; c.checked = !!s[k]; l.append(c, mk("span", "", t)); return l; };
     b3.append(row("Modèle", model), row("Personnalité", persona), row("Mémoire", mem, "Nombre de messages gardés pour suivre la discussion. Effacés à la fermeture."),
-      chk("photos", "Lire les photos (avec ton modèle de vision)"), chk("voice", "Écouter les messages vocaux (Whisper, à installer dans Studio voix)"),
+      chk("remote", "Commander le PC : /pause, /suivant, /volume 30, /verrouiller, /veille, /eteindre. Pour l'écran, la souris et les applis, utilise la page Téléphone"), chk("photos", "Lire les photos (avec ton modèle de vision)"), chk("voice", "Écouter les messages vocaux (Whisper, à installer dans Studio voix)"),
       chk("notify_reminders", "M'envoyer mes rappels"), chk("notify_tasks", "Me prévenir quand une tâche longue est finie"), chk("autostart", "Démarrer le bot avec NoctysAI"),
       button("Enregistrer les réglages", () => act("config", { model: model.value, persona: persona.value, memory: +mem.value,
         ...Object.fromEntries(Object.entries(checks).map(([k, c]) => [k, c.checked])) }, "Réglages Telegram enregistrés."), "primary"));

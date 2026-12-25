@@ -391,6 +391,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM a, LPARAM b) {
 
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     int argc; LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc); wstring arg = argc > 1 ? Lower(argv[1]) : L""; if (arg == L"/essai") return 0;
+    SetEnvironmentVariableW(L"PSModulePath", nullptr);      // hérité de PowerShell 7, il prive powershell.exe de ses propres commandes (Get-FileHash)
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); InitializeCriticalSection(&g.cs); WSADATA ws; WSAStartup(MAKEWORD(2, 2), &ws); wstring self = SelfPath(), here = Parent(self);
     if (arg == L"/identite") { for (auto &d : {Known(FOLDERID_Desktop), Env(L"USERPROFILE") + L"\\Desktop", Known(FOLDERID_Programs), Known(FOLDERID_Startup)}) StampLink(d + L"\\NoctysAI.lnk"); return 0; }
     hasPayload = Payload();

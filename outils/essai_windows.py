@@ -5,7 +5,8 @@
 1. Double-clic sur NoctysAI.exe : la fenêtre doit s'ouvrir, le serveur répondre, et l'interface s'afficher.
 2. Deuxième double-clic : la fenêtre existante revient, rien ne s'ouvre en double.
 3. Application volontairement cassée : le lanceur doit le dire, jamais se fermer en silence.
-4. Setup : la fenêtre s'ouvre ; on lit la fluidité mesurée dans son journal.
+4. Mise à jour par le Setup d'une 1.6 en panne, puis « Ouvrir NoctysAI » : le parcours exact de quelqu'un qui répare la sienne.
+5. Setup : la fenêtre s'ouvre ; on lit la fluidité mesurée dans son journal.
 """
 from __future__ import annotations
 
@@ -116,12 +117,42 @@ check(p.poll() is None and has("Ouverture de NoctysAI"), "panne au démarrage : 
 close(has("Ouverture de NoctysAI")[0])
 app.write_text(src, encoding="utf-8")
 
+
+
+def key(h, vk):
+    u32.PostMessageW(ctypes.c_void_p(h), 0x100, vk, 0)
+
+
+ver = (root / "VERSION").read_text(encoding="utf-8").strip()
+(root / "VERSION").write_text("2027.01.27\n", encoding="utf-8")
+(root / "RELEASE").write_text("1.6\n", encoding="utf-8")
+app.write_text(src.replace("def main():\n", "def main():\n    raise RuntimeError('ancienne panne')\n", 1), encoding="utf-8")
+p = subprocess.Popen([str(setup)])
+check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert")
+h = has("Installation de NoctysAI")[0]
+time.sleep(2)
+shot("4-mise-a-jour")
+key(h, 0x0D)      # Entrée = « Mettre à jour »
+t = wait(lambda: (root / "VERSION").read_text(encoding="utf-8").strip() == ver and "ancienne panne" not in app.read_text(encoding="utf-8"), 240)
+check(t is not None, f"fichiers mis à jour en {t or 0:.0f} s")
+time.sleep(25)     # bibliothèques, icône, inscription
+shot("5-a-jour")
+key(h, 0x0D)      # Entrée = « Ouvrir NoctysAI »
+t = wait(lambda: has("NoctysAI"), 90)
+check(t is not None, f"NoctysAI ouverte depuis le Setup en {t or 0:.1f} s")
+check(wait(up, 90) is not None, "serveur prêt après la mise à jour")
+time.sleep(6)
+shot("6-apres")
+for w in has("NoctysAI") + has("Installation de NoctysAI"):
+    close(w)
+time.sleep(12)
+
 p = subprocess.Popen([str(setup)])
 check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert")
 for i in range(240):      # la souris bouge : le chat la suit, donc chaque image est vraiment redessinée
     u32.SetCursorPos(200 + i * 3, 200 + i)
     time.sleep(0.02)
-shot("4-setup")
+shot("7-setup")
 close(has("Installation de NoctysAI")[0])
 check(wait(lambda: p.poll() is not None, 15) is not None, "Setup refermé")
 log = Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "NoctysAI-assistant" / "assistant.log"

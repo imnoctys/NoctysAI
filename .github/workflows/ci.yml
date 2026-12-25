@@ -41,15 +41,16 @@ jobs:
       - name: Installation dans un dossier à part
         shell: pwsh
         run: |
-          Expand-Archive (Get-Item dist/NoctysAI-*.zip) C:\essai
-          python -m venv C:\essai\NoctysAI\venv
-          C:\essai\NoctysAI\venv\Scripts\python.exe -m pip install -q -r C:\essai\NoctysAI\requirements.txt
-          '{"mode": "app", "docker": false, "fermer": "arreter"}' | Out-File -Encoding utf8NoBOM C:\essai\NoctysAI\lancement.json
+          $d = "$env:LOCALAPPDATA\Programs"      # là où le Setup cherche une installation
+          Expand-Archive (Get-Item dist/NoctysAI-*.zip) $d
+          python -m venv $d\NoctysAI\venv
+          & $d\NoctysAI\venv\Scripts\python.exe -m pip install -q -r $d\NoctysAI\requirements.txt
+          '{"mode": "app", "docker": false, "fermer": "arreter"}' | Out-File -Encoding utf8NoBOM $d\NoctysAI\lancement.json
           pip install -q pillow
-      - name: Ouverture, deuxième clic, fermeture, panne, Setup
+      - name: Ouverture, deuxième clic, fermeture, panne, mise à jour, Setup
         shell: pwsh
         env: { PYTHONUTF8: "1" }
-        run: python outils/essai_windows.py C:\essai\NoctysAI (Get-Item dist/Setup-NoctysAI-*.exe).FullName captures
+        run: python outils/essai_windows.py $env:LOCALAPPDATA\Programs\NoctysAI (Get-Item dist/Setup-NoctysAI-*.exe).FullName captures
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: captures, path: captures/, retention-days: 7 }

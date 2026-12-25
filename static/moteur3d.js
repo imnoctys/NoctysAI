@@ -129,7 +129,7 @@
   function pose(b, t, talk, mood) {   // b : { pose, gesture, phase } → angles du corps et bras
     const s = Math.sin, P = { L: REST, R: REST, curl: 0.28, legs: [0, 0, 0, 0], splay: 0.02, hips: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], y: 0, legsOff: false };
     const g = b.gesture || "", p = b.pose || "debout", w = s(t * 0.55) * 0.5 + s(t * 0.23) * 0.5;
-    if (p === "debout" && g !== "danser") {   // debout : le poids passe doucement d'une jambe à l'autre
+    if (p === "debout") {   // debout : le poids passe doucement d'une jambe à l'autre
       P.hips[2] = w * 0.035; P.spine[2] = -w * 0.045; P.head[2] = w * 0.02; P.legs = [-0.02 - Math.max(0, w) * 0.05, -0.02 - Math.max(0, -w) * 0.05, 0.04 + Math.max(0, w) * 0.1, 0.04 + Math.max(0, -w) * 0.1];
       P.L = [mix(REST[0], [0.24, -0.96, 0.1], 0.5 + w / 2), REST[1]]; P.R = [mix(REST[0], [0.24, -0.96, 0.1], 0.5 - w / 2), REST[1]];
     }
@@ -152,17 +152,6 @@
 
     if (g === "saluer") { P.R = [[0.6, -0.22, 0.4], [0.2 + s(t * 8.5) * 0.36, 0.95, 0.18]]; P.curl = 0.06; P.head[2] = 0.1; }
     if (g === "s_etirer") { const k = 0.5 - 0.5 * Math.cos(t * 1.15); P.L = P.R = [mix(REST[0], [0.32, 0.94, -0.08], k), mix(REST[1], [-0.2, 0.97, -0.05], k)]; P.spine = [-0.14 * k, 0, s(t * 0.6) * 0.1 * k]; P.head = [-0.18 * k, 0, 0]; }
-    if (g === "danser") {
-      const f = t * 7.4, a = s(f / 2), c = s(f), k = Math.abs(a);
-      P.legs = [-0.22 - Math.max(0, a) * 0.3, -0.22 - Math.max(0, -a) * 0.3, 0.44 + Math.max(0, a) * 0.55, 0.44 + Math.max(0, -a) * 0.55]; P.splay = 0.09;
-      P.hips = [0, s(f / 4) * 0.3, a * 0.12]; P.spine = [0.04, -s(f / 4) * 0.18, -a * 0.15]; P.chest = [0, 0, -a * 0.06]; P.head = [c * 0.05, 0, a * 0.12]; P.y = -0.035 - (1 - k) * 0.02;
-      const v = Math.floor(t / 5) % 5;
-      if (v === 0) { P.L = [[0.62, -0.25 + a * 0.5, 0.55], [-0.1, 0.7 + a * 0.3, 0.6]]; P.R = [[0.62, -0.25 - a * 0.5, 0.55], [-0.1, 0.7 - a * 0.3, 0.6]]; }
-      else if (v === 1) { P.L = [[0.55, 0.75, 0.2], [0.1 + a * 0.45, 0.92, 0.2]]; P.R = [[0.55, 0.75, 0.2], [0.1 - a * 0.45, 0.92, 0.2]]; }
-      else if (v === 2) { P.L = [[0.6, -0.3, 0.7], [-0.62, 0.72 + c * 0.1, 0.25]]; P.R = P.L; P.hips[1] = 0; }   // cœur
-      else if (v === 3) { P.R = [[0.45, 0.72, 0.4], [0.05, 0.98, 0.15 + c * 0.1]]; P.L = [[0.76, -0.62, -0.1], [-0.7, -0.62, 0.3]]; P.hips[2] = a * 0.2; }   // disco
-      else { P.L = P.R = [[0.75, -0.55, 0.15 + a * 0.35], [-0.05, 0.12 + c * 0.2, 0.95]]; }
-    }
     if (g === "reflechir") { P.R = [[0.12, -0.78, 0.6], [-0.42, 0.84, 0.34]]; P.L = [[0.1, -0.88, 0.42], [-0.96, 0.02, 0.28]]; P.head = [0.06, -0.06, 0.1]; P.curl = 0.5; }
     if (g === "ordinateur") { const j = s(t * 13) * 0.035; P.L = [[0.16, -0.82, 0.52], [-0.12, 0.02 + j, 1]]; P.R = [[0.16, -0.82, 0.52], [-0.12, 0.02 - j, 1]]; P.spine = [0.1, 0, 0]; P.head = [0.1, s(t * 0.4) * 0.06, 0]; P.curl = 0.42; }
     if (g === "lire") { P.L = P.R = [[0.12, -0.84, 0.5], [-0.22, 0.3, 0.92]]; P.head = [0.32, s(t * 0.5) * 0.08, 0]; P.curl = 0.5; }
@@ -302,7 +291,7 @@
           put(s + "UpperLeg", setE([P.legs[i], 0, m * P.splay + comp])); put(s + "LowerLeg", setE([P.legs[i + 2], 0, 0])); put(s + "Foot", setE([P.legsOff ? P.point || 0 : -(P.legs[i] + P.legs[i + 2]) * 0.75, 0, 0]));
         });
         fingers.forEach(([k, m, w, sd, f]) => { const o = sd === "right" && P.fR ? P.fR[f] : null; put(k, setE([0, 0, m * (o != null ? o : P.curl * w)])); }); turn = P.turn || 0;
-        const fast = b.pose === "marche" || /danser|ordinateur|saluer|applaudir|rire|oui|non|courage/.test(b.gesture || "") ? 18 : 7, k = first ? 1 : 1 - Math.exp(-fast * dt), kh = first ? 1 : 1 - Math.exp(-14 * dt); first = false;
+        const fast = b.pose === "marche" || /ordinateur|saluer|applaudir|rire|oui|non|courage/.test(b.gesture || "") ? 18 : 7, k = first ? 1 : 1 - Math.exp(-fast * dt), kh = first ? 1 : 1 - Math.exp(-14 * dt); first = false;
         // animation importée : fondu depuis la pose du moment, puis suivi exact
         const CL = clipOn ? window.VRM.clip : null;
         if (CL !== lastClip) { lastClip = CL; fade = 0; BONES.forEach(n => from[n].copy(cur[n])); hipFrom.copy(hipCur); }
@@ -385,7 +374,7 @@
           half /= tz * orb.zoom; at[1] += (+(tune.y || 0)) * 0.3 * sc + orb.pan * 0.45 * sc;
           const D = half / Math.tan(fov / 2), cp = Math.cos(orb.pitch); eye = [at[0] + Math.sin(orb.yaw) * cp * D, at[1] + 0.03 * sc + Math.sin(orb.pitch) * D, at[2] + Math.cos(orb.yaw) * cp * D]; near = Math.max(0.01, D * 0.02); far = D * 20 + 50;
         }
-        if (clipOn && hipsN && !rs) { const d = hipCur.x * k0; at[0] += d; eye[0] += d; }   // une danse qui se déplace reste dans le cadre
+        if (clipOn && hipsN && !rs) { const d = hipCur.x * k0; at[0] += d; eye[0] += d; }   // une animation qui se déplace reste dans le cadre
         cam.fov = fov * 180 / Math.PI; cam.aspect = w / h; cam.near = near; cam.far = far; cam.position.set(...eye); cam.lookAt(...at); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         const ox = holder.position.x, oz = holder.position.z;
         rim.position.set(ox - 1.5 * sc, 2.2 * sc, oz - 2.5 * sc); rim.target.position.set(ox, sc, oz);
@@ -576,6 +565,6 @@
   }
 
   window.VRM = Object.assign(window.VRM || {}, { View, parseClip, lib, clip: null, DECORS: Object.keys(DECORS),
-    GESTES: [["saluer", "Coucou"], ["rire", "Rire"], ["applaudir", "Applaudir"], ["coeur", "Cœur"], ["victoire", "Victoire"], ["danser", "Danser"], ["tourner", "Tourner"], ["rythme", "En rythme"], ["surprise", "Surprise"], ["timide", "Timide"], ["courage", "Courage !"], ["reverence", "Révérence"], ["pointer", "Pointer"], ["oui", "Oui"], ["non", "Non"], ["reflechir", "Réfléchir"], ["hanches", "Mains sur les hanches"], ["mains_dos", "Mains dans le dos"], ["cheveux", "Se recoiffer"], ["s_etirer", "S'étirer"], ["bailler", "Bâiller"], ["ecouter", "Écouter"], ["lire", "Lire"], ["ordinateur", "Taper au clavier"]],
+    GESTES: [["saluer", "Coucou"], ["rire", "Rire"], ["applaudir", "Applaudir"], ["coeur", "Cœur"], ["victoire", "Victoire"], ["tourner", "Tourner"], ["rythme", "En rythme"], ["surprise", "Surprise"], ["timide", "Timide"], ["courage", "Courage !"], ["reverence", "Révérence"], ["pointer", "Pointer"], ["oui", "Oui"], ["non", "Non"], ["reflechir", "Réfléchir"], ["hanches", "Mains sur les hanches"], ["mains_dos", "Mains dans le dos"], ["cheveux", "Se recoiffer"], ["s_etirer", "S'étirer"], ["bailler", "Bâiller"], ["ecouter", "Écouter"], ["lire", "Lire"], ["ordinateur", "Taper au clavier"]],
     play(clip, loop) { window.VRM.clip = clip ? { clip, t0: performance.now() / 1000, loop: !!loop } : null; }, stop() { window.VRM.clip = null; } });
 })();

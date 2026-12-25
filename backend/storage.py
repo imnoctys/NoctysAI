@@ -251,13 +251,9 @@ class StorageManager:
         subprocess.run(["taskkill", "/F", "/IM", "ollama app.exe"], capture_output=True, creationflags=NO_WINDOW, timeout=30)
         subprocess.run(["taskkill", "/F", "/IM", "ollama.exe"], capture_output=True, creationflags=NO_WINDOW, timeout=30)
         time.sleep(2)
-        tray = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
-        env = dict(os.environ)
-        if tray.exists():
-            subprocess.Popen([str(tray)], env=env, creationflags=0x00000008)
-        elif shutil.which("ollama"):
-            subprocess.Popen(["ollama", "serve"], env=env, creationflags=NO_WINDOW | 0x00000008,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        from tools import ollama_run
+        ollama_run.restarted()
+        ollama_run.start(dict(os.environ))
 
     def delete_old(self, path: str) -> str:
         choice = read_choice(self.root)

@@ -1,4 +1,4 @@
-# NoctysAI 1.7 — ton IA 100 % locale, sans filtre, avec outils
+# NoctysAI 1.8 — ton IA 100 % locale, sans filtre, avec outils
 
 **[English version](README.en.md)** · Licence MIT
 
@@ -10,7 +10,7 @@
 
 NoctysAI est déjà là ? Le même Setup la met à jour (ou la répare) en gardant tout.
 
-Sans le .exe : télécharge le zip, extrais-le, puis lance **« Installer NoctysAI.bat »**. Les mises à jour suivantes arrivent toutes seules depuis ce dépôt (empreinte SHA-256 vérifiée).
+Avec le zip : extrais-le, puis double-clique sur **NoctysAI.exe**, qui ouvre la même installation. Les mises à jour suivantes arrivent toutes seules depuis ce dépôt (empreinte SHA-256 vérifiée).
 
 Configuration conseillée : Windows 10/11, une carte NVIDIA de 8 Go ou plus (16 Go idéal), 16 Go de RAM, [Ollama](https://ollama.com) (installé par l'assistant s'il manque).
 
@@ -23,38 +23,17 @@ Assistant IA local, pensé pour tourner sur Windows avec RTX 5080 / Ryzen 9800X3
 
 > **Créé avec Claude, prompté par imnoctys (Discord : imnoctys).** NoctysAI a été entièrement écrit par Claude, l'IA d'Anthropic, à partir des demandes d'imnoctys, qui a imaginé le projet, décidé de chaque fonction et testé l'application. Projet indépendant, non affilié à Anthropic. Voir [legal/CREDITS.md](legal/CREDITS.md).
 
-## Installation en une seule fois
+## Nouveautés de la version 2027.01.29
 
-Double-clique **`install.bat`**. Il s'occupe de tout, dans l'ordre :
-1. Installe Python, Git, Ollama et Docker Desktop s'ils manquent (via `winget` — le gestionnaire de paquets intégré à Windows 10/11 ; si `winget` n'est pas disponible, le script te dit quoi installer manuellement).
-2. Règle Ollama pour un grand contexte (flash attention, cache q8_0), vérifie ta RAM, puis télécharge le modèle `huihui_ai/Qwen3.8-abliterated:27b-q3_K` (14 Go, le meilleur en Python sur ce PC) et un petit modèle d'embedding pour la mémoire.
-3. Crée l'environnement Python du projet et installe toutes les dépendances (dont Playwright pour la navigation web).
-4. Construit l'image Docker de la sandbox.
-5. Te propose de lancer l'agent immédiatement.
-
-L'installateur s'ouvre en plein écran dans la console : grand logo animé, étapes à gauche, et à droite le
-détail de l'étape en cours. **Chaque barre suit le vrai travail** : octets reçus du modèle (lus dans l'API
-d'Ollama), paquets Python un par un avec la taille de chaque fichier, pourcentages de winget, de Chromium et
-des images Docker. Tu vois aussi le débit en direct (et sa courbe), le temps restant, et les dernières lignes
-du journal. Quand un outil ne donne aucune mesure (un programme qui s'installe, par exemple), la barre le
-montre franchement par une lueur qui va et vient, au lieu d'inventer un pourcentage. La barre du bas
-« Progression totale » pèse chaque étape selon son vrai poids (le modèle de 24 Go compte bien plus qu'une icône).
-
-- **Ctrl+C** interrompt proprement ; relancer `install.bat` reprend là où ça s'est arrêté (le téléchargement
-  du modèle aussi).
-- **`install.bat /simple`** : affichage ligne par ligne, si ta console affiche mal le plein écran.
-- Dans **Windows Terminal** (par défaut sous Windows 11), tous les symboles s'affichent ; dans l'ancienne
-  console, l'installateur s'en tient aux caractères qu'elle connaît.
-- **Mémoire vive** : l'étape « Ta machine » lit à la fois ce que Windows utilise et les barrettes réellement
-  présentes. Si tu as 32 Go mais que Windows n'en voit que 16, elle te le dit (barrette mal enfoncée ou non
-  détectée, ou mémoire réservée par le matériel).
-- Si l'installateur plein écran ne peut pas démarrer, `outils\installer_classique.ps1` prend le relais tout seul.
-
-**Si une étape échoue** : chaque script (`install.bat`, `start_all.bat`, `run.bat`) passe par
-`setup_env.bat`, qui vérifie l'environnement Python à chaque lancement, réinstalle ce qui manque et affiche
-l'erreur en clair s'il n'y arrive pas. Tu peux aussi le lancer seul.
-
-Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une étape), le détail de chaque prérequis est en bas de ce fichier, section **Installation manuelle**.
+- **Une vraie application Windows** : la fenêtre appartient à NoctysAI.exe, avec sa propre icône près de l'horloge. Un seul programme dans le Gestionnaire des tâches, et l'écran d'ouverture laisse la place à l'interface quand elle est prête. WebView2 (déjà dans Windows) dessine l'interface.
+- **Personnage du bureau refait** : vraiment transparent, il marche sur la barre des tâches, s'assoit en haut de tes fenêtres, saute de l'une à l'autre, passe d'un écran à l'autre et se laisse attraper. Les danses sont supprimées partout.
+- **Un personnage prêt dès le premier lancement**, avec ses gestes, ses expressions et ses lèvres, dans un décor. La voix s'installe seule et parle 35 langues : elle reconnaît la langue de chaque phrase.
+- **Réponse en ligne automatique, sans clé** : si le moteur de ton PC ne peut pas répondre, un service gratuit prend le relais (OVHcloud en Europe, puis Kilo). NoctysAI te demande ton accord une seule fois avant d'envoyer quoi que ce soit.
+- **Défis de l'IA refaits** : 45 défis, un classement par modèle, la réponse de l'IA et la raison de chaque échec. Une panne du moteur n'est plus comptée comme une erreur de l'IA.
+- **« All connection attempts failed » réglé** : si Ollama est arrêté, NoctysAI le relance et attend qu'il soit prêt. Ollama tourne en arrière-plan, sans fenêtre ni icône.
+- **Menus et messages** : fonds opaques partout, messages en haut au centre, regroupés, jamais cachés par le personnage.
+- **Installation** : les installateurs .bat sont supprimés. Setup-NoctysAI.exe (ou NoctysAI.exe dans le zip) les remplace.
+- **Mise à jour** : elle fonctionne aussi pendant que NoctysAI est ouverte.
 
 ## Nouveautés de la version 2027.01.28
 
@@ -304,7 +283,6 @@ NoctysAI **1.1** : première publication sur GitHub.
   - Sans pywebview, ouverture dans Edge en mode application, et pywebview s'installe pour la prochaine fois.
 - **Installation graphique** : `Installer NoctysAI.bat` → `outils/setup_gui.py` et `outils/setup/index.html`.
   - Étapes : bienvenue, conditions (majorité et acceptation obligatoires), machine, modèle, famille NoctysIA, options, emplacement, résumé, installation avec octets, débit et temps restant.
-  - L'installation console `install.bat` reste disponible.
 - **Documents légaux** (`legal/`) : conditions d'utilisation, politique de confidentialité, licences des tiers, avec un numéro de version.
   - Acceptation demandée dans l'application au premier lancement et à chaque changement de version (`/legal/status`, `/legal/accept`).
   - Consultables depuis la palette de commandes.
@@ -1309,10 +1287,7 @@ Tout se gère dans l'onglet **⧉ Extensions**, avec des cartes qui s'activent d
 
 ## Lancer en un clic
 
-- **Installation** : double-clique `install.bat`. Installateur plein écran avec de vraies barres de
-  téléchargement (détails plus haut). Ce qui est déjà installé est sauté, donc tu peux le relancer sans
-  risque. À la fin : ce qu'il faut regarder s'il y a lieu, puis **Entrée** pour lancer l'IA ; l'icône
-  **NoctysAI** est sur le bureau et dans le menu Démarrer. Journal complet : `logs\installation.log`.
+- **Installation** : double-clique Setup-NoctysAI.exe. Ce qui est déjà installé est sauté : tu peux le relancer sans risque.
 - **Lancer** : double-clic sur l'icône **NoctysAI**. Aucune fenêtre noire : un écran de démarrage s'ouvre
   tout de suite, puis bascule seul sur l'interface, dans sa propre fenêtre comme une vraie application.
   Si l'IA tourne déjà, l'icône ouvre simplement la fenêtre.
@@ -1367,10 +1342,10 @@ SWE-bench Pro, devant Opus 4.6, et 90,3 sur LiveCodeBench v6. La version 3 bits 
   recharger quand tu passes d'une question à du code.
 - **Réglages officiels appliqués d'office** : température 1.0, top_p 0.95, top_k 20, comme dans les
   évaluations de Qwen (`model.presets` dans `config.yaml` pour en ajouter d'autres).
-- **Demande Ollama 0.17.1 ou plus récent** : `install.bat` met Ollama à jour si besoin, et l'onglet
+- **Demande Ollama 0.17.1 ou plus récent** : le Setup met Ollama à jour si besoin, et l'onglet
   Modèles propose un bouton « Mettre Ollama à jour ».
 - **Son raisonnement est visible en direct** dans le panneau « Activité ».
-- **Réglages mémoire** : `install.bat` active la flash attention et un cache de contexte en q8_0.
+- **Réglages mémoire** : le Setup active la flash attention et un cache de contexte en q8_0.
   Contexte par défaut : 32 768 tokens. Qwen 3.8 a peu de couches d'attention classique, donc son cache
   reste petit.
 - **Vérifier que tout va bien** : pendant qu'il répond, `ollama ps` doit montrer « 100% GPU ».
@@ -1517,7 +1492,7 @@ d'un lancement à l'autre (volume Docker `local-agent-vm-home`). Tu la regardes 
 VM (ou en plein écran) et tu peux reprendre la main à tout moment. Taille d'écran, limite de RAM ou de
 processeurs et accès à la carte graphique : section `vm:` de `config.yaml`.
 
-Construction de l'image (automatique via `install.bat`/`start_all.bat` si Docker est présent, sinon
+Construction de l'image (automatique au lancement si Docker est présent, sinon
 manuellement) :
 ```powershell
 docker build -t local-agent-vm-desktop ./vm_sandbox
@@ -1604,7 +1579,7 @@ Deux points de transparence à connaître :
 
 ```
 local-ai-agent/
-├── install.bat           # Installeur configurable (outils\installateur.py : plein écran, vraies barres)
+├── NoctysAI.exe          # L'application, son installation, ses mises à jour (outils\setup_exe, C++)
 ├── mettre_a_jour.bat     # Mise à jour sans tout retélécharger (outils\mise_a_jour.py)
 ├── reparer_docker.bat    # Réparer Docker, ou le réinstaller de zéro / le désinstaller
 ├── start_all.bat         # Démarre tout
@@ -1634,7 +1609,7 @@ Le prompt système de l'agent (`backend/agent.py`, variable `SYSTEM_PROMPT`) ne 
 - La sandbox isole l'exécution de code pour protéger TON système (pas pour censurer le contenu).
 - Un modèle local de 27B reste en dessous des plus gros modèles cloud en raisonnement brut — c'est une limite matérielle, pas une censure.
 
-## Installation manuelle (si tu ne passes pas par `install.bat`)
+## Installation manuelle (si tu ne passes pas par le Setup)
 
 1. **Python 3.11+** : https://www.python.org/downloads/ (coche "Add to PATH" à l'install).
 2. **Ollama** : https://ollama.com/download/windows

@@ -201,6 +201,13 @@ class TTS:
             out.append(d)
         return out
 
+    async def ensure_edge(self) -> dict:
+        """Installe la voix neuronale si elle manque (une seule fois, même si plusieurs phrases la demandent)."""
+        if not hasattr(self, "_edge_lock"):
+            self._edge_lock = asyncio.Lock()
+        async with self._edge_lock:
+            return {"ok": True} if self._has("edge_tts") else await asyncio.to_thread(self.install, "edge")
+
     def install(self, engine: str) -> dict:
         pkg = next((e["pip"] for e in ENGINES if e["id"] == engine), None)
         if not pkg:
@@ -232,6 +239,7 @@ class TTS:
         if engine == "elevenlabs" and scope == "library":
             return await self._eleven_library(q, page)
         if engine == "edge":
+            await self.ensure_edge()
             return await self._edge_list()
         if engine == "piper":
             return await self._piper_list()
@@ -520,6 +528,10 @@ class TTS:
         text = str(text or "").strip()[:2500]
         if not text:
             return {"error": "Rien à dire."}
+        ctx = str(opts.pop("ctx", "") or "") if "ctx" in (opts := dict(opts)) else ""
+        if engine == "edge" and ctx and opts.get("auto_lang", True):      # langue du message entier : « Sure! » reste en anglais
+            from tools.langue_voix import detect
+            opts["lang"] = detect(ctx, (voice or "fr").split("-")[0].lower())
         ck = hashlib.sha1(json.dumps([engine, voice, text, opts], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         hit = self._cache_get(ck)
         if hit:
@@ -549,8 +561,14 @@ class TTS:
     async def _edge(self, text: str, voice: str, o: dict) -> dict:
         try:
             import edge_tts
-        except ImportError:
-            return {"error": "Le moteur Edge n'est pas installé : clique sur « Installer »."}
+        except ImportError:      # première phrase : le petit module (3 Mo) s'installe tout seul
+            r = await self.ensure_edge()
+            if not r.get("ok"):
+                return {"error": "La voix neuronale n'a pas pu s'installer : " + r.get("msg", "")}
+            import edge_tts
+        if o.get("auto_lang", True):
+            from tools.langue_voix import voice_for
+            wanted, voice = voice, voice_for(text, voice, o.get("lang", ""))
         kw = dict(rate=_pct(o.get("rate", 1)), volume=_pct(o.get("volume", 1)),
                   pitch=f"{'+' if int(o.get('pitch_hz', 0)) >= 0 else ''}{int(o.get('pitch_hz', 0))}Hz")
         try:
@@ -566,7 +584,11 @@ class TTS:
                 elif ch.get("type") == "WordBoundary":
                     words.append({"t": ch["offset"] / 1e7, "d": ch["duration"] / 1e7, "w": ch.get("text", "")})
         except Exception as e:
+            if o.get("auto_lang", True) and voice != wanted and "NoAudio" in type(e).__name__:      # cette voix a été retirée : la tienne prend le relais
+                return await self._edge(text, wanted, {**o, "auto_lang": False})
             return {"error": f"Voix Edge indisponible : {e}"}
+        if not audio and o.get("auto_lang", True) and voice != wanted:
+            return await self._edge(text, wanted, {**o, "auto_lang": False})
         if not audio:
             return {"error": "Edge n'a renvoyé aucun son (connexion Internet ?)."}
         return {"audio": base64.b64encode(bytes(audio)).decode(), "mime": "audio/mpeg", "words": words}

@@ -23,6 +23,18 @@ except Exception:  # pragma: no cover
 
 # free : « oui » = offre gratuite permanente (avec limites), « crédits » = crédits offerts, « non » = payant
 PROVIDERS = [
+    # Sans compte ni clé : accès anonyme prévu par ces services (docs.ovhcloud.com « Anonymous », kilo.ai/docs « Anonymous access »)
+    {"id": "auto", "name": "En ligne automatique", "logo": "", "free": "oui", "group": "Sans compte ni clé", "no_key": True, "keyless": True,
+     "base_url": "", "signup": "", "keys": "", "docs": "", "models": ["meilleur"], "free_models": ["meilleur"], "steps": [],
+     "desc": "Prend le meilleur service gratuit disponible : tes clés gratuites d'abord, puis OVHcloud, puis Kilo."},
+    {"id": "ovh", "name": "OVHcloud (Europe)", "logo": "fav:ovhcloud.com", "free": "oui", "group": "Sans compte ni clé", "no_key": True, "keyless": True,
+     "base_url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "signup": "", "keys": "", "docs": "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started",
+     "models": ["gpt-oss-120b", "gpt-oss-20b", "Meta-Llama-3_3-70B-Instruct"], "steps": ["Rien à faire : l'accès est anonyme, avec 2 demandes par minute et par modèle."],
+     "desc": "De grands modèles ouverts hébergés en Europe, sans compte : 2 demandes par minute et par modèle."},
+    {"id": "kilo", "name": "Kilo Gateway", "logo": "fav:kilo.ai", "free": "oui", "group": "Sans compte ni clé", "no_key": True, "keyless": True,
+     "base_url": "https://ai-gateway.kilo.ai/api/v1", "signup": "", "keys": "", "docs": "https://kilo.ai/docs/gateway/authentication",
+     "models": ["kilo-auto/free"], "free_suffix": ":free", "steps": ["Rien à faire : 200 demandes par heure sur les modèles gratuits.", "Ces modèles peuvent garder tes messages pour s'améliorer : évite d'y mettre des informations privées."],
+     "desc": "Choisit un modèle gratuit tout seul, 200 demandes par heure. Les messages peuvent être gardés par le service."},
     {"id": "zai", "name": "Z.ai (GLM)", "logo": "fav:z.ai", "free": "oui", "group": "Gratuits pour commencer",
      "base_url": "https://api.z.ai/api/paas/v4",
      "signup": "https://z.ai/model-api", "keys": "https://z.ai/manage-apikey/apikey-list", "docs": "https://docs.z.ai",
@@ -241,9 +253,72 @@ class ApiModels:
         for p in self.all_providers():
             st = data.get(p["id"], {})
             out.append({**{k: v for k, v in p.items()}, "has_key": bool(st.get("key")) or bool(p.get("no_key")),
-                        "enabled": bool(st.get("enabled")), "tested": st.get("tested"), "test_ok": st.get("test_ok"),
+                        "enabled": self.allowed(p["id"]) if p.get("keyless") else bool(st.get("enabled")), "tested": st.get("tested"), "test_ok": st.get("test_ok"),
                         "models_live": (self._models_cache.get(p["id"]) or (0, None))[1]})
         return out
+
+    # ---------- en ligne automatique (sans clé) ----------
+    def mode(self) -> str:
+        """Ton accord : « tout », « eu » (OVHcloud seulement), « non », ou vide tant que la question n'a pas été posée."""
+        return str(self._load().get("en_ligne") or "")
+
+    def set_mode(self, mode: str) -> str:
+        if mode not in ("tout", "eu", "non", ""):
+            return self.mode()
+        with self._lock:
+            data = self._load()
+            data["en_ligne"] = mode
+            self._save(data)
+        return mode
+
+    def allowed(self, pid: str) -> bool:
+        return self.mode() in (("tout",) if pid == "kilo" else ("tout", "eu"))
+
+    _cool: dict = {}      # « fournisseur:modèle » → heure à partir de laquelle on peut le redemander
+    FREE_FIRST = ("groq", "cerebras", "gemini", "mistral", "openrouter", "zai", "sambanova", "nvidia", "github")
+    _RANK = [r"gpt-oss-120b", r"qwen3\.\d.*(397|235|122)b", r"llama-3[._]3-70b", r"qwen3.*(27|32|30|35)b", r"mistral-small", r"gpt-oss-20b", r"qwen3.*9b", r"llama"]
+    _NOT_CHAT = r"embed|bge|whisper|guard|tts|stable|diffusion|sdxl|-vl|ocr|rerank|coder|moderation"
+
+    async def _chain(self) -> list[tuple[str, str]]:
+        """Dans l'ordre : tes propres clés gratuites (rapides), puis les services sans compte. Jamais une clé payante."""
+        import re
+        st, out = self._load()["providers"], []
+        for pid in self.FREE_FIRST:
+            p, s = self.provider(pid), st.get(pid) or {}
+            if p and p.get("free") == "oui" and s.get("key") and s.get("test_ok") is not False:
+                out += [(pid, m) for m in (p.get("free_models") or [x for x in p["models"] if not p.get("free_suffix") or x.endswith(p["free_suffix"])])[:2]]
+        live = [n for n in await self.list_remote("ovh") if not re.search(self._NOT_CHAT, n, re.I)] or BY_ID["ovh"]["models"]
+        rank = lambda n: next((i for i, r in enumerate(self._RANK) if re.search(r, n, re.I)), 99)  # noqa: E731
+        out += [("ovh", n) for n in sorted(live, key=rank)[:6]]
+        if self.allowed("kilo"):
+            out.append(("kilo", "kilo-auto/free"))
+        return out
+
+    async def _stream_auto(self, messages, options, think, on_thinking):
+        if not self.allowed("auto"):
+            raise RuntimeError("Le mode en ligne automatique n'est pas activé : Modèles → Par API.")
+        errors, now, chain = [], time.time(), await self._chain()
+        ready = [c for c in chain if self._cool.get(":".join(c), 0) <= now] or sorted(chain, key=lambda c: self._cool.get(":".join(c), 0))[:1]
+        for pid, model in ready:
+            started = False
+            try:
+                async for chunk in self.stream(pid, model, messages, options, think, on_thinking):
+                    if chunk:
+                        started = True
+                        self.last_auto = (self.provider(pid)["name"], model)
+                    yield chunk
+                if started:
+                    return
+                errors.append(f"{model} : réponse vide")
+            except (RuntimeError, httpx.HTTPError) as e:
+                if started:
+                    raise RuntimeError(f"La réponse en ligne a été coupée ({e}).") from e
+                errors.append(str(e)[:160] or type(e).__name__)
+            self._cool[f"{pid}:{model}"] = time.time() + 40
+        raise RuntimeError("Aucun service gratuit en ligne ne répond pour l'instant (ils limitent le nombre de demandes). Réessaie dans une minute, "
+                           "ou ajoute une clé gratuite dans Modèles → Par API. " + (errors[-1] if errors else ""))
+
+    last_auto: tuple = ("", "")
 
     # ---------- appels ----------
     def _headers(self, pid: str) -> dict:
@@ -261,8 +336,8 @@ class ApiModels:
 
     async def list_remote(self, pid: str) -> list[str]:
         p = self.provider(pid)
-        if not p:
-            return []
+        if not p or pid == "auto":
+            return list((p or {}).get("models") or [])
         at, cached = self._models_cache.get(pid, (0, None))
         if cached is not None and time.time() - at < 600:
             return cached
@@ -307,7 +382,7 @@ class ApiModels:
             text = ""
             async for chunk in self.stream(pid, model, [{"role": "user", "content": "Réponds juste : OK"}], {"num_predict": 8}):
                 text += chunk
-            ok, msg = True, f"Ça marche : « {text.strip()[:40] or 'OK'} » en {time.time() - t0:.1f} s avec {model}."
+            ok, msg = True, f"Ça marche : « {text.strip()[:40] or 'OK'} » en {time.time() - t0:.1f} s avec {self.last_auto[1] + " (" + self.last_auto[0] + ")" if pid == "auto" else model}."
         except Exception as e:  # noqa: BLE001
             ok, msg = False, str(e)[:300]
         with self._lock:
@@ -336,6 +411,12 @@ class ApiModels:
         p = self.provider(pid)
         if not p:
             raise RuntimeError(f"Fournisseur d'API inconnu : {pid}")
+        if pid == "auto":
+            async for chunk in self._stream_auto(messages, options, think, on_thinking):
+                yield chunk
+            return
+        if p.get("keyless") and not self.allowed(pid):
+            raise RuntimeError(f"{p['name']} : active d'abord le mode en ligne (Modèles → Par API).")
         if not self._key(pid) and not p.get("no_key"):
             raise RuntimeError(f"Pas de clé pour {p['name']} : onglet Modèles → Par API.")
         options = options or {}

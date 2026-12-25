@@ -1,4 +1,4 @@
-"""Installation graphique de NoctysAI (« Installer NoctysAI.bat »).
+"""Installation graphique de NoctysAI (« Setup-NoctysAI »).
 
 Moteur de l'assistant d'installation (outils/assistant_installation.ps1, vraie fenêtre Windows) qui le pilote par
 l'API locale ci-dessous. Lancé seul, il ouvre aussi l'ancienne page (Chrome ou navigateur par défaut, jamais Edge). Étapes :

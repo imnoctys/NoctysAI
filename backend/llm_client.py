@@ -1,11 +1,15 @@
 """Connexion au moteur d'inférence local (Ollama)."""
 import httpx
 import asyncio
+import contextvars
 import json
 import time
 
 
 _NET_ERRORS = tuple(getattr(httpx, n) for n in ("RemoteProtocolError", "ReadError") if hasattr(httpx, n)) or (OSError,)
+
+
+MODEL_OVERRIDE: contextvars.ContextVar = contextvars.ContextVar("noctys_modele", default="")      # modèle propre à une tâche (défis)
 
 
 class _EngineCrash(Exception):
@@ -109,6 +113,8 @@ class LLMClient:
 
     def resolve_model(self, role: str | None = None) -> str:
         role = role or self.active_role
+        if role not in ("vision", "embedding") and MODEL_OVERRIDE.get():
+            return MODEL_OVERRIDE.get()
         return self.models.get(role, self.model)
 
     def set_active_role(self, role: str) -> str:
@@ -168,12 +174,25 @@ class LLMClient:
                 first["content"] = str(first.get("content", "")) + THINK_TAG_HINT
                 messages[0] = first
         split = ThinkSplitter()
-        async for c in self._stream_chat_raw(messages, model, options_override, think, on_thinking, 0):
-            answer, thought = split.feed(c)
-            if thought and on_thinking:
-                await on_thinking(thought)
-            if answer:
-                yield answer
+        written = False
+        try:
+            async for c in self._stream_chat_raw(messages, model, options_override, think, on_thinking, 0):
+                written = written or bool(c)
+                answer, thought = split.feed(c)
+                if thought and on_thinking:
+                    await on_thinking(thought)
+                if answer:
+                    yield answer
+        except RuntimeError as e:
+            # Le moteur local ne peut pas répondre. Dans une conversation (jamais pour un défi ou une tâche de fond), le mode en ligne
+            # prend le relais si tu l'as accepté ; sinon une carte te pose la question.
+            if written or name.startswith("api:") or not on_thinking or not self.online_rescue or MODEL_OVERRIDE.get():
+                raise
+            if not await self.online_rescue(str(e)):
+                raise
+            async for c in self._stream_chat_raw(messages, "api:auto:meilleur", options_override, think, on_thinking, 0):
+                yield c
+            return
         answer, thought = split.flush()
         if thought and on_thinking:
             await on_thinking(thought)
@@ -395,16 +414,21 @@ class LLMClient:
         if not self.ctx_path:
             return
         try:
-            self.ctx_path.write_text(json.dumps({**self.ctx_limit, "_gpu": self.gpu_limit, "_batch": self.batch_limit}),
+            self.ctx_path.write_text(json.dumps({**self.ctx_limit, "_gpu": self.gpu_limit, "_batch": self.batch_limit, "_v": self.app_version, "_t": time.time()}),
                                      encoding="utf-8")
         except OSError:
             pass
+
+    app_version = ""
 
     def load_limits(self):
         try:
             data = json.loads(self.ctx_path.read_text(encoding="utf-8"))
         except Exception:
             return
+        version, at = data.pop("_v", ""), data.pop("_t", 0)
+        if version != self.app_version or time.time() - at > 3 * 86400:
+            return      # une panne passagère ne doit pas brider un modèle pour toujours
         self.gpu_limit = {k: int(v) for k, v in (data.pop("_gpu", None) or {}).items()}
         self.batch_limit = {k: int(v) for k, v in (data.pop("_batch", None) or {}).items()}
         self.ctx_limit = {k: int(v) for k, v in data.items() if isinstance(v, (int, float))}
@@ -430,13 +454,46 @@ class LLMClient:
             pass
         return 0
 
+    online_rescue = None      # (raison) → True si la réponse peut venir d'Internet (branché par main.py)
+    engine_missing = None     # () → True si Ollama n'est pas installé : inutile de l'attendre
+    on_down = None      # relance Ollama quand il ne répond plus du tout (branché par main.py)
+
+    async def wait_up(self, secs: float = 60) -> bool:
+        """Ollama éteint ou en train de redémarrer : on le lance et on l'attend, au lieu d'échouer tout de suite."""
+        t0 = time.time()
+        while time.time() - t0 < secs:
+            if await self.is_reachable():
+                return True
+            if self.on_down:
+                try:
+                    await self.on_down()
+                except Exception:
+                    pass
+            await asyncio.sleep(1)
+        return False
+
     active = 0      # réponses en cours d'écriture : on ne décharge jamais un modèle qui travaille
 
     async def _stream_once(self, payload: dict, model_name: str, on_thinking):
         self.active += 1
         try:
-            async for chunk in self._stream_once_raw(payload, model_name, on_thinking):
-                yield chunk
+            for attempt in range(3):
+                started = False
+                try:
+                    async for chunk in self._stream_once_raw(payload, model_name, on_thinking):
+                        started = True
+                        yield chunk
+                    return
+                except (httpx.ConnectError, httpx.ConnectTimeout, _EngineCrash):
+                    # Moteur éteint ou relancé pendant la demande : ce n'est pas une panne du modèle, on attend et on redemande.
+                    if started or attempt == 2 or await self.is_reachable():
+                        raise
+                    if self.on_recover and attempt == 0:
+                        await self.on_recover("Ollama démarre : ta réponse arrive dès qu'il est prêt…")
+                    if (self.engine_missing and self.engine_missing()) or not await self.wait_up():
+                        raise RuntimeError("Ollama ne démarre pas. Ouvre Contrôle → Cerveau (Ollama) pour le relancer, ou réinstalle-le depuis ollama.com.")
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            raise RuntimeError("La connexion avec Ollama a été coupée. Réessaie dans quelques secondes.") from e
         finally:
             self.active -= 1
             self.last_used = time.time()

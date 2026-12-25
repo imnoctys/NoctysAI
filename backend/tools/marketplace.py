@@ -245,7 +245,7 @@ class Marketplace:
         extra = [a.replace("{workspace}", str(self.workspace)) for a in L.get("args", [])] + extra_args
         cfg_extra = {}
         if L["kind"] in ("npm", "remote") and not shutil.which("npx") and not shutil.which("npx.cmd"):
-            raise ValueError("Node.js est nécessaire (npx introuvable). Relance install.bat avec l'option « Serveurs MCP ».")
+            raise ValueError("Node.js est nécessaire (npx introuvable). Relance Setup-NoctysAI avec l'option « Serveurs MCP ».")
         if L["kind"] == "npm":
             spec = L["id"] + (f"@{L['version']}" if L.get("version") else "")
             cmd, args = "npx", ["-y", spec] + extra

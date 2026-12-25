@@ -1,8 +1,8 @@
 // =====================================================================================================
 // Chambre 3D de l'IA : son personnage vit dans une petite pièce (lit, bureau, fenêtre, pouf, plante, étagère).
 // Quand tu ne lui parles pas, un petit modèle léger (1 à 4 B, sinon des règles) choisit ce qu'elle fait : lire, dormir,
-// travailler à l'ordinateur, regarder dehors, danser… avec émotion et pensée. Quand tu écris, elle vient vers toi.
-// L'IA principale peut aussi agir dans la chambre (outil room_do : « va danser », « fais une sieste »).
+// travailler à l'ordinateur, regarder dehors… avec émotion et pensée. Quand tu écris, elle vient vers toi.
+// L'IA principale peut aussi agir dans la chambre (outil room_do : « fais une sieste », « va lire »).
 // Room.open() : grande fenêtre ; dans la fenêtre du personnage : bouton 🏠 ; double écran : module « Chambre ».
 // =====================================================================================================
 (function () {
@@ -26,15 +26,15 @@
   const ACT = {
     flaner: { spot: () => ["centre", "porte", "fenetre", "plante"][Math.floor(Math.random() * 4)], g: "" },
     regarder_fenetre: { spot: "fenetre", g: "" }, lire: { spot: "pouf", g: "lire" }, ordinateur: { spot: "bureau", g: "ordinateur" },
-    dormir: { spot: "lit", g: "", sleep: true }, s_etirer: { spot: "centre", g: "s_etirer" }, danser: { spot: "centre", g: "danser" },
+    dormir: { spot: "lit", g: "", sleep: true }, s_etirer: { spot: "centre", g: "s_etirer" },
     saluer: { spot: "centre", g: "saluer", face: true }, reflechir: { spot: "centre", g: "reflechir" }, arroser: { spot: "plante", g: "arroser" },
     ranger: { spot: "etagere", g: "ranger" }, s_asseoir_lit: { spot: "bord_lit", g: "" },
   };
   const LABEL = { flaner: "se promène", regarder_fenetre: "regarde par la fenêtre", lire: "lit sur le pouf", ordinateur: "travaille à l'ordinateur",
-    dormir: "fait une sieste", s_etirer: "s'étire", danser: "danse", saluer: "te fait coucou", reflechir: "réfléchit", arroser: "s'occupe de la plante",
+    dormir: "fait une sieste", s_etirer: "s'étire", saluer: "te fait coucou", reflechir: "réfléchit", arroser: "s'occupe de la plante",
     ranger: "range l'étagère", s_asseoir_lit: "se pose sur le lit", toi: "t'écoute", parle: "te répond" };
   const CHIP = { flaner: "Se promener", regarder_fenetre: "Regarder dehors", lire: "Lire", ordinateur: "Ordinateur", dormir: "Sieste", s_etirer: "S'étirer",
-    danser: "Danser", saluer: "Faire coucou", reflechir: "Réfléchir", arroser: "Arroser la plante", ranger: "Ranger", s_asseoir_lit: "S'asseoir sur le lit" };
+    saluer: "Faire coucou", reflechir: "Réfléchir", arroser: "Arroser la plante", ranger: "Ranger", s_asseoir_lit: "S'asseoir sur le lit" };
 
   function rgb(v, fb) {
     const m = String(v || "").trim().match(/^#?([0-9a-f]{6})$/i);
@@ -269,7 +269,7 @@
       if (d < 0.05) { st.path.shift(); if (!st.path.length) { st.pose = "debout"; const f = st.after; st.after = null; f && f(); } }
       else { const sp = Math.min(d, 0.95 * dt); st.x += dx / d * sp; st.z += dz / d * sp; st.pose = "marche"; st.phase += dt * 7.5; st.bob = Math.abs(Math.sin(st.phase)) * 0.025; }
     } else {
-      st.bob = st.gesture === "danser" ? Math.abs(Math.sin(now / 1000 * 4.2)) * 0.05 : 0;
+      st.bob = 0;
       if (st.targetYaw != null) { st.yaw += angDiff(st.yaw, st.targetYaw) * Math.min(1, dt * 5); }
     }
     // humeur sur le personnage (Avatar partagé)
@@ -292,7 +292,7 @@
       st.gesture = a.g; st.sleep = !!a.sleep;
       // Animation importée choisie pour ce geste (Personnage → Animations) : elle remplace le geste dessiné
       try { const roles = JSON.parse(localStorage.getItem("animRoles") || "{}"); const key = roles[a.g] ? a.g : roles[d.action] ? d.action : "";
-        if (key && window.Character) window.Character.play(key, a.g === "danser"); } catch (_) {}
+        if (key && window.Character) window.Character.play(key, false); } catch (_) {}
       if (a.face) st.targetYaw = 0.45;
       if (st.thought && cfg.thoughts) say(st.thought);
       notify();
@@ -678,7 +678,7 @@
     b.appendChild(el("small", "ie-lab", "Lui proposer une activité"));
     const g = el("div", "room-acts");
     Object.keys(ACT).forEach(k => { const x = el("button", "tg-chip" + (st.action === k ? " on" : ""), CHIP[k]); x.type = "button";
-      x.addEventListener("click", () => { st.mode = "libre"; apply({ action: k, emotion: k === "danser" || k === "saluer" ? "joie" : "sourire", duree: 45, source: "toi" }); side(); }); g.appendChild(x); });
+      x.addEventListener("click", () => { st.mode = "libre"; apply({ action: k, emotion: k === "saluer" ? "joie" : "sourire", duree: 45, source: "toi" }); side(); }); g.appendChild(x); });
     b.appendChild(g);
     b.appendChild(el("small", "ie-lab", "Qui décide quand tu ne lui parles pas"));
     const br = el("div", "ie-chips");
@@ -693,7 +693,7 @@
     const rr = el("label", "ie-sl"); const r = el("input"); r.type = "range"; r.min = 0.3; r.max = 3; r.step = 0.1; r.value = cfg.every || 1;
     const o = el("output", "", "×" + (+r.value).toFixed(1)); r.addEventListener("input", () => o.textContent = "×" + (+r.value).toFixed(1)); r.addEventListener("change", () => saveCfg({ every: +r.value }));
     rr.append(el("span", "", "Rythme"), r, o); b.appendChild(rr);
-    b.appendChild(el("p", "hint", "L'IA peut aussi agir ici quand tu lui demandes : « va faire une sieste », « danse ! »."));
+    b.appendChild(el("p", "hint", "L'IA peut aussi agir ici quand tu lui demandes : « va faire une sieste », « arrose ta plante »."));
     b.appendChild(el("p", "hint", "Clique sur un meuble : elle s'en sert (lit, bureau, fauteuil, étagère, plante). Clique sur le sol : elle y va."));
     }
     if (CAT && T === "meubles") {

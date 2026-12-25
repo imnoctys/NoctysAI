@@ -1,5 +1,5 @@
 @echo off
-:: Prepare (ou repare) l'environnement Python du projet. Appele par install.bat, start_all.bat et run.bat.
+:: Prepare (ou repare) l'environnement Python du projet. Appele par Setup-NoctysAI, start_all.bat et run.bat.
 :: Rapide si tout est deja en place : il verifie juste que les bibliotheques s'importent.
 :: Code de sortie 0 = pret, 1 = probleme (le message explique quoi faire).
 setlocal

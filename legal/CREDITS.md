@@ -13,6 +13,10 @@ NoctysAI est un **projet indépendant**. Ce n'est pas un produit d'Anthropic, et
 
 NoctysAI s'appuie sur de nombreux projets libres : Ollama, Python, FastAPI, Uvicorn, uv, Playwright et Chromium, three.js, pywebview, Docker, et les modèles d'IA de leurs auteurs respectifs (Qwen, Gemma, Mistral, DeepSeek, GPT-OSS, et les versions « abliterated » de huihui_ai). La liste complète et leurs licences sont dans « Licences tierces ».
 
+## Personnage de départ
+
+Le personnage 3D livré avec NoctysAI est « VRM1_Constraint_Twist_Sample », © 2022 **pixiv Inc.**, distribué sous la [licence VRM 1.0](https://vrm.dev/licenses/1.0/) qui autorise sa redistribution et son utilisation par tout le monde. Il n'a pas été modifié. L'utiliser pour des contenus haineux ou antisociaux est interdit par ses auteurs. Les autres personnages viennent de leurs créateurs, avec leur propre licence.
+
 ## Licence
 
 Le code de NoctysAI est sous licence MIT.

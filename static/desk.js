@@ -1,5 +1,5 @@
 // ===================================================================================
-// Page du personnage sur le bureau (fenêtre transparente ouverte par outils/compagnon_bureau.py).
+// Page du personnage sur le bureau (fenêtre transparente ouverte par NoctysAI.exe, ou en secours par outils/compagnon_bureau.py).
 // Même personnage, même voix, même mémoire que dans NoctysAI. Tout suit les réglages de la page Compagnon.
 // ===================================================================================
 (function () {
@@ -9,8 +9,11 @@
   document.body.classList.add(MODE);
   const canvas = $("stage"), bubble = $("bubble"), ask = $("ask"), input = $("input"), menu = $("menu"), mic = $("mic"), metrics = $("metrics");
   const api = async (m, u, b) => { try { const r = await fetch(u, { method: m, headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: b ? JSON.stringify(b) : undefined }); return await r.json(); } catch (_) { return {}; } };
-  const py = () => (window.pywebview && window.pywebview.api) || null;
-  let S = {}, STATE = { state: "idle" }, hovered = false, dragging = false, dancing = false;
+  // Fenêtre native (NoctysAI.exe) : elle donne la position des écrans et des fenêtres, la page décide où il va. Sinon : pywebview (secours).
+  const HOST = MODE === "natif" && window.chrome && window.chrome.webview ? window.chrome.webview : null, tell = (o) => HOST && HOST.postMessage(o);
+  const py = () => HOST ? NATIF : (window.pywebview && window.pywebview.api) || null;
+  const NATIF = { drag() { if (!NATIF.on) { NATIF.on = true; tell({ t: "prendre" }); } }, drop() {}, hit() {}, hide() { tell({ t: "cacher", on: 1 }); setTimeout(() => tell({ t: "cacher", on: 0 }), 10 * 60e3); }, quit() { api("POST", "/companion/settings", { key: "general.enabled", value: false }); setTimeout(() => tell({ t: "quitter" }), 400); } };
+  let S = {}, STATE = { state: "idle" }, hovered = false, dragging = false;
 
   // ---------------------------------------------------------------- images par seconde
   const F = { fps: 30, idle: 10, last: performance.now() };
@@ -21,19 +24,20 @@
     const r = await api("GET", "/companion/settings"); if (!r.values) return; S = r.values;
     F.fps = S["general.fps"]; F.idle = S["general.fps_idle"];
     metrics.classList.toggle("on", !!S["general.metrics"]);
+    if (HOST) { if (S["general.enabled"] === false) return tell({ t: "quitter" }); resize(); }
     mic.classList.toggle("on", S["listen.mode"] && S["listen.mode"] !== "off");
   }
   loadSettings(); setInterval(loadSettings, 15000);
 
   // ---------------------------------------------------------------- le personnage
-  // ce que fait son corps : il marche de profil, s'agenouille sur le bord d'une fenêtre, se débat quand on l'attrape, danse…
+  // ce que fait son corps : il marche de profil, s'agenouille sur le bord d'une fenêtre, se débat quand on l'attrape…
   let view = null, phase = 0, phaseT = 0; const BODY = { t: 0 };
   function bodyState() {
     const now = performance.now(), dt = Math.min(0.1, (now - phaseT) / 1000); phaseT = now; const s = STATE.state;
     if (s === "marche") { phase += dt * (5 + (S["move.speed"] || 5) * 0.55); return { pose: "marche", phase, yaw: (STATE.dir < 0 ? -1 : 1) * 1.15, bob: Math.abs(Math.sin(phase)) * 0.02 }; }
     if (s === "assis") return { pose: "assis_sol", yaw: 0.35 }; if (s === "dort") return { pose: "dort", yaw: 0.35 };
     if (s === "tenu" || dragging) return { pose: "tenu" }; if (s === "chute" || s === "saut") return { pose: s };
-    if (dancing) return { pose: "debout", gesture: "danser" }; if (now < BODY.t) return { gesture: BODY.g };
+    if (now < BODY.t) return { gesture: BODY.g };
     return { idle: true };
   }
   const gesture = (g, ms) => { BODY.g = g; BODY.t = performance.now() + ms; };
@@ -42,7 +46,7 @@
   const react = (m, ms) => window.Avatar && window.Avatar.react && window.Avatar.react(m, ms || 2500);
 
   // animations par rôle : une animation importée dont le nom contient le rôle (« marche », « assis »…)
-  const ROLES = { marche: /march|walk/i, assis: /assi|sit/i, chute: /tomb|fall|chute/i, tenu: /tenu|held|hang|pendu/i, danse: /dans|dance/i, dort: /dor|sleep/i, saut: /saut|jump/i, salut: /salu|wave|coucou/i };
+  const ROLES = { marche: /march|walk/i, assis: /assi|sit/i, chute: /tomb|fall|chute/i, tenu: /tenu|held|hang|pendu/i, dort: /dor|sleep/i, saut: /saut|jump/i, salut: /salu|wave|coucou/i };
   let CLIPS = [];
   function loadClips() { window.VRM.clips.list().then(l => { CLIPS = l; }).catch(() => {}); }
   loadClips(); setInterval(loadClips, 60000);
@@ -107,7 +111,7 @@
       else if (m.kind === "emotion" && m.emotion) react(m.emotion.expression, 3500);
     } else if (m.action === "emotion" && m.emotion) react(m.emotion.expression, 3500);
     else if (m.action === "companion_settings") loadSettings();
-    else if (m.action === "avatar_animate") { const rec = CLIPS.find(c => c.name.toLowerCase().includes(String(m.name || "").toLowerCase())); if (rec) clipOf(rec).then(c => window.VRM.play(c, !!m.loop)).catch(() => {}); else { const g = [[/dans/i, "danser"], [/salu|coucou|bonjour/i, "saluer"], [/[ée]tir/i, "s_etirer"], [/r[ée]fl/i, "reflechir"]].find(([rx]) => rx.test(m.name || "")); if (g) gesture(g[1], 6000); } }
+    else if (m.action === "avatar_animate") { const rec = CLIPS.find(c => c.name.toLowerCase().includes(String(m.name || "").toLowerCase())); if (rec) clipOf(rec).then(c => window.VRM.play(c, !!m.loop)).catch(() => {}); else { const g = [[/salu|coucou|bonjour/i, "saluer"], [/[ée]tir/i, "s_etirer"], [/r[ée]fl/i, "reflechir"]].find(([rx]) => rx.test(m.name || "")); if (g) gesture(g[1], 6000); } }
   }
 
   // ---------------------------------------------------------------- souris : attraper, caresser, double-clic, menu
@@ -135,21 +139,19 @@
     if (a === "parler" && window.VoiceMode && window.VoiceMode.start) { try { window.VoiceMode.start(); } catch (_) {} } });
   const MENU = [["💬 Lui parler", () => { ask.classList.add("on"); input.focus(); }], ["🤫 Se taire", () => window.Speech && window.Speech.stop()],
     ["🌙 Ne pas déranger", async () => { await api("POST", "/companion/settings", { key: "talk.dnd", value: !S["talk.dnd"] }); loadSettings(); showBubble(S["talk.dnd"] ? "Je reviens." : "Je me fais discrète.", 2500); }],
-    ["⚙ Réglages", () => window.open("/?tab=companion", "_blank")], ["⛔ Bloquer les actions PC", () => { api("POST", "/pc/stop"); showBubble("Actions bloquées.", 3000); }],
+    ["⚙ Réglages", () => HOST ? api("POST", "/app/show", { tab: "companion" }) : window.open("/?tab=companion", "_blank")], ["⛔ Bloquer les actions PC", () => { api("POST", "/pc/stop"); showBubble("Actions bloquées.", 3000); }],
     ["🙈 Cacher", () => py() && py().hide()], ["✕ Quitter", () => py() && py().quit()]];
   MENU.forEach(([t, fn]) => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = t; b.onclick = () => { menu.classList.remove("on"); fn(); }; menu.appendChild(b); });
   document.addEventListener("contextmenu", (e) => { e.preventDefault(); if (menu.contains(e.target)) return; menu.classList.toggle("on"); if (menu.classList.contains("on")) menu.querySelector("button").focus(); }, true);
   addEventListener("keydown", (e) => { if (e.key === "Escape") { menu.classList.remove("on"); ask.classList.remove("on"); } });
   document.addEventListener("pointerdown", (e) => { if (e.button === 0 && !menu.contains(e.target)) menu.classList.remove("on"); });
 
-  // ---------------------------------------------------------------- musique : danse et anecdotes
+  // ---------------------------------------------------------------- musique : anecdotes
   let lastKey = "", lastFact = 0;
   async function music() {
     if (!S["music.detect"]) return;
     const n = await api("GET", "/music/now");
     const playing = !!(n && n.playing);
-    if (playing && S["music.dance"] && STATE.state !== "chute" && STATE.state !== "tenu") { if (!dancing) { dancing = true; playRole("danse", true); react("joie", 3000); } }
-    else if (dancing) { dancing = false; stopClip(); }
     if (!playing || n.key === lastKey) return;
     const fresh = lastKey !== ""; lastKey = n.key;
     const f = S["music.facts"]; if (!fresh || f === "jamais" || S["talk.dnd"]) return;
@@ -161,6 +163,25 @@
     if (r.fact) { lastFact = Date.now(); showBubble(r.fact); speak(r.fact); }
   }
   setInterval(music, 10000);
+
+  // ---------------------------------------------------------------- vie dans la fenêtre native
+  let W = null, brain = null, dpi = 1, size = [0, 0], sent = "", lastT = performance.now(), gameHidden = false, lastCtx = 0;
+  function resize() { const k = Math.max(0.4, Math.min(2.5, (S["general.size"] || 100) / 100)) * dpi, w = Math.round(300 * k), h = Math.round(420 * k); if (w === size[0] && h === size[1]) return; size = [w, h]; tell({ t: "taille", w, h }); zone(); }
+  // seule la zone du personnage prend les clics ; quand une bulle, un menu ou la saisie est ouvert, toute la fenêtre
+  let zoneKey = ""; function zone() { const all = menu.classList.contains("on") || ask.classList.contains("on") || !!bubble.querySelector("button") && bubble.classList.contains("on"), key = all + ":" + size; if (key === zoneKey) return; zoneKey = key; tell({ t: "zone", x: 250, y: 60, w: 500, h: 930, tout: all ? 1 : 0 }); }
+  if (HOST) {
+    HOST.addEventListener("message", (e) => { const m = e.data || {};
+      if (m.t === "monde") { W = m; if (!brain) { const p = W.ecrans.find(x => x[8]) || W.ecrans[0]; if (p) brain = DeskBrain.Brain(p[6] - 260 * dpi, p[7]); }
+        const game = !!m.jeu && S["game.hide"] !== false; if (game !== gameHidden) { gameHidden = game; tell({ t: "cacher", on: game ? 1 : 0 }); }
+        if (Date.now() - lastCtx > 2500) { lastCtx = Date.now(); api("POST", "/companion/context", { app: m.app, game: !!m.jeu }); } }
+      else if (m.t === "dpi") { dpi = m.k || 1; size = [0, 0]; resize(); }
+      else if (m.t === "lache") { NATIF.on = false; if (brain) { brain.x = m.x + size[0] / 2; brain.y = m.y + size[1] * 0.97; brain.on = null; brain.vy = 0; brain.state = "chute"; } if (dragging) { dragging = false; down = null; canvas.classList.remove("grab"); react("surprise", 900); stopClip(); } api("POST", "/mood/event", { kind: "grab" }); } });
+    const live = () => { const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now; zone();
+      if (brain && W && size[0] && !NATIF.on && !gameHidden) { const o = brain.step(dt, W, S), x = Math.round(o.x - size[0] / 2), y = Math.round(o.y - size[1] * 0.97), k = x + "," + y; if (k !== sent) { sent = k; tell({ t: "pos", x, y }); } if (o.state !== STATE.state || o.dir !== STATE.dir) window.Desk.state(o); }
+      requestAnimationFrame(live); };
+    requestAnimationFrame(live);
+    dbl: { const f = () => tell({ t: "clavier" }); canvas.addEventListener("dblclick", f); input.addEventListener("pointerdown", f); menu.addEventListener("click", () => setTimeout(() => ask.classList.contains("on") && f(), 30)); }
+  }
 
   // ---------------------------------------------------------------- mesures
   let frames = 0, t0 = performance.now();

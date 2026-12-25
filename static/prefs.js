@@ -200,6 +200,16 @@
   // ---------- Fenêtre « Nouveautés » ----------
   // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "1.8",
+    ["🪟", "Une vraie application Windows", "La fenêtre appartient maintenant à NoctysAI.exe, avec sa propre icône près de l'horloge. L'écran d'ouverture laisse la place à l'interface dès qu'elle est prête."],
+    ["🧍", "Personnage du bureau refait", "Vraiment transparent, il marche sur la barre des tâches, s'assoit en haut de tes fenêtres, saute, change d'écran et se laisse attraper. Les danses sont supprimées."],
+    ["✨", "Un personnage dès le départ", "Un personnage 3D complet est livré avec NoctysAI : gestes, expressions, lèvres et décor. Le tien reste choisi si tu en avais un."],
+    ["🗣", "Une voix qui parle 35 langues", "Elle s'installe toute seule et reconnaît la langue de chaque phrase pour prendre une voix native."],
+    ["🌐", "Réponse en ligne automatique, sans clé", "Si le moteur de ton PC ne peut pas répondre, un service gratuit prend le relais. NoctysAI te demande ton accord une fois. À régler dans Modèles, Par API."],
+    ["🏆", "Défis refaits", "45 défis, un classement par modèle, la réponse de l'IA et la raison de chaque échec. Une panne du moteur ne compte plus comme une erreur."],
+    ["🔌", "« All connection attempts failed » réglé", "NoctysAI relance Ollama et attend qu'il soit prêt. Ollama tourne en arrière-plan, sans fenêtre."],
+    ["💬", "Menus et messages lisibles", "Fonds opaques partout. Les messages s'affichent en haut, regroupés, et le personnage ne les cache plus."],
+    ["🧹", "Fini les installateurs .bat", "Setup-NoctysAI.exe installe, répare et met à jour, même quand NoctysAI est ouverte."],
     "1.7",
     ["🚪", "NoctysAI s'ouvre à nouveau", "La 1.6 s'arrêtait dès le démarrage à cause d'une erreur dans son lanceur. C'est corrigé, et si une panne arrive un jour, l'écran d'ouverture te dit laquelle au lieu de disparaître."],
     ["🐈‍⬛", "Setup fluide", "Le chat est redessiné à la vitesse de ton écran (60, 144 Hz ou plus)."],

@@ -42,6 +42,7 @@
   async function loadEffective() {
     EFF = await api("GET", "/companion/settings");
     if (EFF.values) FPS.fps = EFF.values["general.fps"], FPS.idle = EFF.values["general.fps_idle"], FPS.auto = EFF.values["general.auto_fps"];
+    if (EFF.values) document.querySelectorAll('.cp-desk input, .cp-row[data-key="general.enabled"] input[type="checkbox"]').forEach(i => { i.checked = !!EFF.values["general.enabled"]; });      // les deux interrupteurs disent toujours la même chose
     return EFF;
   }
 
@@ -191,7 +192,7 @@
     const paint = () => {
       body.innerHTML = "";
       const top = el("div", "cp-top");
-      const q = el("input", "cp-input cp-search"); q.type = "search"; q.placeholder = "Chercher un réglage (danse, ips, voix, Discord…)"; q.value = QUERY; q.setAttribute("aria-label", "Chercher un réglage");
+      const q = el("input", "cp-input cp-search"); q.type = "search"; q.placeholder = "Chercher un réglage (taille, ips, voix, Discord…)"; q.value = QUERY; q.setAttribute("aria-label", "Chercher un réglage");
       q.addEventListener("input", () => { QUERY = q.value; paintList(); });
       top.append(levelBar(paint), q); body.appendChild(top);
       const jump = el("div", "cp-jump"); SCHEMA.sections.forEach(s => jump.appendChild(btn(s.icon + " " + s.title, "cp-jl", () => document.getElementById("cp-sec-" + s.id)?.scrollIntoView({ behavior: "smooth", block: "start" }))));
@@ -538,7 +539,7 @@
         const g = el("div", "cp-choices"); const curK = !eff["actions.enabled"] ? "aucune" : Object.keys(ACTION_PRESETS).find(k => Object.entries(ACTION_PRESETS[k].v).every(([kk, vv]) => eff[kk] === vv)) || "";
         Object.entries(ACTION_PRESETS).forEach(([k, p]) => { const b = btn("", "cp-choice" + (curK === k ? " on" : ""), async () => { await api("POST", "/companion/settings", { values: p.v, level: "global" }); render(); }); b.append(el("b", "", p.label), el("small", "", p.desc)); g.appendChild(b); });
         c.appendChild(g); nav(c); }
-      else { const c = card("Sur ton bureau", "Le personnage peut sortir de NoctysAI et vivre sur ton bureau (Compagnon.bat ou l'application de bureau).");
+      else { const c = card("Sur ton bureau", "Le personnage peut sortir de NoctysAI et vivre sur ton bureau (clic droit sur lui pour son menu).");
         const r = el("div", "cp-row"); r.append((() => { const l = el("div", "cp-lab"); l.appendChild(el("b", "", "Personnage sur le bureau")); return l; })());
         const sw = el("label", "cp-switch"); const ii = el("input"); ii.type = "checkbox"; ii.checked = !!eff["general.enabled"]; ii.addEventListener("change", () => set("general.enabled", ii.checked)); sw.append(ii, el("span", "cp-sw")); r.appendChild(sw); c.appendChild(r);
         c.appendChild(row(SCHEMA.sections[0].items.find(x => x.key === "general.fps"), () => {}));

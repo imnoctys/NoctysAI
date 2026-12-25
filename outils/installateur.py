@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Installateur plein écran de NoctysAI.
 
-Lancé par install.bat (via outils/installer.ps1, qui s'assure d'abord que Python est là).
+Lancé par Setup-NoctysAI (via outils/installer.ps1, qui s'assure d'abord que Python est là).
 Uniquement la bibliothèque standard de Python : rien à installer pour l'afficher.
 
 Chaque barre avance avec le vrai travail :
@@ -48,8 +48,8 @@ WORDS = {
     "done_title": "Tout est prêt.",
     "done_msg": "Ton IA est installée. Pour la lancer plus tard : l'icône « NoctysAI » du bureau.",
     "fail_title": "Il reste un problème.",
-    "fail_msg": "Corrige ce qui est en rouge puis relance install.bat : ce qui est déjà fait ne sera pas refait.",
-    "hint": "Ctrl+C pour interrompre. Relancer install.bat reprend là où ça s'est arrêté.",
+    "fail_msg": "Corrige ce qui est en rouge puis relance Setup-NoctysAI : ce qui est déjà fait ne sera pas refait.",
+    "hint": "Ctrl+C pour interrompre. Relancer Setup-NoctysAI reprend là où ça s'est arrêté.",
     "window": "Installation de NoctysAI",
     "recap_ok": "NoctysAI : installation terminée",
     "recap_fail": "NoctysAI : installation incomplète",
@@ -1339,6 +1339,12 @@ def _components_module():
     return py_components
 
 
+def _ollama_module():
+    sys.path.insert(0, str(ROOT / "backend"))
+    from tools import ollama_run
+    return ollama_run
+
+
 def _tier_module():
     sys.path.insert(0, str(ROOT / "backend"))
     from tools import machine_tier
@@ -1742,13 +1748,9 @@ class Installer:
             capture(["taskkill", "/F", "/IM", "ollama app.exe"])
             capture(["taskkill", "/F", "/IM", "ollama.exe"])
             time.sleep(2)
-            tray = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
+            _ollama_module().restarted()
             try:
-                if tray.exists():
-                    subprocess.Popen([str(tray)], creationflags=0x00000008)  # DETACHED_PROCESS
-                elif which("ollama"):
-                    subprocess.Popen(["ollama", "serve"], creationflags=0x08000000 | 0x00000008,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                _ollama_module().start()      # le moteur seul, sans la fenêtre d'Ollama
             except OSError as exc:
                 log(f"démarrage d'Ollama : {exc}")
         elif not http_json("/api/version") and which("ollama"):
@@ -1764,7 +1766,7 @@ class Installer:
             s.progress(frac=1.0)
             s.end("ok", "flash attention et cache q8_0 activés, Ollama prêt")
         else:
-            s.end("fail", "Ollama ne répond pas : ouvre-le depuis le menu Démarrer puis relance install.bat")
+            s.end("fail", "Ollama ne répond pas : ouvre-le depuis le menu Démarrer puis relance Setup-NoctysAI")
 
     # ---------- 8 et 9 ----------
     def step_model(self, key, name, label):
@@ -1799,7 +1801,7 @@ class Installer:
                     if not wait_ollama(20):
                         continue
         if last_exc is not None:
-            return s.end("fail", f"téléchargement échoué : {last_exc} (relance install.bat : il reprend où il s'est arrêté)")
+            return s.end("fail", f"téléchargement échoué : {last_exc} (relance Setup-NoctysAI : il reprend où il s'est arrêté)")
         s.progress(frac=1.0)
         total = sum(t for _, t in layers.values())
         s.end("ok", f"{name} téléchargé ({size(total)})")
@@ -2446,7 +2448,7 @@ def build_menu(mach: dict, installed: set) -> Menu:
          "sel": next((k for k, it in enumerate(data_items) if it["id"] == prev.get("data_dir", "")), 0),
          "help": "Où ranger tes données (mémoire, conversations, workspace…) et tes modèles. Le code reste ici."},
         {"id": "options", "title": "Options", "kind": "multi", "items": opt_items, "sel": 0,
-         "help": "Espace pour cocher ou décocher. Tout peut s'ajouter plus tard en relançant install.bat."},
+         "help": "Espace pour cocher ou décocher. Tout peut s'ajouter plus tard en relançant Setup-NoctysAI."},
         {"id": "langages", "title": "Langages", "kind": "multi", "items": lang_items, "sel": 0,
          "help": "Langages de programmation de la sandbox (Espace pour cocher). Modifiable à tout moment : "
                  "Extensions → Langages."},
@@ -2606,10 +2608,10 @@ def recap(state, color, interrupted=False):
         print(f"  {c(STATUS_COLOR[st.status])}{G[st.status]}{reset} {c(MUTED)}{st.title:<28}{reset} {st.detail}")
     print()
     if interrupted:
-        print(f"  {c(AMBER)}Installation interrompue. Relance install.bat pour reprendre là où elle s'est arrêtée")
+        print(f"  {c(AMBER)}Installation interrompue. Relance Setup-NoctysAI pour reprendre là où elle s'est arrêtée")
         print(f"  (un téléchargement de modèle commencé reprend aussi, sans repartir de zéro).{reset}")
     elif state.critical:
-        print(f"  {c(RED)}Corrige ce qui est en rouge puis relance install.bat : ce qui est fait ne sera pas refait.{reset}")
+        print(f"  {c(RED)}Corrige ce qui est en rouge puis relance Setup-NoctysAI : ce qui est fait ne sera pas refait.{reset}")
         print(f"  {c(DIM)}Journal détaillé : {LOG_PATH}{reset}")
     else:
         print(f"  {c(GREEN)}Pour lancer ton IA : double-clique sur l'icône « NoctysAI » du bureau.{reset}")

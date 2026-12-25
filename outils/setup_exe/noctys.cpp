@@ -5,6 +5,7 @@
 // Fenêtre dessinée avec GDI+ et GDI, sans dépendance. Compilé avec Zig : voir outils/fabriquer_setup.py.
 #include "travail.h"
 #include "chat.h"
+#include "fenetre.h"
 using namespace Gdiplus;
 
 HANDLE g_job; volatile bool g_cancel; Shared g; HWND g_wnd; Choice C; Zip g_zip; int g_port; string g_token;
@@ -132,6 +133,21 @@ static bool CatStep(float dt) {      // vrai si le dessin a changé
 static void DrawLeft() {
     SolidBrush b(GC(NIGHT)); G->FillRectangle(&b, 0.f, 0.f, (REAL)LW * S, (REAL)HH * S); DrawCat(LW / 2.f, 252, 272);
     Text(L"NoctysAI", 32, HH - 74.f, 200, 17, 600, RGB(255, 255, 255), DT_SINGLELINE); Text(L"Version " + (mode == UNINSTALL ? relOld : relNew) + L". Créé avec Claude, prompté par imnoctys.", 32, HH - 48.f, 300, 12, 400, RGB(150, 150, 160), DT_SINGLELINE);
+}
+
+// ---------------------------------------------------------------- ouverture
+static DWORD WINAPI OldLaunch(void *p) { return LaunchThread(p); }      // secours : fenêtre Python, ou navigateur
+static DWORD WINAPI NativeLaunch(void *) {
+    { Lock l; g.phase = RUNNING; g.indet = true; g.label = L"Ouverture"; g.log = C.dir + L"\\logs\\app.log"; } Ping(); g_root = C.dir;
+    string cfg = ReadAll(C.dir + L"\\config.yaml"); size_t k = cfg.find("\n  port:"); if (k != string::npos) { int v = atoi(cfg.c_str() + k + 8); if (v > 0) g_web = v; }
+    if (!LoadWebView(C.dir)) return LaunchThread(nullptr);
+    DWORD pid = 0; if (!StartApp(C.dir, &pid, &g_helper, L" --hote " + std::to_wstring(GetCurrentProcessId()))) { Finish(FAILED, L"Le programme n'a pas pu démarrer. Relance le Setup pour réparer NoctysAI."); return 0; }
+    string o; for (int i = 0; i < 1800; i++) {
+        if (HttpLocal(g_web, "GET", "/health", "", o) == 200 && o.find("\"routes\"") != string::npos) { PostMessageW(g_wnd, READY, 2, 0); return 0; }
+        if (WaitForSingleObject(g_helper, 100) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(g_helper, &c); if (c) { wstring why = LastError(C.dir + L"\\logs\\app.log"); Finish(FAILED, L"NoctysAI s'est arrêtée au démarrage (code " + std::to_wstring(c) + L"). " + (why.empty() ? L"Relance le Setup pour la réparer." : why)); return 0; } }
+        if (i == 60) Say(L"Encore un instant"); if (i == 200) Say(L"Le premier lancement est plus long");
+    }
+    Finish(FAILED, L"Le serveur de NoctysAI ne répond pas après trois minutes. Ouvre le journal : il dit ce qui bloque."); return 0;
 }
 
 // ---------------------------------------------------------------- pages
@@ -384,7 +400,10 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_CLOSE:
         if (page == WORK) { if (mode == INSTALL) Ask(2, L"Quitter l'installation ?", L"Elle s'arrêtera. Ce qui est déjà téléchargé est gardé.", L"Quitter", L"Continuer"); else Ask(0, L"Encore quelques secondes", L"Fermer maintenant laisserait NoctysAI dans un état incomplet.", L"", L"D'accord"); dlg.act = mode == INSTALL ? 2 : 9; return 0; }
         DestroyWindow(w); return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case READY:      // 2 : le serveur répond, on ouvre l'interface. 1 : elle est affichée. 0 : WebView2 a échoué, fenêtre de secours
+        if (a == 2) { if (!AppOpen(w)) PostMessageW(w, READY, 0, 0); } else if (a == 1) DestroyWindow(w); else { if (g_app) { SetWindowLongPtrW(g_app, GWLP_USERDATA, 0); DestroyWindow(g_app); g_app = nullptr; } if (g_helper) { TerminateProcess(g_helper, 0); g_helper = nullptr; } CloseHandle(CreateThread(nullptr, 0, OldLaunch, nullptr, 0, nullptr)); }
+        return 0;
+    case WM_DESTROY: if (!g_shown) PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, m, a, b);
 }
@@ -393,13 +412,15 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     int argc; LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc); wstring arg = argc > 1 ? Lower(argv[1]) : L""; if (arg == L"/essai") return 0;
     SetEnvironmentVariableW(L"PSModulePath", nullptr);      // hérité de PowerShell 7, il prive powershell.exe de ses propres commandes (Get-FileHash)
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); InitializeCriticalSection(&g.cs); WSADATA ws; WSAStartup(MAKEWORD(2, 2), &ws); wstring self = SelfPath(), here = Parent(self);
+    if (arg == L"/compagnon") { if (argc > 2) g_web = _wtoi(argv[2]); ULONG_PTR gx; GdiplusStartupInput gi; GdiplusStartup(&gx, &gi, nullptr); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); return DeskMain(hi, here); }
+    if (arg == L"/reprise") { Sleep(2000); arg = L""; }
     if (arg == L"/identite") { for (auto &d : {Known(FOLDERID_Desktop), Env(L"USERPROFILE") + L"\\Desktop", Known(FOLDERID_Programs), Known(FOLDERID_Startup)}) StampLink(d + L"\\NoctysAI.lnk"); return 0; }
     hasPayload = Payload();
     if (arg == L"/desinstaller") {      // travaille depuis une copie temporaire : le dossier d'origine peut être supprimé en entier
         wstring root = Env(L"NOCTYS_DESINSTALLER"); if (root.empty()) { wstring t = LogDir() + L"\\Desinstaller-NoctysAI.exe"; if (!CopyFileW(self.c_str(), t.c_str(), FALSE)) return 1; SetEnvironmentVariableW(L"NOCTYS_DESINSTALLER", here.c_str()); SetCurrentDirectoryW(LogDir().c_str()); HANDLE p = Spawn(L"\"" + t + L"\" /desinstaller", LogDir()); if (p) CloseHandle(p); return p ? 0 : 1; }
         SetEnvironmentVariableW(L"NOCTYS_DESINSTALLER", nullptr); C.dir = root; mode = UNINSTALL; if (!IsNoctys(root)) { MessageBoxW(nullptr, L"NoctysAI est introuvable : elle a peut-être déjà été supprimée.", L"NoctysAI", MB_ICONINFORMATION); return 1; } relOld = W(Trim(ReadAll(root + L"\\RELEASE")));
     } else if (!hasPayload && arg != L"/installer" && IsInstalled(here)) {
-        mode = LAUNCH; C.dir = here; HWND h = AppWindow(false); if (h) { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0; } WW = 420; HH = 320;
+        mode = LAUNCH; C.dir = here; HWND n = FindWindowW(L"NoctysApp", nullptr); if (n) { Front(n); return 0; } HWND h = AppWindow(false); if (h) { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0; } WW = 420; HH = 320;
     } else if (!hasPayload && !IsNoctys(here)) { MessageBoxW(nullptr, L"Ce Setup est incomplet. Télécharge-le à nouveau sur github.com/imnoctys/NoctysAI.", L"NoctysAI", MB_ICONERROR); return 1; }
     CreateMutexW(nullptr, FALSE, mode == LAUNCH ? L"NoctysAI.Lanceur" : L"NoctysAI.Setup"); if (GetLastError() == ERROR_ALREADY_EXISTS) { HWND o = FindWindowW(L"NoctysSetup", nullptr); if (o) { ShowWindow(o, SW_RESTORE); SetForegroundWindow(o); } return 0; }
     DeleteFileW((LogDir() + L"\\assistant.log").c_str()); g_job = CreateJobObjectW(nullptr, nullptr);
@@ -421,7 +442,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     g_wnd = CreateWindowExW(WS_EX_APPWINDOW, L"NoctysSetup", mode == LAUNCH ? L"Ouverture de NoctysAI" : mode == UNINSTALL ? L"Désinstallation de NoctysAI" : L"Installation de NoctysAI", WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         (mi.rcWork.left + mi.rcWork.right - pw) / 2, (mi.rcWork.top + mi.rcWork.bottom - ph) / 2, pw, ph, nullptr, nullptr, hi, nullptr);
     int round = 2; DwmSetWindowAttribute(g_wnd, 33, &round, 4); COLORREF none = 0xFFFFFFFE; DwmSetWindowAttribute(g_wnd, 34, &none, 4); SetWindowPos(g_wnd, nullptr, 0, 0, pw, ph, SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
-    if (mode == LAUNCH) CloseHandle(CreateThread(nullptr, 0, LaunchThread, nullptr, 0, nullptr));
+    if (mode == LAUNCH) CloseHandle(CreateThread(nullptr, 0, NativeLaunch, nullptr, 0, nullptr));
     ShowWindow(g_wnd, SW_SHOW); SetForegroundWindow(g_wnd); lastFrame = Now();
     // Une image par rafraîchissement de l'écran (60, 144, 240 Hz) : DwmFlush attend la fin de la composition en cours.
     if (HMODULE mm = LoadLibraryW(L"winmm.dll")) if (auto f = (UINT (WINAPI *)(UINT))(void *)GetProcAddress(mm, "timeBeginPeriod")) f(1);
@@ -429,6 +450,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     HANDLE wt = CreateWaitableTimerExW(nullptr, nullptr, 2, TIMER_ALL_ACCESS); if (!wt) wt = CreateWaitableTimerW(nullptr, FALSE, nullptr);      // 2 : haute précision (Windows 10 1803 et plus)
     MSG m; bool run = true; double t0 = Now(); while (run) {
         while (run && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) run = false; else { TranslateMessage(&m); DispatchMessageW(&m); } } if (!run) break;
+        if (!IsWindow(g_wnd)) { while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); } break; }      // l'écran d'ouverture a laissé la place à la fenêtre
         if (IsIconic(g_wnd)) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); Frame(); continue; }
         double start = Now(); Frame(); double used = Now() - start;
         if (used > .012 && frames > 20) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 16, QS_ALLINPUT); continue; }      // PC lent : une image sur deux, le processeur reste à l'installation

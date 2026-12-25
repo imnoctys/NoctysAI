@@ -33,6 +33,26 @@ CLEAN_DIRS = ("backend/", "static/", "outils/", "sandbox/", "vm_sandbox/", "lega
 STEPS = [("verif", "Vérification"), ("plan", "Comparaison"), ("libs", "Bibliothèques"), ("sauvegarde", "Sauvegarde"),
          ("copie", "Nouveau code"), ("redemarrage", "Redémarrage")]
 
+# fichiers de la racine qui n'existent plus (la racine n'est pas nettoyée toute seule : tu peux y avoir mis des choses)
+RETIRED = ("Installer NoctysAI.bat", "install.bat", "Compagnon.bat")
+
+
+def replace_file(tmp: Path, dest: Path) -> None:
+    """Remplace un fichier, même NoctysAI.exe pendant qu'il tourne : Windows refuse d'écraser un programme ouvert, mais pas
+    de le renommer. L'ancien (NoctysAI.ancien-*.exe) est supprimé à la prochaine mise à jour."""
+    if dest.suffix.lower() == ".exe" and dest.exists():
+        for old in dest.parent.glob(dest.stem + ".ancien-*.exe"):
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        try:
+            os.replace(tmp, dest)
+            return
+        except PermissionError:
+            os.replace(dest, dest.with_name(f"{dest.stem}.ancien-{time.strftime('%H%M%S')}.exe"))
+    os.replace(tmp, dest)
+
 
 def preserved(rel: str) -> bool:
     parts = rel.split("/")
@@ -155,7 +175,7 @@ class FastUpdater:
             if i % 40 == 0:
                 self.state.update(pct=int(i * 100 / max(1, len(entries))), label=f"Comparaison : {rel}")
         incoming = {rel for _, rel in entries}
-        removed = []
+        removed = [r for r in RETIRED if (self.root / r).is_file() and r not in incoming]
         for d in CLEAN_DIRS:
             base = self.root / d
             if base.is_dir():
@@ -232,7 +252,7 @@ class FastUpdater:
                 tmp.write_bytes(z.read(n))
                 for attempt in range(5):   # fichier ouvert un instant par l'antivirus ou l'indexation
                     try:
-                        os.replace(tmp, dest)
+                        replace_file(tmp, dest)
                         break
                     except PermissionError:
                         if attempt == 4:
@@ -289,7 +309,7 @@ def restore(root: Path, backup: Path) -> int:
             dest.parent.mkdir(parents=True, exist_ok=True)
             tmp = dest.with_name(dest.name + ".tmp-maj")
             tmp.write_bytes(bz.read(name))
-            os.replace(tmp, dest)
+            replace_file(tmp, dest)
             n += 1
         for rel in new_files:
             try:

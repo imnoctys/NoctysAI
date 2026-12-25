@@ -225,6 +225,7 @@ llm.presets = {"qwen3.8": {"temperature": 1.0, "top_p": 0.95, "top_k": 20},
                **(CONFIG["model"].get("presets") or {})}
 # Mémoire de travail réduite après un plantage du moteur (mémoire insuffisante) : gardée d'un lancement à l'autre
 llm.ctx_path = DATA / "memory" / "contexte_modeles.json"
+llm.app_version = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else ""
 llm.load_limits()
 change_history = ChangeHistory(str(DATA / "memory" / "historique"), str(DATA / CONFIG["workspace_dir"]))
 file_tools = FileTools(str(DATA / CONFIG["workspace_dir"]), history=change_history)
@@ -351,6 +352,32 @@ agent.config_get = _config_get
 async def _llm_recover(text: str):
     await autonomous_runner._broadcast({"type": "ui_event", "action": "toast", "text": text, "kind": ""})
 llm.on_recover = _llm_recover
+
+
+async def _llm_down():
+    from tools import ollama_run
+    await asyncio.to_thread(ollama_run.start)
+llm.on_down = _llm_down
+
+
+def _engine_missing() -> bool:
+    from tools import ollama_run
+    return not ollama_run.exe()
+llm.engine_missing = _engine_missing
+
+
+async def _online_rescue(reason: str) -> bool:
+    """Le moteur local ne répond pas : la réponse peut-elle venir d'un service gratuit en ligne ?"""
+    if getattr(llm, "offline_check", None) and llm.offline_check():
+        return False
+    mode = api_models.mode()
+    if mode in ("tout", "eu"):
+        await _llm_recover("Le moteur de ton PC ne répond pas : je réponds en ligne pour cette fois.")
+        return True
+    if not mode:
+        await autonomous_runner._broadcast({"type": "ui_event", "action": "cloud_ask", "reason": reason[:300]})
+    return False
+llm.online_rescue = _online_rescue
 user_actions.broadcast = autonomous_runner._broadcast  # cartes « à toi de jouer » dans toutes les fenêtres
 system_monitor = SystemMonitor(ROOT, DATA / "memory" / "systeme.json", CONFIG["model"].get("ollama_url", "http://127.0.0.1:11434"))
 agent.system = system_monitor
@@ -2818,35 +2845,21 @@ agent.challenges = challenges
 
 
 async def _challenge_model(avoid: str = "") -> tuple[str, str]:
-    """Défis : un modèle qui laisse de la marge sur la carte graphique. Le modèle de la conversation peut être
-    trop gros (ex. 27B en 3 bits = 14 Go sur une carte de 16 Go) : avec le contexte et les outils, le moteur plante."""
+    """Modèle des défis : celui que tu as choisi, sinon celui de la conversation. Après une vraie panne (avoid), un plus léger."""
     try:
-        installed = await llm.list_models()
+        sizes = {x["name"]: float(x.get("size_gb") or 0) for x in await llm.list_models()}
     except Exception:
         return "", ""
-    sizes = {x["name"]: float(x.get("size_gb") or 0) for x in installed}
-    names = [n for n in sizes if "embed" not in n.lower() and sizes[n] > 0]
-    choice = str(_config_get("challenges.model", "auto") or "auto")
-    if choice != "auto" and choice in sizes and choice != avoid:
-        return choice, ""
-    m = await asyncio.to_thread(_machine_cached)
-    vram = float(m.get("vram_gb") or 0)
-    limit = vram * 0.62 if vram else 7.0
-    if avoid:
-        limit = min(limit, max(1.0, sizes.get(avoid, limit) - 1.5))
-    cur = llm.resolve_model()
-    if not avoid and sizes.get(cur, 99) <= limit:
-        return cur, ""
-    fits = sorted((n for n in names if 1.5 <= sizes[n] <= limit and n != avoid), key=lambda n: -sizes[n])
-    star = [n for n in fits if n.split(":")[0] in ("noctysia", "noctysiafastuncensored") and ("uncensored-9b" in n or "fast" in n)]
-    pick = (star or fits or sorted((n for n in names if n != avoid), key=lambda n: sizes[n]))[:1]
-    if not pick:
+    if not avoid:
+        choice = str(_config_get("challenges.model", "auto") or "auto")
+        if choice in sizes or choice.startswith("api:"):
+            return choice, ""
+        fast = (await model_for_mode("rapide"))[0]
+        return (fast if fast in sizes else llm.resolve_model()), ""
+    lighter = sorted((n for n in sizes if "embed" not in n.lower() and 1.5 <= sizes[n] < sizes.get(avoid, 99) - 1), key=lambda n: -sizes[n])
+    if not lighter:
         return "", ""
-    pick = pick[0]
-    big = avoid or cur
-    why = (f"« {big} » ({sizes.get(big, 0):g} Go) est trop lourd pour ta carte ({vram:g} Go) pendant les défis : "
-           f"ils continuent avec « {pick} » ({sizes[pick]:g} Go), plus rapide et sans plantage.") if pick != cur else ""
-    return pick, why
+    return lighter[0], f"« {avoid} » s'est arrêté : les défis continuent avec « {lighter[0]} »."
 
 
 challenges.pick_model = _challenge_model
@@ -3698,6 +3711,7 @@ async def chat_ws(websocket: WebSocket):
                 continue
 
             _touch_activity()
+            challenges.interrupt()      # tu passes avant les défis : celui en cours s'arrête et reprendra après
             turn["t0"] = time.time()
             if challenges.state.get("auto") and challenges.state.get("running"):
                 challenges.stop()   # l'entraînement automatique laisse la place dès que tu reviens
@@ -3842,7 +3856,7 @@ async def system_diagnostic():
     main_model = llm.resolve_model("general")
     has_main = any(n == main_model or n.split(":")[0] == main_model.split(":")[0] for n in installed)
     add(first, "Modèle principal", has_main if ollama_ok else None, main_model + (" installé" if has_main else " absent"),
-        "Onglet Modèles → Télécharger, ou relance install.bat.", "pull_main")
+        "Onglet Modèles → Télécharger, ou relance Setup-NoctysAI.", "pull_main")
     emb = llm.resolve_model("embedding")
     has_emb = any(n.split(":")[0] == emb.split(":")[0] for n in installed)
     add(first, "Modèle de mémoire", has_emb if ollama_ok else None, emb, "Onglet Modèles → nomic-embed-text.", "pull_embed")
@@ -3928,16 +3942,13 @@ async def system_diagnostic():
 # ---------- Centre de contrôle : tout allumer / éteindre au même endroit ----------
 
 def _ollama_start():
-    if IS_WINDOWS:
-        app_exe = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
-        if app_exe.exists():
-            os.startfile(str(app_exe))  # type: ignore[attr-defined]
-            return
-    subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     creationflags=NO_WINDOW, start_new_session=not IS_WINDOWS)
+    from tools import ollama_run
+    ollama_run.start()
 
 
 def _ollama_stop():
+    from tools import ollama_run
+    ollama_run.restarted()
     if IS_WINDOWS:
         for exe in ("ollama app.exe", "ollama.exe", "ollama_llama_server.exe", "llama-server.exe"):
             subprocess.run(["taskkill", "/IM", exe, "/F"], capture_output=True, creationflags=NO_WINDOW, timeout=30)
@@ -4637,7 +4648,7 @@ def _ollama_persist_env(extra: dict, prudent: bool = False) -> None:
         prefs = json.loads(lj.read_text(encoding="utf-8")) if lj.exists() else {}
         prefs["ollama_env"] = {**(prefs.get("ollama_env") or {}), **extra}
         if prudent:
-            prefs["ollama_prudent"] = True      # ce PC a fait planter le moteur : l'adaptation automatique n'y touche plus
+            prefs["ollama_prudent"] = BOOT_VERSION      # ce PC a fait planter le moteur : l'adaptation automatique n'y touche plus
         lj.write_text(json.dumps(prefs), encoding="utf-8")
     except Exception:
         pass
@@ -5178,6 +5189,18 @@ async def tts_speak(request: Request):
     except Exception as e:
         res = {"error": f"Synthèse impossible : {str(e)[:200]}"}
     return JSONResponse(res, 400) if res.get("error") else res
+
+
+@app.get("/enligne")
+def enligne_get():
+    return {"mode": api_models.mode()}
+
+
+@app.post("/enligne")
+def enligne_set(payload: dict, request: Request):
+    if not _ui_only(request):
+        return JSONResponse({"error": "Réservé à l'interface."}, 403)
+    return {"mode": api_models.set_mode(str(payload.get("mode", "")))}
 
 
 @app.get("/apimodels")
@@ -6353,7 +6376,7 @@ async def safety_backup_create(request: Request, payload: dict):
     if pw and len(pw) < 8:
         return {"error": "Phrase secrète : 8 caractères au moins."}
     if pw and not safety_mod.crypto_ok():
-        return {"error": "Le module de chiffrement manque : relance install.bat (il l'installe), ou crée une sauvegarde pour ce PC."}
+        return {"error": "Le module de chiffrement manque : relance Setup-NoctysAI (il l'installe), ou crée une sauvegarde pour ce PC."}
     ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else ""
     return await asyncio.to_thread(backups.create, False, bool(p.get("workspace")), pw, ver)
 
@@ -7679,6 +7702,9 @@ async def _adapt_machine(first: bool = False) -> None:
         except (OSError, ValueError):
             prefs = {}
         cur, keep = prefs.get("ollama_env") or {}, "OLLAMA_GPU_OVERHEAD"
+        if prefs.get("ollama_prudent") and prefs["ollama_prudent"] != BOOT_VERSION:      # nouvelle version : on redonne sa chance au réglage normal
+            prefs.pop("ollama_prudent")
+            (ROOT / "lancement.json").write_text(json.dumps(prefs), encoding="utf-8")
         want = {keep: info["env"][keep]} if prefs.get("ollama_prudent") else \
             {k: v for k, v in info["env"].items() if not (_ollama_compat_on() and k in OLLAMA_COMPAT_ENV)}
         new = {k: v for k, v in want.items() if cur.get(k) != v or os.environ.get(k) != v}
@@ -8452,7 +8478,29 @@ def _desk_wanted() -> bool:
         return False
 
 
+def _desk_native() -> bool:
+    """Le personnage dans NoctysAI.exe : fenêtre transparente dessinée par Windows, sans Python."""
+    exe = ROOT / "NoctysAI.exe"
+    loader = ROOT / "venv" / "Lib" / "site-packages" / "webview" / "lib" / "runtimes" / "win-x64" / "native" / "WebView2Loader.dll"
+    if not exe.exists() or not loader.exists() or DESK.get("native_failed"):
+        return False
+    try:
+        p = subprocess.Popen([str(exe), "/compagnon", str(int(_config_get("server.port", 8787) or 8787))], cwd=str(ROOT))
+    except OSError:
+        return False
+    try:
+        p.wait(4)      # il refuse de démarrer (WebView2 trop ancien…) : fenêtre de secours
+        DESK["native_failed"] = p.returncode != 0
+        return p.returncode == 0
+    except subprocess.TimeoutExpired:
+        DESK.update(proc=p, state="on", error="")
+        _UI_EVENTS.append({"kind": "desk", "state": "on"})
+        return True
+
+
 def _desk_spawn():
+    if _desk_native():
+        return
     py = pycomp_mod.venv_python(ROOT)
     if not pycomp_mod.is_installed(py, "fenetre"):
         DESK.update(state="installation", installing=True, error="")
@@ -8495,11 +8543,23 @@ def desk_sync():
         DESK.update(proc=None, state="off")
 
 
+@app.post("/app/show")
+async def app_show(request: Request, payload: dict | None = None):
+    """Le personnage du bureau demande d'ouvrir une page dans NoctysAI."""
+    if not _ui_only(request):
+        return _deny()
+    await autonomous_runner._broadcast({"type": "ui_event", "action": "goto", "tab": str((payload or {}).get("tab") or "chat")})
+    exe = ROOT / "NoctysAI.exe"
+    if IS_WINDOWS and exe.exists():
+        subprocess.Popen([str(exe)], cwd=str(ROOT))      # déjà ouverte : elle revient au premier plan
+    return {"ok": True}
+
+
 @app.get("/companion/desk")
 def companion_desk():
     p = DESK["proc"]
     if DESK["state"] == "on" and p and p.poll() is not None:
-        DESK.update(state="erreur", error=f"le personnage s'est fermé (code {p.returncode}) : voir logs\\compagnon.log")
+        DESK.update(state="erreur", error=f"le personnage s'est fermé (code {p.returncode}) : réessaie avec le bouton Relancer")
     return {"state": DESK["state"], "error": DESK["error"], "wanted": _desk_wanted(), "windows": IS_WINDOWS}
 
 
@@ -8752,7 +8812,7 @@ def fonds_delete(item: str, request: Request):
 
 # ---------- Bibliothèque 3D : personnages et animations, gardés dans ~/.noctysai (toutes fenêtres, toutes versions) ----------
 from tools.library3d import Library3D, Library3DError
-library3d = Library3D(Path(os.environ.get("NOCTYS_HOME") or Path.home() / ".noctysai") / "modeles3d")
+library3d = Library3D(Path(os.environ.get("NOCTYS_HOME") or Path.home() / ".noctysai") / "modeles3d", ROOT / "static" / "personnages")
 
 
 def _lib3d(fn, *a):

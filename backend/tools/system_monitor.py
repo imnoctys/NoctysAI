@@ -187,7 +187,7 @@ class SystemMonitor:
     # ---------- mesures ----------
     def snapshot(self, with_processes: bool = True) -> dict:
         if not psutil:
-            return {"error": "psutil manquant : relance setup_env.bat (ou install.bat)."}
+            return {"error": "psutil manquant : relance setup_env.bat (ou Setup-NoctysAI)."}
         vm = psutil.virtual_memory()
         sw = psutil.swap_memory()
         try:
@@ -424,7 +424,7 @@ class SystemMonitor:
         else:
             add("psutil", False, "bibliothèque manquante", "Relance setup_env.bat.")
         node = shutil.which("node")
-        add("Node.js (serveurs MCP)", bool(node) or None, node or "absent", "install.bat l'installe (winget OpenJS.NodeJS.LTS).")
+        add("Node.js (serveurs MCP)", bool(node) or None, node or "absent", "Setup-NoctysAI l'installe (winget OpenJS.NodeJS.LTS).")
         for mod, label in (("psutil", "psutil (surveillance du système)"),
                            ("playwright", "Playwright (navigateur de la VM)"), ("ddgs", "Recherche DuckDuckGo")):
             try:

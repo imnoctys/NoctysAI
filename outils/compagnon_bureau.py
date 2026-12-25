@@ -269,27 +269,27 @@ def http(method, path, body=None, timeout=4):
 
 
 class Api:
-    """Appelé depuis la page du personnage (window.pywebview.api)."""
+    """Appelé depuis la page du personnage (window.pywebview.api). « _app » : pywebview explore les attributs publics, et gelait."""
 
     def __init__(self, app):
-        self.app = app
+        self._app = app
 
     def drag(self, dx, dy):
-        self.app.dragged = True
-        self.app.pos[0] += dx; self.app.pos[1] += dy
-        self.app.move()
+        self._app.dragged = True
+        self._app.pos[0] += dx; self._app.pos[1] += dy
+        self._app.move()
 
     def drop(self):
-        self.app.dragged = False
-        self.app.brain.x, self.app.brain.y = self.app.pos[0] + self.app.w / 2, self.app.pos[1] + self.app.h * FOOT
-        self.app.brain.surface = None
+        self._app.dragged = False
+        self._app.brain.x, self._app.brain.y = self._app.pos[0] + self._app.w / 2, self._app.pos[1] + self._app.h * FOOT
+        self._app.brain.surface = None
         try:
             http("POST", "/mood/event", {"kind": "grab"})
         except Exception:
             pass
 
     def hit(self, x, y, w, h):
-        self.app.hitbox = (x, y, w, h)
+        self._app.hitbox = (x, y, w, h)
 
     def stop_actions(self):
         try:
@@ -298,10 +298,10 @@ class Api:
             pass
 
     def hide(self):
-        self.app.window.hide()
+        self._app.window.hide()
 
     def quit(self):
-        self.app.window.destroy()
+        self._app.window.destroy()
 
 
 class App:

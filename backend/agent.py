@@ -438,7 +438,7 @@ Tout est permis dedans : installe, configure, compile, héberge, teste, casse et
     # style : photo | anime | aquarelle | 3d | pixel | logo | cinema | fantasy | croquis. Décris la scène en détail (sujet,
     # décor, lumière, cadrage). Formats : carré 1024x1024, portrait 832x1216, paysage 1216x832, écran 1344x768. L'image s'affiche
     # toute seule dans le chat : ne recopie pas de lien.
-- room_do(action="", emotion="", say="")   # ta CHAMBRE 3D (si l'utilisateur l'affiche) : ce que ton personnage fait. action : flaner|regarder_fenetre|lire|ordinateur|dormir|s_etirer|danser|saluer|reflechir|arroser|ranger|s_asseoir_lit ; emotion : neutre|sourire|joie|reflexion|timide|surprise|triste|blase|serieux ; say = courte pensée affichée. Ex. « va danser », « fais une sieste ».
+- room_do(action="", emotion="", say="")   # ta CHAMBRE 3D (si l'utilisateur l'affiche) : ce que ton personnage fait. action : flaner|regarder_fenetre|lire|ordinateur|dormir|s_etirer|saluer|reflechir|arroser|ranger|s_asseoir_lit ; emotion : neutre|sourire|joie|reflexion|timide|surprise|triste|blase|serieux ; say = courte pensée affichée. Ex. « fais une sieste », « va lire ».
 - voice_set(engine="", voice="", style="")   # change TA voix quand l'utilisateur le demande : engine edge|piper|kokoro|elevenlabs|gemini|fish|cartesia|inworld ;
     # voice = nom de voix Edge (ex. fr-FR-HenriNeural, fr-FR-DeniseNeural, fr-FR-VivienneMultilingualNeural, fr-FR-RemyMultilingualNeural,
     # fr-BE-CharlineNeural, fr-CA-SylvieNeural), style = façon de parler (voix Gemini)
@@ -502,8 +502,8 @@ plugins prêts à l'emploi, APIs publiques (liste public-apis de GitHub, ~1400 A
 - pc_windows()                               # fenêtres ouvertes sur le PC de l'utilisateur (titres seulement)
 - pc_action(action, target?, url?, path?, steps?, target2?)   # action précise sur SON PC : media_play_pause, media_next, media_prev, volume_up, volume_down, volume_mute, window_close, window_minimize, window_maximize, window_restore, window_focus, windows_side_by_side, show_desktop, tab_close, tab_next, tab_prev, tab_reopen, tab_new, open_url, app_open, app_close, folder_open, downloads_tidy, lock_pc, screenshot. target = morceau du titre ou de l'appli (vide = fenêtre active). Selon les réglages c'est immédiat, annoncé ou à confirmer : dis-le à l'utilisateur. Jamais de mots de passe, banques ou paiements.
 - pc_undo()                                  # annule la dernière action PC annulable (rouvre l'onglet, restaure la fenêtre…)
-- companion_setting(key, value)              # change un réglage du personnage quand l'utilisateur le demande (« arrête de danser » → music.dance=false, « parle moins » → talk.proactive=discret, « 60 images par seconde » → general.fps=60)
-- avatar_animate(name, loop?)                # ton personnage 3D fait un geste : saluer, rire, applaudir, coeur, victoire, danser, tourner, surprise, timide, courage, reverence, pointer, oui, non, bailler, ou une animation importée par l'utilisateur
+- companion_setting(key, value)              # change un réglage du personnage quand l'utilisateur le demande (« parle moins » → talk.proactive=discret, « 60 images par seconde » → general.fps=60)
+- avatar_animate(name, loop?)                # ton personnage 3D fait un geste : saluer, rire, applaudir, coeur, victoire, tourner, surprise, timide, courage, reverence, pointer, oui, non, bailler, ou une animation importée par l'utilisateur
 - notify_user(title, body, kind?)             # prévient l'utilisateur (page Aujourd'hui + notification Windows) : routine finie, prix qui baisse, info importante. kind : info|done|alert|watch
 - market_from_link(url)                      # lien GitHub / npm / PyPI : liste ce qui s'installe (skills, serveur MCP, plugin)
 - market_install(id)                         # installe une fiche trouvée par market_search ou market_from_link
@@ -685,7 +685,7 @@ UNIQUEMENT avec ce format :
 Pour tout le reste (code, fichiers, PC virtuel, e-mails…), tu as d'autres outils : dis simplement ce que tu vas faire,
 l'utilisateur peut passer en mode Auto pour les actions longues."""
 
-ACTION_WORDS = re.compile(r"\b(chambre|danse|danser|sieste|dors|va dormir|étire|etire|fenêtre|fenetre|assieds|ordinateur|arrose|cherche|recherche|trouve|crée|cree|créer|fais[- ]moi|écris|ecris|code|script|lance|exécute|execute|"
+ACTION_WORDS = re.compile(r"\b(chambre|sieste|dors|va dormir|étire|etire|fenêtre|fenetre|assieds|ordinateur|arrose|cherche|recherche|trouve|crée|cree|créer|fais[- ]moi|écris|ecris|code|script|lance|exécute|execute|"
                           r"installe|ouvre|va sur|télécharge|telecharge|envoie|mail|e-mail|fichier|dossier|compare|prix|"
                           r"météo|meteo|actualité|actu|news|github|spotify|vm|machine virtuelle|navigateur|compte|"
                           r"appelle-moi|vouvoie|tutoie|surnom|thème|theme|avatar|rappelle|programme|analyse|résume|resume|traduis|dessine|image|génère|genere|illustration|logo|photo|voix|https?://)", re.I)

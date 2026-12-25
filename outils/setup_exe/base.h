@@ -241,11 +241,19 @@ inline int HttpLocal(int port, const string &method, const string &path, const s
     DWORD to = 6000; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char *)&to, sizeof to); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (char *)&to, sizeof to);
     sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons((u_short)port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(s, (sockaddr *)&a, sizeof a)) { closesocket(s); return 0; }
-    string q = method + " " + path + " HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+    string q = method + " " + path + " HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json; charset=utf-8\r\nX-Agent-UI: 1\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
     for (size_t p = 0; p < q.size();) { int k = send(s, q.data() + p, (int)(q.size() - p), 0); if (k <= 0) { closesocket(s); return 0; } p += k; }
     string r; char b[16384]; int k; while ((k = recv(s, b, sizeof b, 0)) > 0) r.append(b, k);
     closesocket(s); size_t h = r.find("\r\n\r\n"); if (h == string::npos || r.size() < 12) return 0;
     out = r.substr(h + 4); return atoi(r.c_str() + 9);
+}
+// Ferme les programmes de NoctysAI qui tournent encore depuis ce dossier (fenêtre, personnage, serveur), jamais autre chose.
+inline void KillDir(const wstring &dir) {
+    HWND a = FindWindowW(L"NoctysApp", nullptr); if (a) { PostMessageW(a, WM_APP + 22, 0, 0); for (int i = 0; i < 30 && IsWindow(a); i++) Sleep(100); }
+    HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (s == INVALID_HANDLE_VALUE) return; PROCESSENTRY32W e = {sizeof e}; wstring low = Lower(dir) + L"\\";
+    for (BOOL ok = Process32FirstW(s, &e); ok; ok = Process32NextW(s, &e)) { if (e.th32ProcessID == GetCurrentProcessId()) continue; HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, e.th32ProcessID); if (!p) continue; wchar_t n[2048] = L""; DWORD k = 2048; QueryFullProcessImageNameW(p, 0, n, &k);
+        if (Lower(n).compare(0, low.size(), low) == 0) { TerminateProcess(p, 0); WaitForSingleObject(p, 3000); } CloseHandle(p); }
+    CloseHandle(s);
 }
 inline int FreePort() {
     SOCKET s = socket(AF_INET, SOCK_STREAM, 0); sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); int l = sizeof a;

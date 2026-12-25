@@ -94,8 +94,8 @@ class MCPServer:
             )
         except FileNotFoundError:
             raise MCPError(f"Commande introuvable : « {command} ». "
-                           + {"npx": "Installe Node.js (relance install.bat).",
-                              "uvx": "Installe uv (relance install.bat).",
+                           + {"npx": "Installe Node.js (relance Setup-NoctysAI).",
+                              "uvx": "Installe uv (relance Setup-NoctysAI).",
                               "docker": "Installe et lance Docker Desktop."}.get(command, "Vérifie qu'elle est installée."))
         threading.Thread(target=self._reader, daemon=True).start()
         result = self._request("initialize", {

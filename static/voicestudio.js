@@ -146,12 +146,13 @@
   // Voix IA : chaque phrase est demandée au serveur ; la suivante est préparée pendant la lecture.
   function synthOne(P, text) {
     const engine = P.engine;
-    const opts = Object.assign({ rate: P.rate, volume: 1 }, P.opts[engine] || {});
+    const opts = Object.assign({ rate: P.rate, volume: 1, auto_lang: P.autoLang !== false, ctx: P._ctx || "" }, P.opts[engine] || {});
     if (engine === "cartesia" && (!opts.emotion || opts.emotion === "auto")) opts.emotion = guessEmotion(text);
     return api("POST", "/tts/speak", { engine, voice: P.voices[engine] || "", text, opts });
   }
   function speakNeural(text, btn, onDone, P) {
     const my = ++session;
+    P._ctx = clean(text).slice(0, 300);
     const chunks = chunksOf(text, P.engine === "gemini" || P.engine === "elevenlabs" ? 420 : 240);
     if (!chunks.length) { onDone && onDone(); return; }
     if (btn) { speakingBtn = btn; btn.classList.add("speaking"); btn.dataset.tip = "Arrêter la lecture"; }

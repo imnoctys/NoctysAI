@@ -47,6 +47,25 @@ KEEP = {"venv", "logs", "memory", "conversations", "workspace", "plugins", "skil
 # Dossiers dont les fichiers disparus de la nouvelle version sont supprimés
 CLEAN_DIRS = ("backend/", "static/", "outils/", "sandbox/", "vm_sandbox/")
 
+RETIRED = ("Installer NoctysAI.bat", "install.bat", "Compagnon.bat")      # remplacés par NoctysAI.exe
+
+
+def replace_file(tmp: Path, dest: Path) -> None:
+    """Remplace un fichier, même NoctysAI.exe pendant qu'il tourne : Windows refuse d'écraser un programme ouvert, mais pas
+    de le renommer. L'ancien (NoctysAI.ancien-*.exe) est supprimé à la prochaine mise à jour."""
+    if dest.suffix.lower() == ".exe" and dest.exists():
+        for old in dest.parent.glob(dest.stem + ".ancien-*.exe"):
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        try:
+            os.replace(tmp, dest)
+            return
+        except PermissionError:
+            os.replace(dest, dest.with_name(f"{dest.stem}.ancien-{time.strftime('%H%M%S')}.exe"))
+    os.replace(tmp, dest)
+
 
 def preserved(rel: str) -> bool:
     parts = rel.split("/")
@@ -300,14 +319,14 @@ class Updater:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dest.with_name(dest.name + ".tmp-maj")
                 tmp.write_bytes(data)
-                os.replace(tmp, dest)
+                replace_file(tmp, dest)
                 written += 1
             if i % 10 == 0:
                 s.progress(frac=i / max(1, len(entries)), items_done=i, items_total=len(entries), items_name="fichiers",
                            label=f"Mise à jour : {rel}")
         removed = 0
         for rel in sorted(old_files - new_files):
-            if rel.startswith(CLEAN_DIRS):
+            if rel.startswith(CLEAN_DIRS) or rel in RETIRED:
                 try:
                     (ROOT / rel).unlink()
                     removed += 1

@@ -123,12 +123,19 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 function asArray(x) { return Array.isArray(x) ? x : []; }
 
 // ---------- Notifications (remplacent les alert()) ----------
+// Messages : en haut au centre, opaques, toujours au-dessus du reste. Un doublon compte (×2) au lieu de s'empiler.
 function toast(text, kind = "") {
-  const div = document.createElement("div");
-  div.className = `toast ${kind}`;
-  div.textContent = text;
-  document.getElementById("toasts").appendChild(div);
-  setTimeout(() => div.remove(), 4500);
+  const box = document.getElementById("toasts"), msg = String(text || "").replace(/^\s*[✓✗❌✔]\s*/, "").trim();
+  if (!msg) return;
+  const same = [...box.children].find(t => t.dataset.msg === msg);
+  if (same) { const n = +(same.dataset.n || 1) + 1; same.dataset.n = n; same.querySelector(".toast-n").textContent = "×" + n; same.arm(); return; }
+  const div = document.createElement("div"), txt = document.createElement("span"), n = document.createElement("small"), x = document.createElement("button");
+  div.className = `toast ${kind}`; div.dataset.msg = msg; div.setAttribute("role", kind === "error" ? "alert" : "status");
+  txt.className = "toast-t"; txt.textContent = msg; n.className = "toast-n"; x.type = "button"; x.className = "toast-x"; x.textContent = "×"; x.setAttribute("aria-label", "Fermer ce message");
+  x.onclick = () => div.remove(); div.append(txt, n, x); box.appendChild(div);
+  while (box.children.length > 4) box.firstElementChild.remove();
+  let t = 0; div.arm = () => { clearTimeout(t); t = setTimeout(() => div.remove(), kind === "error" ? 10000 : Math.min(9000, 3500 + msg.length * 40)); };
+  div.onmouseenter = () => clearTimeout(t); div.onmouseleave = div.arm; div.arm();
 }
 
 function clearEmptyState() {

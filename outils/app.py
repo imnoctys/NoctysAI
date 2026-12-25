@@ -180,14 +180,10 @@ def _start_backend():
                OLLAMA_KEEP_ALIVE="1h", OLLAMA_GPU_OVERHEAD="1073741824", OLLAMA_NUM_PARALLEL="1", OLLAMA_MAX_LOADED_MODELS="1")
     env.update({k: str(v) for k, v in (launch_prefs().get("ollama_env") or {}).items() if k.startswith("OLLAMA_")})   # profil de la machine
     if not up("http://127.0.0.1:11434/api/tags"):
-        app = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
         try:
-            if app.exists():
-                subprocess.Popen([str(app)], env=env, creationflags=NO_WINDOW)
-            else:
-                subprocess.Popen(["ollama", "serve"], env=env, creationflags=NO_WINDOW,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            log("Ollama lancé")
+            sys.path.insert(0, str(ROOT / "backend"))
+            from tools import ollama_run
+            log("Ollama lancé en arrière-plan" if ollama_run.start(env) else "Ollama introuvable")
         except OSError as e:
             log(f"Ollama introuvable : {e}")
     if launch_prefs().get("docker", True) and IS_WIN:
@@ -198,6 +194,12 @@ def _start_backend():
                 sys.path.insert(0, str(ROOT / "backend"))
                 from tools import docker_launch
                 if docker_launch.DOCKER_DESKTOP.exists() and not docker_launch.running():
+                    import psutil
+                    from tools.machine_tier import reserve_for
+                    m = psutil.virtual_memory()
+                    if m.available / 1024 ** 3 < reserve_for(m.total / 1024 ** 3) + 3:      # Docker en prend 2 à 4
+                        log(f"Docker Desktop laissé éteint : {m.available / 1024 ** 3:.1f} Go de RAM libres seulement (Contrôle → Docker pour le lancer)")
+                        return
                     log(f"Docker Desktop : {docker_launch.start()}")
                 build_images()
             except Exception as e:  # noqa: BLE001
@@ -539,7 +541,47 @@ def guard(name, fn, *args):
     threading.Thread(target=run, daemon=True).start()
 
 
+def wait_host(pid: int):
+    """Attend la fermeture de NoctysAI.exe (la fenêtre). Rend la main tout de suite si le processus n'existe plus."""
+    if not IS_WIN:
+        while Path(f"/proc/{pid}").exists():
+            time.sleep(0.5)
+        return
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x00100000, False, pid)          # SYNCHRONIZE
+    if h:
+        k32.WaitForSingleObject(ctypes.c_void_p(h), 0xFFFFFFFF)
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+def host_open() -> bool:
+    if not IS_WIN:
+        return False
+    import ctypes
+    ctypes.windll.user32.FindWindowW.restype = ctypes.c_void_p
+    return bool(ctypes.windll.user32.FindWindowW("NoctysApp", None) or ctypes.windll.user32.FindWindowW("NoctysSetup", None))
+
+
+def host_mode(pid: int) -> int:
+    """La fenêtre est celle de NoctysAI.exe : ici on démarre le moteur et on garde Échap (arrêt des actions sur le PC)."""
+    log(f"moteur de NoctysAI.exe (processus {pid})")
+    guard("raccourci", ensure_shortcut)
+    guard("Échap", escape_guard)
+    threading.Thread(target=start_backend, daemon=True).start()
+    wait_host(pid)
+    # Fermée normalement, elle a déjà tout arrêté. Fermée de force (gestionnaire des tâches), rien ne doit rester derrière.
+    time.sleep(8)
+    if not host_open() and server_ready():
+        log("NoctysAI.exe a disparu sans prévenir : on arrête l'IA")
+        stop_backend()
+    return 0
+
+
 def main():
+    if "--hote" in sys.argv[1:-1]:
+        return host_mode(int(sys.argv[sys.argv.index("--hote") + 1]))
     if not single_instance():
         return 0
     log("ouverture de l'application")
@@ -548,7 +590,7 @@ def main():
     if not (ROOT / "venv").exists():
         # Pas encore installé : l'installation s'en charge
         if IS_WIN:
-            subprocess.Popen(["cmd", "/c", str(ROOT / "install.bat")], cwd=str(ROOT))
+            subprocess.Popen([str(ROOT / "NoctysAI.exe"), "/installer"], cwd=str(ROOT))
         return 1
     if launch_prefs().get("mode") == "navigateur":
         import webbrowser

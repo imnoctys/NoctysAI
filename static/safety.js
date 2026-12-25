@@ -108,7 +108,7 @@
     const ws = el("label", "sf-check"); const wi = el("input"); wi.type = "checkbox"; ws.append(wi, el("span", "", "Inclure le workspace (tes fichiers de travail)"));
     const port = el("label", "sf-check"); const pi = el("input"); pi.type = "checkbox"; port.append(pi, el("span", "", "Pour un autre PC (mots de passe rechiffrés avec une phrase secrète)"));
     const pass = el("input", "sf-input"); pass.type = "password"; pass.placeholder = "Phrase secrète (8 caractères au moins, à ne pas oublier)"; pass.hidden = true; pass.autocomplete = "new-password";
-    if (!S.crypto) { pi.disabled = true; port.title = "Module de chiffrement manquant : relance install.bat."; }
+    if (!S.crypto) { pi.disabled = true; port.title = "Module de chiffrement manquant : relance Setup-NoctysAI."; }
     pi.addEventListener("change", () => { pass.hidden = !pi.checked; if (pi.checked) pass.focus(); });
     const go = el("button", "btn-sm", "Créer une sauvegarde"); go.type = "button";
     go.addEventListener("click", () => { if (pi.checked && pass.value.length < 8) { say("Phrase secrète : 8 caractères au moins.", "error"); return pass.focus(); } createBackup(go, { workspace: wi.checked, passphrase: pi.checked ? pass.value : "" }); });
@@ -344,7 +344,7 @@
 
   // ---------------------------------------------------------------- rapport de test
   const CHECKS = [
-    ["install", "L'installation (install.bat) est allée au bout"], ["chat", "Le chat répond (et le mode Rapide aussi)"], ["voice", "La voix lit une réponse ; le micro comprend"],
+    ["install", "L'installation (Setup-NoctysAI) est allée au bout"], ["chat", "Le chat répond (et le mode Rapide aussi)"], ["voice", "La voix lit une réponse ; le micro comprend"],
     ["avatar", "Le personnage 3D s'affiche, bouge les lèvres"], ["room", "La chambre s'ouvre, les meubles se chargent, « Disposer » marche"],
     ["web", "/web : l'IA fait une tâche sur un site dans la VM"], ["vm", "La machine virtuelle démarre et s'affiche"], ["accounts", "Ajouter un compte (« Se connecter à ») marche"],
     ["ext", "Installer une extension (marketplace ou lien GitHub)"], ["images", "Le Studio images crée une image"], ["backup", "Une sauvegarde se crée et se restaure"],

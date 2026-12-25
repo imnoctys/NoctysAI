@@ -2,7 +2,7 @@
 #   Bienvenue → Guide → Conditions → Dossier → Modèle → Composants → Options → Résumé → Installation → Terminé
 # Le travail est fait par outils/setup_gui.py (même moteur que l'installation en console, testé) :
 # cette fenêtre le pilote en local (127.0.0.1, jeton secret) et affiche sa progression.
-# Lancé par « Installer NoctysAI.bat » (installation dans le dossier courant) ou par Setup-NoctysAI.exe (-Source = dossier extrait).
+# Lancé par « Setup-NoctysAI » (installation dans le dossier courant) ou par Setup-NoctysAI.exe (-Source = dossier extrait).
 param([string]$Source = '', [string]$Zip = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms

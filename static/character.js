@@ -1,6 +1,6 @@
 // ===================================================================================
 // Le personnage vit (V3) :
-//  - 💃 animations importées (.vrma, ou .glb Mixamo/VRM) : elle danse, salue, s'assoit… et l'IA peut les jouer
+//  - animations importées (.vrma, ou .glb Mixamo/VRM) : elle salue, s'assoit… et l'IA peut les jouer
 //  - 📌 « toujours au-dessus » : une petite fenêtre qui reste par-dessus tes autres applications
 //  - 🎭 plusieurs personnages : nom, personnalité, modèle 3D et voix, on passe de l'un à l'autre en un clic
 //  - humeur qui évolue (joie, énergie, attachement) : elle se voit sur son visage et colore son ton
@@ -29,8 +29,8 @@
   const clipDel = (id) => window.VRM.clips.del(id);
   const parsed = {};
   async function clipFor(rec) { if (!parsed[rec.id]) parsed[rec.id] = await window.VRM.parseClip(await window.VRM.clips.file(rec.id), rec.name); return parsed[rec.id]; }
-  // Animation choisie pour une action de la chambre (« danser » → ton clip préféré)
-  const ROLES = [["", "—"], ["danser", "Danser"], ["saluer", "Saluer"], ["s_etirer", "S'étirer"], ["reflechir", "Réfléchir"], ["repos", "Au repos"], ["joie", "Joie"], ["triste", "Tristesse"]];
+  // Animation choisie pour une action de la chambre (« saluer » → ton clip préféré)
+  const ROLES = [["", "—"], ["saluer", "Saluer"], ["s_etirer", "S'étirer"], ["reflechir", "Réfléchir"], ["repos", "Au repos"], ["joie", "Joie"], ["triste", "Tristesse"]];
   const roleMap = () => { try { return JSON.parse(localStorage.getItem("animRoles") || "{}"); } catch (_) { return {}; } };
   async function playByName(q, loop) {
     const all = await clipsAll(); const n = String(q || "").toLowerCase();
@@ -40,9 +40,9 @@
     const rec = all.find(r => r.name.toLowerCase() === n) || all.find(r => r.name.toLowerCase().includes(n) || n.includes(r.name.toLowerCase()));
     if (rec) { window.VRM.play(await clipFor(rec), loop); return true; }
     // pas d'animation importée : un geste de la chambre qui ressemble
-    const G = (window.VRM.GESTES || []).find(([id, l]) => n.includes(id.replace(/_/g, " ")) || n.includes(l.toLowerCase().replace(/[ !]+$/, ""))) || ([[/ri[rst]|rigol|mdr/, "rire"], [/clap|applau|bravo/, "applaudir"], [/c[œo]e?ur|love|aime/, "coeur"], [/victo|gagn|peace/, "victoire"], [/tourn|pirouet/, "tourner"], [/surpr|choqu/, "surprise"], [/timid|g[êe]n/, "timide"], [/courage|allez|force/, "courage"], [/r[ée]v[ée]r|incline/, "reverence"], [/point|montre/, "pointer"], [/b[âa]ill|fatig/, "bailler"], [/salu|coucou|bonjour|wave/, "saluer"], [/dans|dance/, "danser"]].find(([rx]) => rx.test(n)) || [])[1];
-    const gid = Array.isArray(G) ? G[0] : G; if (gid && window.Avatar && window.Avatar.gesture) { window.Avatar.gesture(gid, loop || gid === "danser" ? 12000 : 4500); return true; }
-    const map = [[/dans/, "danser"], [/salu|coucou|bonjour/, "saluer"], [/assi|chaise/, "lire"], [/dor|sieste/, "dormir"], [/r[ée]fl[ée]ch/, "reflechir"], [/[ée]tir/, "s_etirer"]];
+    const G = (window.VRM.GESTES || []).find(([id, l]) => n.includes(id.replace(/_/g, " ")) || n.includes(l.toLowerCase().replace(/[ !]+$/, ""))) || ([[/ri[rst]|rigol|mdr/, "rire"], [/clap|applau|bravo/, "applaudir"], [/c[œo]e?ur|love|aime/, "coeur"], [/victo|gagn|peace/, "victoire"], [/tourn|pirouet/, "tourner"], [/surpr|choqu/, "surprise"], [/timid|g[êe]n/, "timide"], [/courage|allez|force/, "courage"], [/r[ée]v[ée]r|incline/, "reverence"], [/point|montre/, "pointer"], [/b[âa]ill|fatig/, "bailler"], [/salu|coucou|bonjour|wave/, "saluer"]].find(([rx]) => rx.test(n)) || [])[1];
+    const gid = Array.isArray(G) ? G[0] : G; if (gid && window.Avatar && window.Avatar.gesture) { window.Avatar.gesture(gid, loop ? 12000 : 4500); return true; }
+    const map = [[/salu|coucou|bonjour/, "saluer"], [/assi|chaise/, "lire"], [/dor|sieste/, "dormir"], [/r[ée]fl[ée]ch/, "reflechir"], [/[ée]tir/, "s_etirer"]];
     const g = map.find(([rx]) => rx.test(n)); if (g && window.Room) window.Room.do(g[1]);
     return false;
   }
@@ -60,7 +60,7 @@
   }
   function animPanel() {
     dialog("Animations", "ch-anims", async (body) => {
-      const intro = el("p", "ch-note", "Importe des animations .vrma (format officiel VRM, par exemple les packs gratuits de VRoid Hub), Mixamo (.fbx, directement), .bvh ou .glb. Elles marchent sur tous tes personnages. Tu peux aussi demander à l'IA : « danse ! ».");
+      const intro = el("p", "ch-note", "Importe des animations .vrma (format officiel VRM, par exemple les packs gratuits de VRoid Hub), Mixamo (.fbx, directement), .bvh ou .glb. Elles marchent sur tous tes personnages. Tu peux aussi demander à l'IA : « fais coucou ! ».");
       const drop = el("label", "ch-drop"); const fi = el("input"); fi.type = "file"; fi.accept = ".vrma,.fbx,.bvh,.glb"; fi.multiple = true; fi.hidden = true;
       drop.append(fi, el("span", "", "💃"), el("b", "", "Importer des animations"), el("small", "", ".vrma, .fbx (Mixamo), .bvh ou .glb : glisse-les ici"));
       const list = el("div", "ch-alist");
@@ -88,7 +88,7 @@
       const stop = el("button", "btn-secondary btn-sm", "■ Arrêter l'animation"); stop.type = "button"; stop.addEventListener("click", () => window.VRM.stop());
       // Où trouver des animations (gratuites) : on ouvre la page, tu télécharges le fichier, puis tu le glisses ici
       const shop = el("div", "ch-shop"); shop.appendChild(el("b", "", "Bibliothèque d'animations gratuites"));
-      [["VRoid — pack officiel de 7 animations .vrma", "https://vroid.booth.pm/items/5512385", "Salut, danse, pose… format VRM officiel, gratuit (pixiv)."],
+      [["VRoid — pack officiel de 7 animations .vrma", "https://vroid.booth.pm/items/5512385", "Salut, pose… format VRM officiel, gratuit (pixiv)."],
        ["Mixamo (Adobe) — des milliers de mouvements", "https://www.mixamo.com/", "Gratuit avec un compte Adobe : télécharge en FBX, puis glisse le fichier ici. Aucune conversion."],
        ["BOOTH — animations VRMA de créateurs", "https://booth.pm/fr/search/VRMA", "Beaucoup gratuites ; vérifie la licence de chaque pack."],
        ["VRoid Hub", "https://hub.vroid.com/", "Personnages VRM ; certaines pages proposent des animations."]].forEach(([t, u, d]) => {
@@ -96,7 +96,7 @@
         a.append(el("span", "", t), el("small", "", d)); shop.appendChild(a); });
       // gestes intégrés : rien à importer, ils marchent sur tous les personnages
       const own = el("div", "ch-gestes"); own.appendChild(el("b", "", "Gestes intégrés"));
-      (window.VRM.GESTES || []).forEach(([id, l]) => { const g = el("button", "btn-ghost-sm", l); g.type = "button"; g.addEventListener("click", () => { window.VRM.stop(); if (!window.Avatar.on()) window.Avatar.on(true); window.Avatar.gesture(id, id === "danser" ? 15000 : 5000); }); own.appendChild(g); });
+      (window.VRM.GESTES || []).forEach(([id, l]) => { const g = el("button", "btn-ghost-sm", l); g.type = "button"; g.addEventListener("click", () => { window.VRM.stop(); if (!window.Avatar.on()) window.Avatar.on(true); window.Avatar.gesture(id, 5000); }); own.appendChild(g); });
       body.append(intro, own, drop, list, stop, shop); paint();
     });
   }
@@ -292,7 +292,7 @@
     const bar = w.querySelector(".av-bar"); const before = bar && bar.querySelector("[data-a=size]"); if (!bar || !before) return;
     const mood = el("span", "ch-mood", "🙂"); mood.setAttribute("aria-label", "Humeur"); bar.querySelector(".av-state")?.after(mood);
     const mk = (a, ic, title, fn) => { const b = el("button", "", ic); b.type = "button"; b.dataset.a = a; b.title = title; b.addEventListener("click", fn); bar.insertBefore(b, before); };
-    mk("anim", "💃", "Animations (danse, salut…)", animPanel);
+    mk("anim", "🎬", "Animations (salut, rire…)", animPanel);
     mk("games", "🎲", "Jouer avec elle", gamesPanel);
     mk("persona", "🎭", "Personnages", personasPanel);
     mk("pin", "📌", "Toujours au-dessus (petite fenêtre par-dessus tes applications)", pinOnTop);

@@ -187,6 +187,7 @@
     });
     head.append(intro, chips);
     view.appendChild(head);
+    if (window.Secours) { const slot = el("div"); view.appendChild(slot); window.Secours.panel().then(p => slot.replaceWith(p)); }
     view.appendChild(express());
     view.appendChild(allModels());
     const groups = {};

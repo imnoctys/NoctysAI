@@ -144,7 +144,7 @@
     eyeShape: "mignon", eyeColor: "#8e6bbf", eyeSize: 1, eyeGap: 1, eyeY: 0, brows: "naturels", browColor: "", nose: "petit", noseSize: 1,
     mouthW: 1, lipColor: "#c8696b", lipThick: 1, hair: "carre", hairColor: "#3a2416", hairShine: 0.5, beard: "aucune",
     outfit: "sweat", outfitColor: "#7c3aed", outfitColor2: "#f5f5f5", acc: ["casque"], accColor: "#1f2937", expression: "sourire",
-    bg: "theme", toon: true, rim: "#9b8cff", light: "#fff5ea", track: 1, blink: 1, energy: 1, subtitles: true, autoSpeak: false, model: "", frame: "auto", adapt: true };
+    bg: "sakura", toon: true, rim: "#9b8cff", light: "#fff5ea", track: 1, blink: 1, energy: 1, subtitles: true, autoSpeak: false, model: "depart", frame: "auto", adapt: true };
   const PRESETS = [
     { name: "Nyx", desc: "Assistante au casque", over: {} },
     { name: "Léo", desc: "Lunettes et chemise", over: { skin: "#e0a882", hair: "court", hairColor: "#1c1410", eyeShape: "amande", eyeColor: "#3b2a20", outfit: "chemise", outfitColor: "#f5f5f5", outfitColor2: "#2563eb", acc: ["lunettes_carrees"], beard: "courte", faceShape: "carre", expression: "sourire", lipColor: "#a0474f" } },
@@ -179,7 +179,7 @@
   // =============================================================== personnage
   let A = Object.assign({}, DEFAULT);
   try { Object.assign(A, JSON.parse(localStorage.getItem("avatarCfg") || "{}")); } catch (_) {}
-  const modern = () => { if (A.frame === "buste" && !A.frameChosen) A.frame = "auto"; }; modern();   // avant la 1.3, « buste » était imposé
+  const modern = () => { if (!A.model) A.model = "depart"; if (A.frame === "buste" && !A.frameChosen) A.frame = "auto"; }; modern();   // avant la 1.3, « buste » était imposé
   // Le personnage choisi est aussi gardé par le serveur : toutes les fenêtres (et celle du bureau) montrent le même
   const share = (at) => fetch("/personnage3d", { method: "POST", headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: JSON.stringify({ at, avatarCfg: A, avatarTune: TUNE, voiceProfile: localStorage.getItem("voiceProfile") || "" }) }).catch(() => {});
   const saveCfg = () => { const at = Date.now(); try { localStorage.setItem("avatarCfg", JSON.stringify(A)); localStorage.setItem("avatarAt", String(at)); } catch (_) {} share(at); };

@@ -204,7 +204,7 @@ if ($pyVersion -and $pyVersion -ge [version]'3.10') {
     if (Install-WithWinget 'Python.Python.3.12' 'Python 3.12' 'https://www.python.org/downloads/') {
         $pyVersion = Get-PythonVersion
         if ($pyVersion) { End-Step 'ok' "Python $pyVersion installe" }
-        else { End-Step 'warn' 'Python installe : ferme cette fenetre et relance install.bat pour qu''il soit detecte' ; $script:Critical = $true }
+        else { End-Step 'warn' 'Python installe : ferme cette fenetre et relance Setup-NoctysAI pour qu''il soit detecte' ; $script:Critical = $true }
     } elseif ($script:Results[-1].Step -ne 'Python') {
         End-Step 'fail' 'installation de Python echouee (voir le message ci-dessus)'; $script:Critical = $true
     } else { $script:Critical = $true }
@@ -264,8 +264,8 @@ foreach ($pair in @(@('OLLAMA_FLASH_ATTENTION', '1'), @('OLLAMA_KV_CACHE_TYPE', 
 Show-Live '    Redemarrage d''Ollama pour appliquer les reglages...'
 Get-Process -Name 'ollama app', 'ollama' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
-$trayApp = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
-if (Test-Path $trayApp) { Start-Process -FilePath $trayApp }
+$engine = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
+if (Test-Path $engine) { Start-Process -FilePath $engine -ArgumentList 'serve' -WindowStyle Hidden }
 elseif (Test-Command 'ollama') { Start-Process -FilePath 'ollama' -ArgumentList 'serve' -WindowStyle Hidden }
 $ollamaUp = $false
 for ($i = 0; $i -lt 40; $i++) {
@@ -274,7 +274,7 @@ for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Seconds 1
 }
 if ($ollamaUp) { End-Step 'ok' 'flash attention + cache q8_0 actives, Ollama pret' }
-else { End-Step 'fail' 'Ollama ne repond pas : ouvre-le depuis le menu Demarrer puis relance install.bat'; $script:Critical = $true }
+else { End-Step 'fail' 'Ollama ne repond pas : ouvre-le depuis le menu Demarrer puis relance Setup-NoctysAI'; $script:Critical = $true }
 
 # ---------- 7 et 8. Modèles ----------
 $installed = @()
@@ -292,7 +292,7 @@ foreach ($model in @(@($MainModel, 'Modele principal - Qwen 3.8 27B non censure 
         End-Step 'ok' "$name telecharge"
     } catch {
         Write-Log "Erreur de telechargement : $_"
-        End-Step 'fail' "telechargement echoue : $_  (relance install.bat : il reprend la ou il s'est arrete)"
+        End-Step 'fail' "telechargement echoue : $_  (relance Setup-NoctysAI : il reprend la ou il s'est arrete)"
         if ($name -eq $MainModel) { $script:Critical = $true }
     }
 }
@@ -433,7 +433,7 @@ Write-Log "Termine en $total. Critique : $($script:Critical)"
 
 if ($script:Critical) {
     Write-Host "  L'installation n'est pas complete (lignes en rouge). Corrige le probleme indique," -ForegroundColor Red
-    Write-Host '  puis relance install.bat : ce qui est deja fait ne sera pas refait.' -ForegroundColor Red
+    Write-Host '  puis relance Setup-NoctysAI : ce qui est deja fait ne sera pas refait.' -ForegroundColor Red
     Write-Host "  Journal detaille : $Log" -ForegroundColor DarkGray
     Write-Host ''
     Read-Host '  Appuie sur Entree pour fermer'

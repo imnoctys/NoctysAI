@@ -95,7 +95,7 @@ class DockerDoctor:
         cli = shutil.which("docker")
         installed = bool(cli) or (WINDOWS and DOCKER_DESKTOP.exists())
         add("installed", "Docker Desktop installé", installed, cli or (str(DOCKER_DESKTOP) if installed else "absent"),
-            "Relance install.bat (il l'installe), ou docker.com/products/docker-desktop.")
+            "Relance Setup-NoctysAI (il l'installe), ou docker.com/products/docker-desktop.")
         if WINDOWS:
             code, out = _ps("$c=Get-CimInstance Win32_ComputerSystem; $p=Get-CimInstance Win32_Processor | Select-Object -First 1;"
                             "\"$($c.HypervisorPresent)|$($p.VirtualizationFirmwareEnabled)\"")

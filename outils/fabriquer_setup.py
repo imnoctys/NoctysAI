@@ -120,7 +120,7 @@ def build_stub(ver: str) -> Path:
         return out
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
-        for f in ("noctys.cpp", "travail.h", "base.h", "chat.h"):
+        for f in ("noctys.cpp", "travail.h", "base.h", "chat.h", "fenetre.h", "webview2.h"):
             shutil.copy(SRC / f, tmp / f)
         shutil.copy(ROOT / "static" / "agent.ico", tmp / "agent.ico")
         (tmp / "app.manifest").write_text(MANIFEST, encoding="utf-8")

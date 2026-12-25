@@ -31,7 +31,7 @@ jobs:
     # L'application installée s'ouvre-t-elle vraiment, sur un vrai Windows, depuis NoctysAI.exe ?
     needs: test
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

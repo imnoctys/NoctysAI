@@ -375,7 +375,7 @@
     const ok = s.result === "ok";
     [...$("#nav").children].forEach(li => { li.classList.remove("on"); li.classList.add("done"); });
     e.append(mk("div", "mark " + (ok ? "ok" : "fail"), ok ? "✓" : "!"), mk("h1", "", ok ? "NoctysAI est installée" : "L'installation ne s'est pas terminée"),
-      mk("p", "", ok ? "Une icône « NoctysAI » est sur ton bureau et dans le menu Démarrer. NoctysAI apparaît aussi dans Paramètres → Applications (pour la désinstaller proprement)." : "Relance « Installer NoctysAI » : ce qui est déjà fait est gardé, l'installation reprend là où elle s'est arrêtée."),
+      mk("p", "", ok ? "Une icône « NoctysAI » est sur ton bureau et dans le menu Démarrer. NoctysAI apparaît aussi dans Paramètres → Applications (pour la désinstaller proprement)." : "Relance « Setup-NoctysAI » : ce qui est déjà fait est gardé, l'installation reprend là où elle s'est arrêtée."),
       mk("p", "", ok ? "" : "Le détail est dans logs\\installation.log."));
     const bar = mk("div"); bar.style.cssText = "display:flex;gap:10px;justify-content:center;margin-top:22px";
     if (ok) { const l = mk("button", "btn", "Lancer NoctysAI"); l.type = "button"; l.addEventListener("click", async () => { l.disabled = true; await post("/api/launch"); window.close(); }); bar.append(l); }
@@ -384,7 +384,7 @@
     $("#hint").textContent = "";
   }
 
-  fetch("/api/info").then(r => r.json()).then(d => { info = d; fill(); }).catch(() => { $("#hint").textContent = "L'installateur ne répond pas : ferme cette fenêtre et relance « Installer NoctysAI »."; });
+  fetch("/api/info").then(r => r.json()).then(d => { info = d; fill(); }).catch(() => { $("#hint").textContent = "L'installateur ne répond pas : ferme cette fenêtre et relance « Setup-NoctysAI »."; });
   show(0);
 })();
 </script>

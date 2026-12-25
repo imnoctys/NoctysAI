@@ -46,3 +46,4 @@ build/
 
 # Lanceur compilé du Setup (refait par GitHub Actions à partir de setup.c)
 outils/setup_exe/*.exe
+!static/personnages/*.vrm

@@ -11,7 +11,7 @@ inline void Ping() { PostMessageW(g_wnd, WM_APP + 1, 0, 0); }
 
 struct Model { wstring name, title, variant, fit; double size = 0; bool unc = false, best = false, tight = false; };
 struct Choice {
-    wstring dir, source;                // source : dossier déjà extrait (« Installer NoctysAI.bat ») ; vide = paquet collé au Setup
+    wstring dir, source;                // source : dossier déjà extrait (« Setup-NoctysAI ») ; vide = paquet collé au Setup
     Model model; bool desktop = true, autostart = false, background = false, dev = false, docker = false, noctys = false, keep = true;
 };
 extern Choice C; extern Zip g_zip; extern int g_port; extern string g_token;
@@ -113,7 +113,7 @@ inline DWORD WINAPI UpdateThread(void *) {
     { Lock l; g.steps = {{"x", L"Préparation des fichiers", L"", L"pending"}, {"m", L"Mise à jour de NoctysAI", L"", L"pending"}}; g.overall = 0; g.phase = RUNNING; g.label = g.eta = g.error = L""; g.log = LogDir() + L"\\assistant.log"; }
     wstring tmp = TempDir() + L"\\NoctysAI-setup-" + std::to_wstring(GetTickCount64()), src = C.source, err; SetStep(0, L"run");
     if (src.empty()) { src = tmp + L"\\NoctysAI"; if (!Unpack(src, 0, .3, err)) { SetStep(0, L"fail"); RemoveTree(tmp); Finish(FAILED, err + L" Ta version actuelle n'a pas été touchée."); return 0; } }
-    SetStep(0, L"ok"); SetStep(1, L"run"); Say(L"Arrêt de NoctysAI", .32);
+    SetStep(0, L"ok"); SetStep(1, L"run"); Say(L"Arrêt de NoctysAI", .32); { string o; if (HttpLocal(8787, "POST", "/system/shutdown", "{\"skip_script\": true}", o)) Sleep(2500); } KillDir(C.dir);
     struct K { const wchar_t *w; double p; } ks[] = {{L"arret", .4}, {L"arrêt", .4}, {L"sauvegarde", .5}, {L"copie", .65}, {L"biblioth", .8}, {L"icone", .95}, {L"est installee", 1}};
     wstring last; int code = Exec(L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + src + L"\\outils\\maj_manuelle.ps1\" -Dossier \"" + C.dir + L"\" -Source \"" + src + L"\" -SansRelance", src, [&](wstring l) {
         Log(L"  " + l); last = l; wstring low = Lower(l); double p = -1; for (auto &k : ks) if (low.find(k.w) != wstring::npos) p = k.p; Say(l, p); }, 1200000, CP_OEMCP);
@@ -124,7 +124,7 @@ inline DWORD WINAPI UpdateThread(void *) {
 
 inline DWORD WINAPI UninstallThread(void *) {
     { Lock l; g.phase = RUNNING; g.steps.clear(); g.indet = true; g.title = L"Désinstallation"; g.label = L"Arrêt de NoctysAI, puis retrait des fichiers"; g.log = LogDir() + L"\\assistant.log"; } Ping();
-    wstring ps = LogDir() + L"\\desinstaller.ps1"; CopyFileW((C.dir + L"\\outils\\desinstaller.ps1").c_str(), ps.c_str(), FALSE); wstring kept;
+    wstring ps = LogDir() + L"\\desinstaller.ps1"; KillDir(C.dir); CopyFileW((C.dir + L"\\outils\\desinstaller.ps1").c_str(), ps.c_str(), FALSE); wstring kept;
     int code = Exec(L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + ps + L"\" -Racine \"" + C.dir + L"\" -Silencieux " + (C.keep ? L"-GarderDonnees" : L"-ToutEffacer"), LogDir(), [&](wstring l) { if (l.compare(0, 8, L"DONNEES=") == 0) kept = l.substr(8); }, 600000, CP_OEMCP);
     bool gone = !Exists(C.dir + L"\\backend\\main.py");
     { Lock l; g.label = kept; } Finish(code == 0 && gone ? OK : FAILED, L"Des fichiers sont encore utilisés dans " + C.dir + L". Ferme NoctysAI, puis réessaie."); return 0;
@@ -150,10 +150,10 @@ inline void Unblock(const wstring &d) {      // retire « venu d'Internet » des
          if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) Unblock(p); else DeleteFileW((p + L":Zone.Identifier").c_str()); } while (FindNextFileW(h, &f));
     FindClose(h);
 }
-inline bool StartApp(const wstring &dir, DWORD *pid, HANDLE *h) {
+inline bool StartApp(const wstring &dir, DWORD *pid, HANDLE *h, const wstring &args = L"") {
     wstring mark = dir + L"\\venv\\.debloque", ver = W(Trim(ReadAll(dir + L"\\VERSION"))); if (W(Trim(ReadAll(mark))) != ver) { Unblock(dir); string v = U(ver); WriteAll(mark, v.data(), v.size()); }
     for (auto n : {L"NOCTYS_SETUP_NO_WINDOW", L"NOCTYS_SETUP_PORT", L"NOCTYS_SETUP_TOKEN"}) SetEnvironmentVariableW(n, nullptr);
-    wstring pyw = dir + L"\\venv\\Scripts\\pythonw.exe", cmd = Exists(pyw) ? L"\"" + pyw + L"\" \"" + dir + L"\\outils\\app.py\"" : L"cmd /c \"\"" + dir + L"\\start_all.bat\" /silent\"";
+    wstring pyw = dir + L"\\venv\\Scripts\\pythonw.exe", cmd = Exists(pyw) ? L"\"" + pyw + L"\" \"" + dir + L"\\outils\\app.py\"" + args : L"cmd /c \"\"" + dir + L"\\start_all.bat\" /silent\"";
     HANDLE p = Spawn(cmd, dir, nullptr, false, pid); if (p && pid) AllowSetForegroundWindow(ASFW_ANY); if (h) *h = p; else if (p) CloseHandle(p); return p != nullptr;
 }
 inline DWORD WINAPI LaunchThread(void *) {

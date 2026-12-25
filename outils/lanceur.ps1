@@ -102,10 +102,10 @@ Say 'ok' 'Fenetre de demarrage ouverte.'
 # ---------- 2. Ollama ----------
 Step 2 'Ollama (le cerveau)'
 if (-not (Test-AgentUrl 'http://127.0.0.1:11434/api/tags')) {
-    $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
-    if (Test-Path $app) { Start-Process -FilePath $app }
+    $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'      # le moteur seul, sans fenetre
+    if (Test-Path $app) { Start-Process -FilePath $app -ArgumentList 'serve' -WindowStyle Hidden }
     elseif (Get-Command ollama -ErrorAction SilentlyContinue) { Start-Process -FilePath 'ollama' -ArgumentList 'serve' -WindowStyle Hidden }
-    else { Say 'fail' "Ollama n'est pas installe : relance install.bat." }
+    else { Say 'fail' "Ollama n'est pas installe : relance Setup-NoctysAI." }
     $ok = Wait-Agent { Test-AgentUrl 'http://127.0.0.1:11434/api/tags' } 40 'Demarrage d''Ollama'
     if ($ok) { Say 'ok' 'Ollama demarre.' } else { Say 'warn' 'Ollama ne repond pas encore : on continue, il rattrapera.' }
 } else { Say 'ok' 'Ollama deja en marche.' }
@@ -114,7 +114,7 @@ try {
     $n = @($tags.models).Count
     $big = @($tags.models | Sort-Object size -Descending | Select-Object -First 1)
     if ($n -gt 0) { Say 'info' ("{0} modele(s) installe(s), le plus gros : {1} ({2:N1} Go)" -f $n, $big[0].name, ($big[0].size / 1GB)) }
-    else { Say 'warn' 'Aucun modele installe : relance install.bat (ou onglet Modeles).' }
+    else { Say 'warn' 'Aucun modele installe : relance Setup-NoctysAI (ou onglet Modeles).' }
 } catch {}
 try {
     $gpu = & nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1

@@ -58,7 +58,7 @@
     clearInterval(animWatch);
     if (k === "anims") renderAnims(alt); else if (k === "voices") renderVoices(alt); else if (k === "chars") renderChars(alt);
   }
-  const ROLES = [["marche", /march|walk/i, "marcher"], ["assis", /assi|sit/i, "s'asseoir"], ["danse", /dans|dance/i, "danser"], ["salut", /salu|wave|coucou/i, "saluer"],
+  const ROLES = [["marche", /march|walk/i, "marcher"], ["assis", /assi|sit/i, "s'asseoir"], ["salut", /salu|wave|coucou/i, "saluer"],
     ["dort", /dor|sleep/i, "dormir"], ["saut", /saut|jump/i, "sauter"], ["chute", /tomb|fall|chute/i, "tomber"], ["tenu", /tenu|held|hang/i, "être attrapée"]];
   const ANIM_SITES = [
     ["BOOTH : animations .vrma gratuites", "https://booth.pm/en/search/vrma?max_price=0", "Le plus grand choix (créateurs japonais). Gratuites ou payantes, licence sur chaque fiche. VRoid y offre un pack officiel de 7 animations."],
@@ -82,7 +82,7 @@
         b("▶", "Jouer", () => { if (window.Avatar && !window.Avatar.on()) window.Avatar.on(true); window.Character.playClip(r, false); });
         b("✕", "Supprimer", async () => { await window.Character.remove(r.id); paintMine(); });
         list.appendChild(row); });
-      roles.innerHTML = ""; roles.appendChild(el("small", "", "Rôles couverts (le nom de l'animation suffit : « marche », « assis », « danse »…) :"));
+      roles.innerHTML = ""; roles.appendChild(el("small", "", "Rôles couverts (le nom de l'animation suffit : « marche », « assis », « salut »…) :"));
       ROLES.forEach(([k, rx, n]) => { const ok = all.some(a => rx.test(a.name)); roles.appendChild(el("span", "mk-role" + (ok ? " ok" : ""), (ok ? "✓ " : "· ") + n)); });
     };
     paintMine();
@@ -401,7 +401,7 @@
       cap(A.eyes ? true : A.head ? null : false, "Regard", A.eyes ? "les yeux te suivent" : A.head ? "la tête te suit (pas d'os d'yeux)" : "ne peut pas te regarder");
       cap(A.emotions.length >= 3 ? true : A.emotions.length ? null : false, "Émotions", A.emotions.length ? A.emotions.map(k => ({ happy: "joie", sad: "tristesse", angry: "colère", surprised: "surprise", relaxed: "sourire doux" })[k]).join(", ") : "visage fixe");
       cap(A.springs > 0 ? true : null, "Physique cheveux / vêtements", A.springs ? `${A.springs} os qui bougent avec les mouvements` : "cheveux et vêtements rigides");
-      cap(A.arms && A.legs ? true : A.arms ? null : false, "Corps (chambre 3D)", A.arms && A.legs ? "peut marcher, s'asseoir, danser, dormir" : A.arms ? "bras seulement" : "squelette non reconnu");
+      cap(A.arms && A.legs ? true : A.arms ? null : false, "Corps (chambre 3D)", A.arms && A.legs ? "peut marcher, s'asseoir, lire, dormir" : A.arms ? "bras seulement" : "squelette non reconnu");
     } else caps.appendChild(el("p", "api-out bad", "Fichier illisible."));
     const acts = el("div", "mk-acts mk-facts");
     const B = (t, cls, fn) => { const x = el("button", cls, t); x.type = "button"; x.addEventListener("click", fn); acts.appendChild(x); return x; };

@@ -94,9 +94,6 @@ SCHEMA = [
     ]},
     {"id": "music", "icon": "🎵", "title": "Musique", "items": [
         _b("music.detect", "Savoir ce que tu écoutes", True, "Titre et artiste donnés par Windows (Spotify, YouTube, Deezer…). Rien n'est enregistré."),
-        _b("music.dance", "Danser quand de la musique passe", True),
-        _n("music.dance_energy", "Énergie de la danse", 6, 1, 10),
-        _b("music.beat", "Danser en rythme (analyse le son de ton PC)", True),
         _s("music.facts", "Anecdotes sur ce que tu écoutes", "rarement", [("jamais", "Jamais"), ("rarement", "Rarement"), ("artiste", "À chaque nouvel artiste"), ("souvent", "Souvent")]),
         _b("music.facts_web", "Vérifier les anecdotes sur le web", True, "Sinon elle peut se tromper."),
         _b("music.facts_games", "Anecdotes pendant les jeux", False),
@@ -169,10 +166,10 @@ SCHEMA = [
 ITEMS = {it["key"]: it for sec in SCHEMA for it in sec["items"]}
 SITUATIONS = [("jeu", "🎮 Pendant un jeu"), ("musique", "🎵 Quand de la musique passe"), ("discord", "🎧 Pendant un appel Discord"), ("nuit", "🌙 La nuit"), ("travail", "💻 Quand je travaille")]
 PRESETS = {
-    "calme": {"move.wander": 2, "move.jump_windows": False, "talk.proactive": "discret", "music.dance_energy": 3, "music.facts": "jamais", "general.fps": 30, "life.idle": True},
+    "calme": {"move.wander": 2, "move.jump_windows": False, "talk.proactive": "discret", "music.facts": "jamais", "general.fps": 30, "life.idle": True},
     "normal": {},
-    "vivant": {"move.wander": 8, "talk.proactive": "bavard", "music.dance_energy": 9, "music.facts": "artiste", "general.fps": 60, "life.outfits": True},
-    "economie": {"general.fps": 20, "general.fps_idle": 5, "music.beat": False, "listen.whisper": "small", "perf.unload_min": 3, "move.wander": 3},
+    "vivant": {"move.wander": 8, "talk.proactive": "bavard", "music.facts": "artiste", "general.fps": 60, "life.outfits": True},
+    "economie": {"general.fps": 20, "general.fps_idle": 5, "listen.whisper": "small", "perf.unload_min": 3, "move.wander": 3},
 }
 
 

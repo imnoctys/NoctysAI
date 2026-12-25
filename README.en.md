@@ -27,9 +27,9 @@ NoctysAI is a Windows app that runs an AI agent **entirely on your PC** through 
 
 ## Install
 
-1. Download the latest release `.zip` and extract it, for example to `D:\IA\NoctysAI`.
-2. Double-click **`install.bat`**. It installs Python, Git, Ollama and Docker if missing, picks a model for your hardware, and creates the desktop shortcut.
-3. Optional: **`Modeles_sans_filtre.bat`** installs the Noctys family that fits your GPU. **`Compagnon.bat`** starts the desktop character.
+1. Download **Setup-NoctysAI-….exe** from the latest release and run it. It installs what is missing (Python, Ollama), picks a model for your hardware, and creates the desktop shortcut.
+2. With the `.zip` instead: extract it and run **NoctysAI.exe**.
+3. Optional: **`Modeles_sans_filtre.bat`** installs the Noctys family that fits your GPU.
 
 Updates install from the in-app banner and keep your data (`memory/`, `conversations/`, `workspace/`).
 
@@ -39,7 +39,7 @@ The Noctys models answer adult, dark or controversial topics directly, without m
 
 ## Third-party content
 
-3D models, animations and voices are **not** included. They come from their creators (VRoid Hub, BOOTH, Mixamo…) under their own licenses, and the marketplace shows each one. The base language models belong to their authors (Qwen, Google Gemma, DeepSeek) and to the abliterated versions by huihui-ai.
+One starter character is included (pixiv Inc. sample, redistribution allowed, see `legal/CREDITS.md`). Other 3D models, animations and voices are **not** included. They come from their creators (VRoid Hub, BOOTH, Mixamo…) under their own licenses, and the marketplace shows each one. The base language models belong to their authors (Qwen, Google Gemma, DeepSeek) and to the abliterated versions by huihui-ai.
 
 ## Development
 

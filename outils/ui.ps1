@@ -123,7 +123,7 @@ function Show-AgentError([string]$message, [string]$logFile) {
 }
 
 # ---------------------------------------------------------------------------------------------
-# Écran d'accueil animé (install.bat) : ciel étoilé, logo NOCTYS qui apparaît en vague de couleurs,
+# Écran d'accueil animé (Setup-NoctysAI) : ciel étoilé, logo NOCTYS qui apparaît en vague de couleurs,
 # le chat qui cligne des yeux. Utilise seulement la position du curseur et les 16 couleurs de la
 # console : marche dans toutes les fenêtres (conhost, Windows Terminal), même sans séquences VT.
 # ---------------------------------------------------------------------------------------------

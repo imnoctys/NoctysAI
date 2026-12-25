@@ -19,7 +19,6 @@ ACTIONS = {
     "ordinateur": "travailler à l'ordinateur du bureau",
     "dormir": "faire une sieste sur le lit",
     "s_etirer": "s'étirer",
-    "danser": "danser un peu",
     "saluer": "faire coucou à l'utilisateur",
     "reflechir": "réfléchir, debout, une main au menton",
     "arroser": "s'occuper de la plante",
@@ -101,7 +100,6 @@ THOUGHTS = {
     "ordinateur": ["Je range mes notes.", "Je prépare des idées pour plus tard.", "Voyons les nouveautés."],
     "dormir": ["Petite sieste…", "Zzz…", "Juste cinq minutes."],
     "s_etirer": ["Ah, ça fait du bien !", "On se dégourdit."],
-    "danser": ["J'ai une chanson dans la tête !", "Un, deux, un, deux…"],
     "saluer": ["Coucou !", "Tu es là ?"],
     "reflechir": ["Hmm, intéressant…", "Je réfléchis à notre dernière discussion."],
     "arroser": ["Ma plante a soif.", "Elle pousse bien."],
@@ -117,18 +115,16 @@ def rules(last: str = "", hour: int | None = None) -> dict:
     w["saluer"] = 0.4
     if h >= 23 or h < 7:
         w["dormir"] = 6
-        w["danser"] = 0.2
     elif 12 <= h < 14:
         w["lire"] = 2.5
     elif 9 <= h < 12 or 14 <= h < 18:
         w["ordinateur"] = 3
     else:
-        w["danser"] = 1.8
         w["regarder_fenetre"] = 2
     if last in w:
         w[last] = 0.05
     act = random.choices(list(w), weights=list(w.values()))[0]
-    emo = {"dormir": "blase", "danser": "joie", "saluer": "joie", "reflechir": "reflexion", "lire": "sourire"}.get(act, random.choice(["neutre", "sourire"]))
+    emo = {"dormir": "blase", "saluer": "joie", "reflechir": "reflexion", "lire": "sourire"}.get(act, random.choice(["neutre", "sourire"]))
     return {"action": act, "spot": ACTION_SPOT.get(act, random.choice(["centre", "fenetre", "porte"]) if act == "flaner" else "centre"),
             "emotion": emo, "pensee": random.choice(THOUGHTS[act]), "duree": random.randint(18, 55) if act != "dormir" else random.randint(45, 110)}
 

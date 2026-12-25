@@ -1,4 +1,4 @@
-﻿# Démarrage de l'installation (lancé par install.bat).
+﻿# Démarrage de l'installation (lancé par Setup-NoctysAI).
 # 1. Trouve Python 3.10 ou plus, et l'installe avec winget s'il manque.
 # 2. Lance l'installateur plein écran (outils\installateur.py) : vraies barres de téléchargement, détail en direct.
 # 3. S'il ne peut pas démarrer, bascule sur l'installateur classique (outils\installer_classique.ps1).
@@ -59,8 +59,8 @@ if ($args -contains '--simple') { Show-AgentBanner 'Installation' 'Preparation..
 # Lancé depuis l'intérieur du .zip (dossier temporaire) : rien ne serait gardé
 if ($Root -match '\\AppData\\Local\\Temp\\' -and $Root -match '\.zip') {
     Write-Host ''
-    Write-Host '  Tu as lance install.bat depuis l''interieur du fichier .zip.' -ForegroundColor Yellow
-    Write-Host '  Fais d''abord clic droit sur le .zip > Extraire tout, puis lance install.bat dans le dossier extrait.' -ForegroundColor Yellow
+    Write-Host '  Tu as lance Setup-NoctysAI depuis l''interieur du fichier .zip.' -ForegroundColor Yellow
+    Write-Host '  Fais d''abord clic droit sur le .zip > Extraire tout, puis lance Setup-NoctysAI dans le dossier extrait.' -ForegroundColor Yellow
     Read-Host '  Appuie sur Entree pour fermer'
     exit 1
 }
@@ -73,7 +73,7 @@ try {
 } catch {
     Write-Host ''
     Write-Host "  Impossible d'ecrire dans $Root." -ForegroundColor Red
-    Write-Host '  Deplace le dossier NoctysAI dans Documents (ou sur le Bureau), puis relance install.bat.' -ForegroundColor Red
+    Write-Host '  Deplace le dossier NoctysAI dans Documents (ou sur le Bureau), puis relance Setup-NoctysAI.' -ForegroundColor Red
     Read-Host '  Appuie sur Entree pour fermer'
     exit 1
 }
@@ -118,7 +118,7 @@ if (-not $py) {
     if (-not $py) {
         Write-Host ''
         Write-Host '  Python est introuvable. Installe-le depuis https://www.python.org/downloads/' -ForegroundColor Red
-        Write-Host '  (coche "Add python.exe to PATH" pendant l''installation), puis relance install.bat.' -ForegroundColor Red
+        Write-Host '  (coche "Add python.exe to PATH" pendant l''installation), puis relance Setup-NoctysAI.' -ForegroundColor Red
         Write-Host ''
         Read-Host '  Appuie sur Entree pour fermer'
         exit 1

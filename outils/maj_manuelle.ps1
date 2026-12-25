@@ -91,11 +91,15 @@ $xf = @('.env', '.env.*', 'langages.json', 'lancement.json', 'stockage.json', 'i
 Say 'Sauvegarde du code actuel...'
 & robocopy $Dossier $bk /E /XD @xd /XF @xf /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
 Say 'Copie du nouveau code...'
+# Un programme ouvert ne peut pas etre ecrase, mais il peut etre renomme : la fenetre ouverte continue, la suivante sera la nouvelle
+Get-ChildItem -LiteralPath $Dossier -Filter 'NoctysAI.ancien-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+if ((Test-Path (Join-Path $Dossier 'NoctysAI.exe')) -and (Test-Path (Join-Path $src 'NoctysAI.exe'))) { try { Rename-Item -LiteralPath (Join-Path $Dossier 'NoctysAI.exe') -NewName ('NoctysAI.ancien-' + (Get-Date -Format 'HHmmss') + '.exe') -ErrorAction Stop } catch {} }
 & robocopy $src $Dossier /E /XD @xd /XF @xf /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null
+$code = $LASTEXITCODE
+foreach ($vieux in 'Installer NoctysAI.bat', 'install.bat', 'Compagnon.bat') { $v = Join-Path $Dossier $vieux; if ((Test-Path -LiteralPath $v) -and -not (Test-Path -LiteralPath (Join-Path $src $vieux))) { Remove-Item -LiteralPath $v -Force -ErrorAction SilentlyContinue } }
 # Fichiers venus d'un zip telecharge : retire la marque « venant d'Internet » (sinon Windows demande a chaque lancement)
 Get-ChildItem -LiteralPath $Dossier -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
-$code = $LASTEXITCODE
 if ($tmp) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 if ($code -ge 8) {
     Say "La copie a echoue (code $code) : remise de l'ancienne version..." 'Red'

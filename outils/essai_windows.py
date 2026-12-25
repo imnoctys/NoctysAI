@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -59,6 +60,14 @@ def up() -> bool:
         return False
 
 
+def ui() -> bool:
+    """L'interface a chargé ses scripts dans la fenêtre et reste reliée au serveur (compté par /health)."""
+    try:
+        return json.loads(urllib.request.urlopen(URL + "health", timeout=2).read()).get("interfaces", 0) > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def shot(name: str):
     try:
         from PIL import ImageGrab
@@ -97,8 +106,7 @@ t = wait(up, 90)
 check(t is not None, f"serveur prêt {t or 0:.1f} s plus tard")
 time.sleep(12)
 shot("2-interface")
-srv = (root / "logs" / "serveur.log").read_text(encoding="utf-8", errors="replace")
-check("GET /static/v2.js" in srv and "GET /machine/tier" in srv, "interface chargée dans la fenêtre (scripts demandés au serveur)")
+check(wait(ui, 60) is not None, "interface affichée et connectée au serveur")
 print("profil :", urllib.request.urlopen(URL + "machine/tier", timeout=10).read().decode()[:400])
 check(p.poll() == 0, f"lanceur refermé normalement (code {p.poll()})")
 code = subprocess.run([exe], timeout=30).returncode
@@ -140,7 +148,7 @@ shot("5-a-jour")
 key(h, 0x0D)      # Entrée = « Ouvrir NoctysAI »
 t = wait(lambda: has("NoctysAI"), 90)
 check(t is not None, f"NoctysAI ouverte depuis le Setup en {t or 0:.1f} s")
-check(wait(up, 90) is not None, "serveur prêt après la mise à jour")
+check(wait(ui, 120) is not None, "interface affichée après la mise à jour")
 time.sleep(6)
 shot("6-apres")
 for w in has("NoctysAI") + has("Installation de NoctysAI"):

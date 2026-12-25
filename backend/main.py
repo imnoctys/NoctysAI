@@ -518,7 +518,7 @@ def health():
     """Battement de cœur : l'interface et le superviseur vérifient que le serveur répond."""
     return {"ok": True, "pid": os.getpid(), "uptime": round(time.time() - STARTED_AT, 1),
             "version": (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else "",
-            "running": BOOT_VERSION, "routes": len(app.routes),   # « running » : la version réellement chargée en mémoire
+            "running": BOOT_VERSION, "routes": len(app.routes), "interfaces": len(autonomous_runner.subscribers),   # « running » : la version réellement chargée en mémoire
             "release": (ROOT / "RELEASE").read_text(encoding="utf-8").strip() if (ROOT / "RELEASE").exists() else ""}
 
 

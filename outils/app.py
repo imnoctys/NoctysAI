@@ -357,6 +357,35 @@ def tray(win, quit_all):
     return icon
 
 
+def server_ready() -> bool:
+    """/health répond ET c'est bien NoctysAI (un autre programme peut occuper le port)."""
+    try:
+        return "routes" in json.loads(urllib.request.urlopen(URL + "health", timeout=2).read())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def show_interface(win):
+    """Passe de l'écran d'attente à l'interface dès que le serveur répond. L'application s'en charge elle-même : la page
+    d'attente est un fichier local, et WebView2 peut lui interdire de joindre 127.0.0.1 (elle attendait alors sans fin)."""
+    win.events.shown.wait(60)
+    t0 = time.time()
+    while time.time() - t0 < 600:
+        if server_ready():
+            for _ in range(5):
+                here = str(win.get_current_url() or "")
+                if here.startswith(URL):
+                    log(f"interface affichée ({time.time() - t0:.0f} s)")
+                    return
+                log(f"serveur prêt, on quitte {here.split('?')[0] or 'la page vide'}")
+                win.load_url(URL)
+                time.sleep(4)
+            log("l'interface ne s'affiche pas dans la fenêtre")
+            return
+        time.sleep(0.3)
+    log("le serveur ne répond pas après 10 minutes")
+
+
 def run_webview() -> bool:
     try:
         import webview  # pywebview (WebView2 sous Windows)
@@ -412,6 +441,7 @@ def run_webview() -> bool:
     win.events.shown += lambda: set_window_icon("NoctysAI")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=start_backend, daemon=True).start()
+    guard("affichage de l'interface", show_interface, win)
     guard("Ctrl+Alt+N", hotkey_loop, win)
     try:
         state["icon"] = tray(win, quit_all)

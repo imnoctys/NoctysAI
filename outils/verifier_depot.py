@@ -89,6 +89,7 @@ sys.modules['webview'] = wv
 app.IS_WIN = False
 app._start_backend = lambda: fait.append('serveur')
 app.tray = lambda *a: None
+app.show_interface = lambda *a: None
 app.up = lambda *a, **k: False
 code = app.main()
 import time; time.sleep(.3)

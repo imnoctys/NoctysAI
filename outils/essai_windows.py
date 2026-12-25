@@ -120,6 +120,8 @@ def companion():
         if part > .15:
             break
     shot("2b-personnage")
+    mini = d.crop((L, T, R, B)).resize((44, 28))
+    print("silhouette :\n" + "\n".join("".join(" .o#"[min(3, mini.getpixel((x, y)) // 64)] for x in range(44)).rstrip() for y in range(28)))
     print(f"fenêtre {list(r)}, processus {info(h)}, corps dessiné {part:.0%}, coins modifiés {corners:.1%}")
     check(part > .15, "personnage visible")
     check(corners < .05, "fond du personnage transparent")
@@ -140,6 +142,9 @@ def online():
     v = api("tts/voices?engine=edge", secs=240)
     names = {x["id"] for x in v.get("voices", [])}
     print("voix :", len(names), v.get("error", ""), "| inconnues :", sorted({n for p in VOICES.values() for n in p} - names) if names else "liste vide")
+    print("catalogue :", sorted(n for n in names if n[:2] in ("fr", "de", "it", "pt")))
+    miss = sorted({n for p in VOICES.values() for n in p} - names)
+    print("hors catalogue, à l'essai :", {n: bool(api("tts/speak", {"engine": "edge", "text": "Hallo ciao olá bonjour", "voice": n, "opts": {"auto_lang": False}}).get("audio")) for n in miss})
     for text in ("Bonjour, je suis prête.", "こんにちは、元気ですか？", "مرحبا، كيف حالك؟"):
         s = api("tts/speak", {"engine": "edge", "text": text, "voice": "fr-FR-VivienneMultilingualNeural"})
         print("lecture :", text, "→", f"{len(s['audio']) * 3 // 4096} Ko, {len(s.get('words', []))} mots" if s.get("audio") else s)

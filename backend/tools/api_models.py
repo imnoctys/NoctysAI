@@ -382,7 +382,8 @@ class ApiModels:
             text = ""
             async for chunk in self.stream(pid, model, [{"role": "user", "content": "Réponds juste : OK"}], {"num_predict": 8}):
                 text += chunk
-            ok, msg = True, f"Ça marche : « {text.strip()[:40] or 'OK'} » en {time.time() - t0:.1f} s avec {self.last_auto[1] + " (" + self.last_auto[0] + ")" if pid == "auto" else model}."
+            by = f"{self.last_auto[1]} ({self.last_auto[0]})" if pid == "auto" else model
+            ok, msg = True, f"Ça marche : « {text.strip()[:40] or 'OK'} » en {time.time() - t0:.1f} s avec {by}."
         except Exception as e:  # noqa: BLE001
             ok, msg = False, str(e)[:300]
         with self._lock:

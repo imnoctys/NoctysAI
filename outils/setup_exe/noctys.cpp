@@ -425,12 +425,19 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     ShowWindow(g_wnd, SW_SHOW); SetForegroundWindow(g_wnd); lastFrame = Now();
     // Une image par rafraîchissement de l'écran (60, 144, 240 Hz) : DwmFlush attend la fin de la composition en cours.
     if (HMODULE mm = LoadLibraryW(L"winmm.dll")) if (auto f = (UINT (WINAPI *)(UINT))(void *)GetProcAddress(mm, "timeBeginPeriod")) f(1);
+    DEVMODEW dm = {}; dm.dmSize = sizeof dm; int hz = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) ? (int)dm.dmDisplayFrequency : 60; double period = 1. / std::max(60, std::min(240, hz)), next = 0; bool timer = false; int late = 0;
+    HANDLE wt = CreateWaitableTimerExW(nullptr, nullptr, 2, TIMER_ALL_ACCESS); if (!wt) wt = CreateWaitableTimerW(nullptr, FALSE, nullptr);      // 2 : haute précision (Windows 10 1803 et plus)
     MSG m; bool run = true; double t0 = Now(); while (run) {
         while (run && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) run = false; else { TranslateMessage(&m); DispatchMessageW(&m); } } if (!run) break;
         if (IsIconic(g_wnd)) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); Frame(); continue; }
-        double before = lastFrame; Frame(); if (Now() - before > .012 && frames > 20) MsgWaitForMultipleObjects(0, nullptr, FALSE, 16, QS_ALLINPUT);      // PC lent : une image sur deux, le processeur reste à l'installation
-        if (FAILED(DwmFlush()) || Now() - before < .003) { double left = .0075 - (Now() - lastFrame); if (left > .001) MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)(left * 1000), QS_ALLINPUT); }
+        double start = Now(); Frame(); double used = Now() - start;
+        if (used > .012 && frames > 20) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 16, QS_ALLINPUT); continue; }      // PC lent : une image sur deux, le processeur reste à l'installation
+        if (!timer) { bool ok = SUCCEEDED(DwmFlush()); double d = Now() - start; if (!ok || d < .003) timer = true; else if (d > period * 1.5) { if (++late > 12) timer = true; } else if (late) late--; }
+        if (timer) {      // synchro absente ou en retard : minuteur précis, à la fréquence de l'écran
+            next = std::max(next + period, Now() - period); double left = next - Now(); if (left < .0005) continue;
+            if (wt) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(left * 1e7); SetWaitableTimer(wt, &due, 0, nullptr, nullptr, FALSE); MsgWaitForMultipleObjects(1, &wt, FALSE, 50, QS_ALLINPUT); } else Sleep((DWORD)(left * 1000));
+        }
     }
-    double secs = Now() - t0; if (frames > 30) Log(L"Animation : " + Num(frames / secs, 0) + L" images/s, " + Num(busy / frames * 1000, 2) + L" ms de calcul par image, pire " + Num(worst * 1000, 1) + L" ms");
+    double secs = Now() - t0; if (frames > 30) Log(L"Animation : " + Num(frames / secs, 0) + L" images/s, " + Num(busy / frames * 1000, 2) + L" ms de calcul par image (écran " + std::to_wstring(hz) + L" Hz, " + (timer ? L"minuteur" : L"synchro de Windows") + L"), pire " + Num(worst * 1000, 1) + L" ms");
     if (g_port && page == WORK && g_job) TerminateJobObject(g_job, 1); GdiplusShutdown(gt); return page == FAIL ? 1 : 0;
 }

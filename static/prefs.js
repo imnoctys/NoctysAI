@@ -200,6 +200,11 @@
   // ---------- Fenêtre « Nouveautés » ----------
   // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "1.7",
+    ["🚪", "NoctysAI s'ouvre à nouveau", "La 1.6 s'arrêtait dès le démarrage à cause d'une erreur dans son lanceur. C'est corrigé, et si une panne arrive un jour, l'écran d'ouverture te dit laquelle au lieu de disparaître."],
+    ["🐈‍⬛", "Setup fluide", "Le chat est redessiné à la vitesse de ton écran (60, 144 Hz ou plus)."],
+    ["⏱", "Temps restant fiable", "Il descend avec l'horloge au lieu de grimper d'une seconde par seconde, et la barre ne se fige plus."],
+    ["🐳", "Installation bien plus courte avec Docker", "La sandbox et le bureau virtuel se construisent en arrière-plan, après l'ouverture. VS Code marche aussi dans le bureau virtuel."],
     "1.6",
     ["🎬", "Ta vidéo ou ton image en fond", "Menu ⋯ → Apparence. Ajoute une vidéo, une image ou un GIF : l'interface devient transparente par-dessus. NoctysAI retrouve aussi ceux déjà sur ton PC."],
     ["🪟", "Verre réglable", "Opacité des panneaux, flou du verre, flou du fond, cadrage, vitesse, son. Chaque fond garde ses propres réglages."],

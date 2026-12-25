@@ -10,14 +10,46 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - name: Dépendances
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt ruff ziglang
       - name: Syntaxe Python
         run: python -m compileall -q backend outils
       - name: Syntaxe JavaScript
         run: for f in static/*.js; do node --check "$f" || exit 1; done
       - name: Rien après le démarrage du serveur
         run: python outils/verifier_depot.py --ordre
+      - name: Noms introuvables, et ouverture simulée de l'application
+        run: python outils/verifier_depot.py --noms
       - name: Démarrage réel (main.py exécuté comme sous Windows)
         run: python outils/verifier_depot.py --demarrage
       - name: Aucun secret dans le dépôt
         run: python outils/verifier_depot.py --secrets
+      - name: Setup et zip
+        run: python outils/fabriquer_setup.py
+      - uses: actions/upload-artifact@v4
+        with: { name: setup, path: dist/, retention-days: 3 }
+  windows:
+    # L'application installée s'ouvre-t-elle vraiment, sur un vrai Windows, depuis NoctysAI.exe ?
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/download-artifact@v4
+        with: { name: setup, path: dist }
+      - name: Installation dans un dossier à part
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item dist/NoctysAI-*.zip) C:\essai
+          python -m venv C:\essai\NoctysAI\venv
+          C:\essai\NoctysAI\venv\Scripts\python.exe -m pip install -q -r C:\essai\NoctysAI\requirements.txt
+          '{"mode": "app", "docker": false, "fermer": "arreter"}' | Out-File -Encoding utf8NoBOM C:\essai\NoctysAI\lancement.json
+          pip install -q pillow
+      - name: Ouverture, deuxième clic, fermeture, panne, Setup
+        shell: pwsh
+        env: { PYTHONUTF8: "1" }
+        run: python outils/essai_windows.py C:\essai\NoctysAI (Get-Item dist/Setup-NoctysAI-*.exe).FullName captures
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: captures, path: captures/, retention-days: 7 }

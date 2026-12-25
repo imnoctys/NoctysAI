@@ -1,6 +1,6 @@
 @echo off
 :: Construit (ou met a jour) les images Docker de la sandbox et de la VM, en arriere-plan.
-:: Lance par start_all.bat. Tant que ce n'est pas fini, l'IA utilise la sandbox en mode local,
+:: Lance par NoctysAI (outils\app.py) et start_all.bat. Tant que ce n'est pas fini, l'IA utilise la sandbox en mode local,
 :: puis bascule toute seule sur Docker. Journal : logs\images.log
 setlocal enabledelayedexpansion
 cd /d "%~dp0.."
@@ -20,16 +20,19 @@ goto wait_docker
 :docker_ok
 echo Docker pret, construction de la sandbox (rapide si rien n'a change)... >> "%LOG%"
 if exist "venv\Scripts\python.exe" "venv\Scripts\python.exe" outils\langages.py --sync >> "%LOG%" 2>&1
+set KO=0
 docker build -t local-agent-sandbox ./sandbox >> "%LOG%" 2>&1
+if errorlevel 1 set KO=1
 echo Construction du bureau virtuel (VM)... >> "%LOG%"
 docker build -t local-agent-vm-desktop ./vm_sandbox >> "%LOG%" 2>&1
+if errorlevel 1 set KO=1
 echo [%date% %time%] Termine. >> "%LOG%"
-exit /b 0
+exit /b %KO%
 
 :no_docker
 echo Docker n'est pas installe : la sandbox reste en mode local. >> "%LOG%"
-exit /b 0
+exit /b 2
 
 :docker_timeout
 echo Docker ne repond pas apres 3 minutes : la sandbox reste en mode local. >> "%LOG%"
-exit /b 0
+exit /b 2

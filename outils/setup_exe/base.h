@@ -53,6 +53,11 @@ inline wstring Lower(wstring s) { if (!s.empty()) CharLowerBuffW(&s[0], (DWORD)s
 inline wstring Num(double v, int dec) {      // « 6,6 »
     wchar_t b[64]; _snwprintf(b, 64, L"%.*f", dec, v); wstring s = b; for (auto &c : s) if (c == L'.') c = L','; return s;
 }
+// Temps restant, volontairement arrondi : un chiffre à la seconde près serait faux et saute sans arrêt.
+inline wstring Left(double s) {
+    if (s < 0) return L""; if (s < 12) return L"Bientôt fini"; if (s < 85) return L"Encore " + std::to_wstring((int)(s / 10 + 1) * 10) + L" s environ";
+    int m = (int)ceil(s / 60); if (m < 60) return L"Encore " + std::to_wstring(m) + L" min environ"; m = (m + 4) / 5 * 5; return L"Encore " + std::to_wstring(m / 60) + L" h" + (m % 60 ? L" " + std::to_wstring(m % 60) : L"") + L" environ";
+}
 inline wstring Duration(double s) {
     if (!(s > 0)) return L"";
     long t = (long)s; wchar_t b[64];

@@ -21,9 +21,10 @@ import json
 import os
 import re
 import subprocess
-import threading
 import sys
+import threading
 import time
+import traceback
 import urllib.request
 from pathlib import Path
 
@@ -123,15 +124,19 @@ def single_instance() -> bool:
     if not IS_WIN:
         return True
     import ctypes
-    k32 = ctypes.windll.kernel32
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
     k32.CreateMutexW(None, False, "NoctysAI.App.Instance")
-    if k32.GetLastError() == 183:   # ERROR_ALREADY_EXISTS : on ramène la fenêtre existante
+    if ctypes.get_last_error() == 183:   # ERROR_ALREADY_EXISTS : on ramène la fenêtre existante
         u32 = ctypes.windll.user32
-        hwnd = app_hwnd()
-        if hwnd:
-            u32.ShowWindow(hwnd, 9)   # SW_RESTORE
-            u32.SetForegroundWindow(hwnd)
-        return False
+        for _ in range(48):              # l'autre est peut-être encore en train de s'ouvrir
+            hwnd = app_hwnd()
+            if hwnd:
+                u32.ShowWindow(hwnd, 9)   # SW_RESTORE
+                u32.SetForegroundWindow(hwnd)
+                return False
+            time.sleep(0.25)
+        log("une instance sans fenêtre était restée ouverte : on ouvre quand même")
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NoctysAI.App")
     except Exception:
@@ -140,7 +145,36 @@ def single_instance() -> bool:
 
 
 # ---------- démarrage de ce qui manque ----------
+def build_images():
+    """Images de la sandbox et du bureau virtuel, construites sans faire attendre, seulement si leur contenu a changé.
+    Pendant ce temps la sandbox marche en mode local, puis bascule toute seule sur Docker."""
+    import shutil
+    from tools.docker_doctor import IMAGES, built_hashes, context_hash, save_built_hash
+    want, known = {tag: context_hash(ROOT / ctx) for tag, ctx, _ in IMAGES}, built_hashes(ROOT)
+    if not shutil.which("docker") or all(known.get(t) == h for t, h in want.items()):
+        return
+    log("images Docker : construction en arrière-plan (logs\\images.log)")
+    code = subprocess.run(["cmd", "/c", str(ROOT / "outils" / "build_images.bat")], cwd=str(ROOT), creationflags=NO_WINDOW).returncode
+    log(f"images Docker : {'prêtes' if code == 0 else f'pas encore (code {code}), nouvel essai à la prochaine ouverture'}")
+    if code == 0:
+        for t, ctx, _ in IMAGES:      # l'empreinte est relue : la liste des langages a pu être complétée pendant la construction
+            save_built_hash(ROOT, t, context_hash(ROOT / ctx))
+
+
+_backend_once = threading.Lock()
+
+
 def start_backend():
+    """Une seule fois, même si la fenêtre de secours prend le relais (sinon deux serveurs se disputeraient le port)."""
+    if not _backend_once.acquire(blocking=False):
+        return
+    try:
+        _start_backend()
+    except Exception:  # noqa: BLE001
+        log("ERREUR au démarrage du serveur\n" + traceback.format_exc())
+
+
+def _start_backend():
     """Ollama puis le serveur ; en arrière-plan pendant que la fenêtre de démarrage s'affiche."""
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", OLLAMA_FLASH_ATTENTION="1", OLLAMA_KV_CACHE_TYPE="q8_0",
                OLLAMA_KEEP_ALIVE="1h", OLLAMA_GPU_OVERHEAD="1073741824", OLLAMA_NUM_PARALLEL="1", OLLAMA_MAX_LOADED_MODELS="1")
@@ -165,6 +199,7 @@ def start_backend():
                 from tools import docker_launch
                 if docker_launch.DOCKER_DESKTOP.exists() and not docker_launch.running():
                     log(f"Docker Desktop : {docker_launch.start()}")
+                build_images()
             except Exception as e:  # noqa: BLE001
                 log(f"Docker Desktop : {e}")
         threading.Thread(target=_docker, daemon=True).start()
@@ -318,7 +353,6 @@ def tray(win, quit_all):
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quitter (arrête l'IA)", lambda icon: quit_all(icon)))
     icon = pystray.Icon("NoctysAI", img, "NoctysAI", menu)
-    import threading
     threading.Thread(target=icon.run, daemon=True).start()
     return icon
 
@@ -377,10 +411,12 @@ def run_webview() -> bool:
     win.events.closing += on_closing
     win.events.shown += lambda: set_window_icon("NoctysAI")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    import threading
     threading.Thread(target=start_backend, daemon=True).start()
-    threading.Thread(target=hotkey_loop, args=(win,), daemon=True).start()
-    state["icon"] = tray(win, quit_all)
+    guard("Ctrl+Alt+N", hotkey_loop, win)
+    try:
+        state["icon"] = tray(win, quit_all)
+    except Exception as e:  # noqa: BLE001
+        log(f"icône près de l'horloge : {e}")
     try:
         webview.start(gui="edgechromium" if IS_WIN else None, private_mode=False, storage_path=str(STATE_DIR / "webview"))
     except Exception as e:  # noqa: BLE001  (WebView2 absent : très rare sous Windows 10/11 à jour)
@@ -427,7 +463,6 @@ def find_chromium_browser() -> str | None:
 
 def run_browser_app():
     """Secours : fenêtre « app » de Chrome/Brave/Chromium, sinon ton navigateur par défaut."""
-    import threading
     threading.Thread(target=start_backend, daemon=True).start()
     browser = find_chromium_browser()
     target = URL if up(URL + "health") else splash_url()
@@ -464,19 +499,28 @@ def ensure_shortcut():
         log(f"raccourci : {e}")
 
 
+def guard(name, fn, *args):
+    """Une fonction de confort (icône, raccourci clavier…) ne doit jamais empêcher NoctysAI de s'ouvrir."""
+    def run():
+        try:
+            fn(*args)
+        except Exception:  # noqa: BLE001
+            log(f"{name} : ignoré\n" + traceback.format_exc())
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main():
     if not single_instance():
         return 0
     log("ouverture de l'application")
-    ensure_shortcut()
-    threading.Thread(target=escape_guard, daemon=True).start()   # Échap / Ctrl+Alt+Échap : arrêt des actions sur le PC
+    guard("raccourci", ensure_shortcut)
+    guard("Échap", escape_guard)   # Échap / Ctrl+Alt+Échap : arrêt des actions sur le PC
     if not (ROOT / "venv").exists():
         # Pas encore installé : l'installation s'en charge
         if IS_WIN:
             subprocess.Popen(["cmd", "/c", str(ROOT / "install.bat")], cwd=str(ROOT))
         return 1
     if launch_prefs().get("mode") == "navigateur":
-        import threading
         import webbrowser
         threading.Thread(target=start_backend, daemon=True).start()
         for _ in range(120):
@@ -485,10 +529,21 @@ def main():
             time.sleep(0.5)
         webbrowser.open(URL)
         return 0
-    if not run_webview():
+    try:
+        ok = run_webview()
+    except Exception:  # noqa: BLE001
+        log("ERREUR dans la fenêtre, on passe à la fenêtre de secours\n" + traceback.format_exc())
+        ok = False
+    if not ok:
         run_browser_app()
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Codes de sortie lus par NoctysAI.exe : 0 = tout va bien, 3 = panne (il affiche alors la fin de logs\\app.log).
+    try:
+        code = main()
+    except Exception as e:  # noqa: BLE001
+        log("ERREUR " + traceback.format_exc() + f"PANNE {type(e).__name__} : {e}")
+        code = 3
+    sys.exit(code)

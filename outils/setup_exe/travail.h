@@ -98,7 +98,7 @@ inline DWORD WINAPI InstallThread(void *) {
             double bt = s["bytes_total"].n, bd = s["bytes_done"].n, sp = s["speed"].n;
             if (bt > 0) { bool big = bt > 1e9; g.label = big ? Num(bd / 1e9, 1) + L" sur " + Num(bt / 1e9, 1) + L" Go" : Num(bd / 1e6, 0) + L" sur " + Num(bt / 1e6, 0) + L" Mo"; if (sp > 0) g.label += L", " + Num(sp / 1e6, sp < 1e7 ? 1 : 0) + L" Mo/s"; }
             else g.label = s["label"].w();
-            wstring e = Duration(s["overall_eta"].n); g.eta = e.empty() ? L"" : L"Encore " + e + L" environ";
+            g.eta = Left(s["overall_eta"].t == J::Nul ? -1 : s["overall_eta"].n);
         }
         Ping();
         if (done) {
@@ -131,6 +131,9 @@ inline DWORD WINAPI UninstallThread(void *) {
 }
 
 // ---------------------------------------------------------------- lancement de l'application
+inline wstring LastError(const wstring &log) {      // dernière panne notée par outils/app.py
+    wstring t = W(ReadAll(log)); size_t p = t.rfind(L"PANNE "); if (p == wstring::npos || t.size() - p > 1200) return L""; wstring l = t.substr(p + 6, t.find(L'\n', p) - p - 6); while (!l.empty() && l.back() < 33) l.pop_back(); return l.size() > 120 ? l.substr(0, 120) + L"…" : l;
+}
 inline HWND AppWindow(bool visible) {
     struct A { HWND h; bool v; } a = {nullptr, visible};
     EnumWindows([](HWND h, LPARAM p) -> BOOL {
@@ -158,8 +161,10 @@ inline DWORD WINAPI LaunchThread(void *) {
     DWORD pid = 0; HANDLE p = nullptr; if (!StartApp(C.dir, &pid, &p)) { Finish(FAILED, L"Le programme n'a pas pu démarrer. Relance le Setup pour réparer NoctysAI."); return 0; }
     for (int i = 0; i < 1200; i++) {
         if (AppWindow(true)) { Finish(OK); return 0; }
-        if (WaitForSingleObject(p, 100) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(p, &c); if (c == 0 || c == 1) Finish(OK); else Finish(FAILED, L"NoctysAI s'est arrêtée au démarrage."); return 0; }
+        if (WaitForSingleObject(p, 100) == WAIT_OBJECT_0) {      // 0 : fenêtre déjà ouverte ou navigateur de secours. Tout le reste est une panne, jamais un silence.
+            DWORD c = 0; GetExitCodeProcess(p, &c); if (c == 0) { Finish(OK); return 0; } wstring why = LastError(C.dir + L"\\logs\\app.log");
+            Finish(FAILED, L"NoctysAI s'est arrêtée au démarrage (code " + std::to_wstring(c) + L"). " + (why.empty() ? L"Relance le Setup pour la réparer." : why)); return 0; }
         if (i == 60) Say(L"Encore un instant"); if (i == 200) Say(L"Le premier lancement est plus long");
     }
-    Finish(OK); return 0;
+    Finish(FAILED, L"NoctysAI ne s'est pas ouverte après deux minutes. Ferme cette fenêtre et réessaie. Si ça recommence, le journal dit ce qui bloque."); return 0;
 }

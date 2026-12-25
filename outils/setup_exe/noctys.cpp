@@ -73,39 +73,61 @@ static void Toggle(int id, float x, float y, float w, const wstring &t, const ws
 
 // ---------------------------------------------------------------- le chat : il regarde la souris, cligne, et se remplit pendant l'installation
 struct Cat { float px = 0, py = 0, lid = 1, fill = 1, wave = 0; ULONGLONG blink = 0; } cat;
-static void Poly(GraphicsPath &p, const float *a, size_t n) { vector<PointF> v(n / 2); for (size_t i = 0; i < n / 2; i++) v[i] = PointF(a[i * 2], a[i * 2 + 1]); p.AddPolygon(v.data(), (INT)v.size()); }
-#define POLY(p, a) Poly(p, a, sizeof a / sizeof *a)
-static void DrawCat(float cx, float cy, float size) {
-    // Dessiné en 2 ou 3 fois plus grand puis réduit : Windows ne lisse pas les découpes (vague, pupille).
-    const int ss = S < 1.5f ? 3 : 2, bw = (int)((size + 40) * S), bh = (int)((size * .78f + 30) * S), ox = (int)((cx - size / 2 - 20) * S), oy = (int)((cy - size * .39f - 15) * S);
-    static vector<DWORD> big, small_; big.assign((size_t)bw * ss * bh * ss, 0); small_.resize((size_t)bw * bh); Graphics *keep = G; keep->Flush(FlushIntentionSync);
-    { Bitmap bmp(bw * ss, bh * ss, bw * ss * 4, PixelFormat32bppRGB, (BYTE *)big.data()); Graphics gg(&bmp); G = &gg;
-    float k = size * S * ss / 440; GraphicsState st = G->Save(); G->SetSmoothingMode(SmoothingModeAntiAlias);
-    G->TranslateTransform((bw / 2.f + cat.px * 5 * S) * ss, (bh / 2.f + cat.py * 4 * S) * ss); G->ScaleTransform(k, k); G->TranslateTransform(-256, -266);
-    GraphicsPath head; POLY(head, CAT_HEAD); SolidBrush white(Color(255, 255, 255)), night(GC(NIGHT)), empty(Color(255, 46, 46, 52));
-    if (cat.fill >= .999f) G->FillPath(&white, &head);
-    else {
-        G->FillPath(&empty, &head); GraphicsState s2 = G->Save(); float top = 424 - 318 * cat.fill; vector<PointF> v; for (int x = 20; x <= 490; x += 10) v.push_back(PointF((REAL)x, top + 5 * sinf(x * .035f + cat.wave) + 2.5f * sinf(x * .071f - cat.wave * 1.6f)));
-        v.push_back(PointF(490, 440)); v.push_back(PointF(20, 440)); GraphicsPath w; w.AddPolygon(v.data(), (INT)v.size()); G->SetClip(&w, CombineModeIntersect); G->FillPath(&white, &head); G->Restore(s2);
+// Couverture exacte de chaque pixel par un polygone (tampon de surfaces signées) : bords plus fins que GDI+ et ~20 fois moins de
+// calcul que l'ancien dessin en 3x réduit. Le chat entier tient en moins d'une milliseconde, l'animation peut suivre l'écran.
+struct Mask {
+    int w = 0, h = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0; vector<float> a;
+    void line(float ax, float ay, float bx, float by) {
+        if (ay == by) return; float dir = 1; if (ay > by) { std::swap(ax, bx); std::swap(ay, by); dir = -1; }
+        float dxdy = (bx - ax) / (by - ay), x = ax; if (ay < 0) x -= ay * dxdy;
+        for (int y = std::max(0, (int)ay); y < std::min(h, (int)ceilf(by)); y++) {
+            float *row = &a[(size_t)y * (w + 2)], dy = std::min(y + 1.f, by) - std::max((float)y, ay), nx = x + dxdy * dy, d = dy * dir, l = std::min(x, nx), r = std::max(x, nx); x = nx;
+            l = std::max(0.f, std::min((float)w, l)); r = std::max(0.f, std::min((float)w, r)); int li = (int)l, ri = (int)ceilf(r);
+            if (ri <= li + 1) { float m = .5f * (l + r) - li; row[li] += d - d * m; row[li + 1] += d * m; }
+            else { float q = 1 / (r - l), f = l - li, a0 = .5f * q * (1 - f) * (1 - f), g = r - ri + 1, am = .5f * q * g * g; row[li] += d * a0;
+                if (ri == li + 2) row[li + 1] += d * (1 - a0 - am);
+                else { float a1 = q * (1.5f - f); row[li + 1] += d * (a1 - a0); for (int i = li + 2; i < ri - 1; i++) row[i] += d * q; float a2 = a1 + (ri - li - 3) * q; row[ri - 1] += d * (1 - a2 - am); }
+                row[ri] += d * am; }
+        }
     }
-    GraphicsPath cross, nose; POLY(cross, CAT_CROSS); POLY(nose, CAT_NOSE); G->FillPath(&night, &cross); G->FillPath(&night, &nose);
-    float lid = std::max(.07f, cat.lid); G->TranslateTransform(0, 322 * (1 - lid)); G->ScaleTransform(1, lid);
-    GraphicsPath eye; POLY(eye, CAT_EYE); G->FillPath(&night, &eye);
-    if (lid > .25f) { G->SetClip(&eye, CombineModeIntersect); G->TranslateTransform(cat.px * 20 - 2, cat.py * 5); GraphicsPath slit; POLY(slit, CAT_SLIT); SolidBrush b(cat.fill > .42f || page != WORK ? Color(255, 255, 255) : Color(255, 46, 46, 52)); G->FillPath(&b, &slit); }
-    G->Restore(st); gg.Flush(FlushIntentionSync); }
-    G = keep; const int n = ss * ss;
-    for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) { unsigned r = 0, v = 0, b = 0; for (int j = 0; j < ss; j++) { const DWORD *p = &big[(size_t)(y * ss + j) * bw * ss + x * ss]; for (int i = 0; i < ss; i++) { r += p[i] >> 16 & 255; v += p[i] >> 8 & 255; b += p[i] & 255; } } small_[(size_t)y * bw + x] = (r / n) << 16 | (v / n) << 8 | b / n; }
-    BITMAPINFO bi = {}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), bw, -bh, 1, 32, BI_RGB}; SetDIBitsToDevice(D, ox, oy, bw, bh, 0, 0, 0, bh, small_.data(), &bi, DIB_RGB_COLORS);
+    template <class F> void poly(int W, int H, const float *p, size_t n, F tr) {
+        w = W; h = H; a.assign((size_t)(w + 2) * h, 0); float lx = 1e9f, ly = 1e9f, hx = -1e9f, hy = -1e9f; PointF f, q; n /= 2;
+        for (size_t i = 0; i <= n; i++) { PointF c = tr(p[i % n * 2], p[i % n * 2 + 1]); if (i) line(q.X, q.Y, c.X, c.Y); q = c; lx = std::min(lx, c.X); ly = std::min(ly, c.Y); hx = std::max(hx, c.X); hy = std::max(hy, c.Y); }
+        x0 = std::max(0, (int)lx - 1); y0 = std::max(0, (int)ly - 1); x1 = std::min(w, (int)hx + 2); y1 = std::min(h, (int)hy + 2);
+        for (int y = y0; y < y1; y++) { float s = 0, *row = &a[(size_t)y * (w + 2)]; for (int x = 0; x < x1; x++) { s += row[x]; row[x] = std::min(1.f, fabsf(s)); } }
+    }
+    float at(int x, int y) const { return x >= x0 && x < x1 && y >= y0 && y < y1 ? a[(size_t)y * (w + 2) + x] : 0; }
+};
+#define POLY(m, p, f) m.poly(bw, bh, p, sizeof p / sizeof *p, f)
+static RECT catBox;      // où le chat vient d'être dessiné, en pixels
+static void DrawCat(float cx, float cy, float size) {
+    const int bw = (int)((size + 40) * S), bh = (int)((size * .78f + 30) * S), ox = (int)((cx - size / 2 - 20) * S), oy = (int)((cy - size * .39f - 15) * S);
+    static Mask head, part, slit; static vector<float> t, v, b; static vector<DWORD> px; size_t n = (size_t)bw * bh; if (G) G->Flush(FlushIntentionSync);
+    const float k = size * S / 440, mx = bw / 2.f + cat.px * 5 * S, my = bh / 2.f + cat.py * 4 * S, lid = std::max(.07f, cat.lid), E = 46, EB = 52;
+    auto base = [&](float x, float y) { return PointF((x - 256) * k + mx, (y - 266) * k + my); };
+    auto eye = [&](float x, float y) { return base(x, 322 + (y - 322) * lid); };
+    auto pupil = [&](float x, float y) { return eye(x + cat.px * 20 - 2, y + cat.py * 5); };
+    t.assign(n, 0); b.assign(n, 0);                     // rouge = vert dans t, bleu dans b
+    POLY(head, CAT_HEAD, base); bool full = cat.fill >= .999f; v.assign(bw, -1);
+    if (!full) { float top = 424 - 318 * cat.fill; for (int x = 0; x < bw; x++) { float u = (x + .5f - mx) / k + 256; v[x] = (top + 5 * sinf(u * .035f + cat.wave) + 2.5f * sinf(u * .071f - cat.wave * 1.6f) - 266) * k + my; } }
+    for (int y = head.y0; y < head.y1; y++) for (int x = head.x0; x < head.x1; x++) { float c = head.at(x, y); if (c <= 0) continue; float q = full ? 1 : std::max(0.f, std::min(1.f, y + 1 - v[x])); size_t i = (size_t)y * bw + x; t[i] = c * (E + (255 - E) * q); b[i] = c * (EB + (255 - EB) * q); }
+    auto cut = [&](const Mask &m) { for (int y = m.y0; y < m.y1; y++) for (int x = m.x0; x < m.x1; x++) { float c = 1 - m.at(x, y); size_t i = (size_t)y * bw + x; t[i] *= c; b[i] *= c; } };
+    POLY(part, CAT_CROSS, base); cut(part); POLY(part, CAT_NOSE, base); cut(part); POLY(part, CAT_EYE, eye); cut(part);
+    if (lid > .25f) { POLY(slit, CAT_SLIT, pupil); bool lit = cat.fill > .42f || page != WORK; for (int y = slit.y0; y < slit.y1; y++) for (int x = slit.x0; x < slit.x1; x++) { float c = slit.at(x, y) * part.at(x, y); size_t i = (size_t)y * bw + x; t[i] += c * (lit ? 255 : E); b[i] += c * (lit ? 255 : EB); } }
+    px.resize(n); for (size_t i = 0; i < n; i++) { unsigned q = (unsigned)std::min(255.f, t[i] + .5f), z = (unsigned)std::min(255.f, b[i] + .5f); px[i] = q << 16 | q << 8 | z; }
+    BITMAPINFO bi = {}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), bw, -bh, 1, 32, BI_RGB}; SetDIBitsToDevice(D, ox, oy, bw, bh, 0, 0, 0, bh, px.data(), &bi, DIB_RGB_COLORS); catBox = {ox, oy, ox + bw, oy + bh};
 }
-static bool CatStep() {      // vrai si le dessin a changé
+static double Now() { static LARGE_INTEGER f; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+static float Ease(float dt, float tau) { return 1 - expf(-dt / tau); }      // même vitesse à 60, 144 ou 240 images par seconde
+static bool CatStep(float dt) {      // vrai si le dessin a changé
     POINT m; RECT r; GetCursorPos(&m); GetWindowRect(g_wnd, &r); float cx = r.left + (mode == LAUNCH ? WW / 2.f : LW / 2.f) * S, cy = r.top + 250 * S, dx = (m.x - cx) / (420 * S), dy = (m.y - cy) / (360 * S);
-    float l = sqrtf(dx * dx + dy * dy); if (l > 1) { dx /= l; dy /= l; } Cat o = cat; if (motion) { cat.px += (dx - cat.px) * .16f; cat.py += (dy - cat.py) * .16f; }
-    ULONGLONG t = GetTickCount64(); if (!cat.blink) cat.blink = t + 1800; float open = mode == UNINSTALL ? .5f : page == FAIL ? .4f : 1; 
-    if (motion && t > cat.blink) { float q = (t - cat.blink) / 170.f; if (q >= 1) cat.blink = t + 2600 + (t * 7919) % 3800; else open *= fabsf(1 - 2 * q); cat.lid = open; } else cat.lid += (open - cat.lid) * .3f;
-    Phase ph; double ov; { Lock k; ph = g.phase; ov = g.overall; } bool work = page == WORK && mode != UNINSTALL; float target = work ? (float)ov : page == FAIL && mode != UNINSTALL ? shown : 1;
-    if (work) { shown += (target - shown) * .09f; if (fabsf(target - shown) < .0008f) shown = target; cat.fill = shown; if (motion) cat.wave += .075f; } else cat.fill += (target - cat.fill) * .12f;
-    if (cat.fill > .9985f && !work) cat.fill = 1; (void)ph;
-    return fabsf(o.px - cat.px) + fabsf(o.py - cat.py) > .002f || fabsf(o.lid - cat.lid) > .004f || o.fill != cat.fill || (work && motion);
+    float l = sqrtf(dx * dx + dy * dy); if (l > 1) { dx /= l; dy /= l; } static Cat o; if (motion) { cat.px += (dx - cat.px) * Ease(dt, .143f); cat.py += (dy - cat.py) * Ease(dt, .143f); }
+    ULONGLONG t = GetTickCount64(); static double blink; double now = Now(); if (!cat.blink) { cat.blink = t; blink = now + 1.8; } float open = mode == UNINSTALL ? .5f : page == FAIL ? .4f : 1;
+    if (motion && now > blink) { float q = (float)(now - blink) / .18f; if (q >= 1) blink = now + 2.6 + (t * 7919) % 3800 / 1000.; else open *= .5f + .5f * cosf(q * 6.2832f); cat.lid = open; } else cat.lid += (open - cat.lid) * Ease(dt, .07f);
+    double ov; { Lock k; ov = g.overall; } bool work = page == WORK && mode != UNINSTALL; float target = work ? (float)ov : page == FAIL && mode != UNINSTALL ? shown : 1;
+    if (work) { shown += (target - shown) * Ease(dt, .45f); if (fabsf(target - shown) < .0002f) shown = target; cat.fill = shown; if (motion) cat.wave = fmodf(cat.wave + 3 * dt, 31.4159f); } else cat.fill += (target - cat.fill) * Ease(dt, .2f);
+    if (cat.fill > .9985f && !work) cat.fill = 1;
+    bool c = fabsf(o.px - cat.px) + fabsf(o.py - cat.py) > .0012f || fabsf(o.lid - cat.lid) > .003f || o.fill != cat.fill || (work && motion); if (c) o = cat; return c;
 }
 static void DrawLeft() {
     SolidBrush b(GC(NIGHT)); G->FillRectangle(&b, 0.f, 0.f, (REAL)LW * S, (REAL)HH * S); DrawCat(LW / 2.f, 252, 272);
@@ -179,22 +201,35 @@ static void PageReader() {
     Clip(y0, h); Text(docs[doc].second, X, y0 + 14 - scroll_, CW - 6, 14, 400, P.ink); Unclip(); ScrollArea(y0, h, hh + 28); Button(B_BACK, X, 504, CW, 48, L"Retour");
 }
 static void Bar(float y, float v, bool indet) {
-    Box(X, y, CW, 6, 3, P.line); if (indet) { float t = fmodf(GetTickCount64() / 1500.f, 1.f), a = std::max(0.f, t * 1.4f - .4f), b = std::min(1.f, t * 1.4f); if (b > a + .015f) Box(X + CW * a, y, CW * (b - a), 6, 3, P.acc); } else if (v > .012f) Box(X, y, CW * v, 6, 3, P.acc);
+    Box(X, y, CW, 6, 3, P.line); if (indet) { float t = (float)fmod(Now() / 1.5, 1.), a = std::max(0.f, t * 1.4f - .4f), b = std::min(1.f, t * 1.4f); if (b > a + .015f) Box(X + CW * a, y, CW * (b - a), 6, 3, P.acc); } else if (v > .012f) Box(X, y, CW * v, 6, 3, P.acc);
 }
+// Barre et anneau sont redessinés seuls à chaque image ; le reste de la page seulement quand un texte change.
+static float barY = -1, spinX = -1, spinY = -1, listY; static bool barWait, listMove; static const float LT = 226, LH = 34; static const int ROWS = 8;
+static void Spinner(float x, float y) { float q = (float)fmod(Now() / .9, 1.) * 360, z = 210 + 60 * sinf((float)fmod(Now(), 6.2832) * 2); Pen p(GC(P.acc), 2 * S); p.SetStartCap(LineCapRound); p.SetEndCap(LineCapRound); G->DrawArc(&p, (x + 2) * S, (y + 2) * S, 14 * S, 14 * S, q, z); }
+static wstring Took(int s) { if (s < 1) return L""; if (s < 60) return std::to_wstring(s) + L" s"; return std::to_wstring(s / 60) + L" min" + (s % 60 ? L" " + std::to_wstring(s % 60) + L" s" : L""); }
 static void PageWork() {
-    vector<Step> st; wstring t, l, e; bool ind; { Lock k; st = g.steps; t = g.title; l = g.label; e = g.eta; ind = g.indet; }
-    if (mode == UNINSTALL) { Head(L"Désinstallation", l); Bar(170, 0, true); return; }
-    Text(std::to_wstring((int)(shown * 100 + .5f)) + L" %", X - 3, 44, 300, 60, 300, P.ink, DT_SINGLELINE); Text(e, X + 200, 90, CW - 200, 14, 400, P.dim, DT_RIGHT | DT_SINGLELINE);
-    Bar(138, shown, false); Text(t.empty() ? L"Préparation" : t, X, 160, CW, 17, 600, P.ink, DT_SINGLELINE | DT_END_ELLIPSIS); Text(l, X, 186, CW, 14, 400, P.dim, DT_SINGLELINE | DT_END_ELLIPSIS); (void)ind;
-    int cur = 0; for (int i = 0; i < (int)st.size(); i++) if (st[i].status != L"pending") cur = i; int a = std::max(0, std::min(cur - 3, (int)st.size() - 7)); float y = 230; HLine(X, 216, CW);
-    for (int i = a; i < (int)st.size() && i < a + 7; i++, y += 33) {
-        auto &s = st[i]; bool run = s.status == L"run", pend = s.status == L"pending", bad = s.status == L"fail" || s.status == L"warn"; 
-        if (run) { float q = fmodf(GetTickCount64() / 900.f, 1.f) * 360; Pen p(GC(P.acc), 2 * S); p.SetStartCap(LineCapRound); p.SetEndCap(LineCapRound); G->DrawArc(&p, (X + 2) * S, (y + 3) * S, 14 * S, 14 * S, q, 250); } else if (pend) Box(X + 6, y + 7, 6, 6, 3, P.line); else if (bad) Text(L"!", X, y - 1, 18, 15, 700, P.bad, DT_CENTER | DT_SINGLELINE); else Tick(X, y, 18, P.acc);
-        float w = Width(s.title, 14, run ? 600 : 400); Text(s.title, X + 30, y, CW - 30, 14, run ? 600 : 400, pend ? P.dim : P.ink, DT_SINGLELINE); if (!pend && !run) Text(s.detail, X + 42 + w, y + 1, CW - 42 - w, 13, 400, P.dim, DT_SINGLELINE | DT_END_ELLIPSIS | DT_RIGHT);
+    vector<Step> st; wstring t, l, e; { Lock k; st = g.steps; t = g.title; l = g.label; e = g.eta; } barY = spinX = -1;
+    if (mode == UNINSTALL) { Head(L"Désinstallation", l); barY = 170; barWait = true; Bar(170, 0, true); return; }
+    Text(std::to_wstring((int)(shown * 100 + .5f)) + L" %", X - 3, 44, 240, 60, 300, P.ink, DT_SINGLELINE); Text(e, X + 240, 92, CW - 240, 14, 400, P.dim, DT_RIGHT | DT_SINGLELINE);
+    barY = 134; barWait = false; Bar(134, shown, false);
+    Text(t.empty() ? L"Préparation" : t, X, 154, CW, 17, 600, P.ink, DT_SINGLELINE | DT_END_ELLIPSIS); Text(l, X, 180, CW, 14, 400, P.dim, DT_SINGLELINE | DT_END_ELLIPSIS); HLine(X, 212, CW);
+    // La liste glisse pour garder l'étape en cours en vue ; elle est coupée net à ses bords.
+    HRGN clip = CreateRectRgn((int)((X - 4) * S), (int)(LT * S), (int)((X + CW + 4) * S), (int)((LT + ROWS * LH) * S)); G->Flush(FlushIntentionSync); SelectClipRgn(D, clip); GraphicsState gs = G->Save(); G->SetClip(RectF((X - 4) * S, (REAL)(int)(LT * S), (CW + 8) * S, ROWS * LH * S));
+    for (int i = 0; i < (int)st.size(); i++) {
+        float y = LT + 6 + i * LH - listY; if (y < LT - LH || y > LT + ROWS * LH) continue;
+        auto &s = st[i]; bool run = s.status == L"run", pend = s.status == L"pending", skip = s.status == L"skip", bad = s.status == L"fail" || s.status == L"warn";
+        if (run) { spinX = X; spinY = y; Spinner(X, y); } else if (pend) Box(X + 6, y + 6, 6, 6, 3, P.line); else if (bad) Text(L"!", X, y - 2, 18, 15, 700, P.bad, DT_CENTER | DT_SINGLELINE); else Tick(X, y, 18, skip ? P.dim : P.acc);
+        float w = Width(s.title, 14, run ? 600 : 400); Text(s.title, X + 30, y - 1, CW - 30, 14, run ? 600 : 400, pend ? P.dim : P.ink, DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (!pend && !run && CW - 54 - w > 60) Text(s.detail.empty() ? Took(s.took) : s.detail, X + 54 + w, y, CW - 54 - w, 13, 400, bad ? P.bad : P.dim, DT_SINGLELINE | DT_END_ELLIPSIS | DT_RIGHT);
     }
+    G->Flush(FlushIntentionSync); G->Restore(gs); SelectClipRgn(D, nullptr); DeleteObject(clip);
+    if (spinX >= 0 && (spinY < LT || spinY + 18 > LT + ROWS * LH)) spinX = -1;
     static const wchar_t *tips[] = {L"Ctrl+Alt+N fait apparaître NoctysAI, où que tu sois.", L"Ctrl+K cherche dans toutes tes conversations.", L"Tes conversations restent sur ton ordinateur.", L"Échap arrête tout de suite ce que l'IA fait sur ton PC.", L"Réglages, Téléphone : parle à ton IA depuis ton canapé.", L"Tu peux réduire cette fenêtre, l'installation continue."};
-    if (mode == INSTALL) Text(tips[GetTickCount64() / 9000 % 6], X, 516, CW - 80, 13, 400, P.dim, DT_SINGLELINE | DT_END_ELLIPSIS);
-    if (mode == INSTALL) Link(B_STOP, X + CW - Width(L"Arrêter", 14, 600), 515, L"Arrêter");
+    if (mode == INSTALL) { Text(tips[GetTickCount64() / 9000 % 6], X, 536, CW - 80, 13, 400, P.dim, DT_SINGLELINE | DT_END_ELLIPSIS); Link(B_STOP, X + CW - Width(L"Arrêter", 14, 600), 535, L"Arrêter"); }
+}
+static bool ListStep(float dt) {      // glisse la liste vers l'étape en cours
+    int cur = 0, n; { Lock k; n = (int)g.steps.size(); for (int i = 0; i < n; i++) if (g.steps[i].status != L"pending") cur = i; }
+    float to = std::max(0, std::min(cur - 4, n - ROWS)) * LH, was = listY; listY += (to - listY) * (motion ? Ease(dt, .16f) : 1); if (fabsf(to - listY) < .4f) listY = to; return listY != was;
 }
 static void PageDone() {
     if (mode == UNINSTALL) { wstring l; { Lock k; l = g.label; } Head(L"NoctysAI est désinstallée", l.empty() ? L"Tu peux la réinstaller quand tu veux." : L"Tes données sont dans " + l); Button(B_QUIT, X, 496, CW, 48, L"Fermer"); return; }
@@ -222,10 +257,13 @@ static void DrawRight() {
     if (dlg.on) DrawDlg();
     for (int i = 0; i < 2; i++) { float x = WW - 92.f + i * 46; int id = i ? B_CLOSE : B_MIN; bool h = hover == id; if (h) { SolidBrush q(GC(i ? RGB(196, 43, 28) : P.soft)); G->FillRectangle(&q, x * S, 0.f, 46 * S, 34 * S); } Pen p(GC(h && i ? RGB(255, 255, 255) : P.ink), S); float a = (x + 18) * S, t = 12 * S, k = 10 * S; if (i) { G->DrawLine(&p, a, t, a + k, t + k); G->DrawLine(&p, a + k, t, a, t + k); } else G->DrawLine(&p, a, t + k / 2, a + k, t + k / 2); Add(id, x, 0, 46, 34); }
 }
+static float splashBar = -1;
+static void SplashBar() { float t = (float)fmod(Now() / 1.3, 1.), a = std::max(0.f, t * 1.5f - .5f), z = std::min(1.f, t * 1.5f); Box(WW / 2 - 60.f, splashBar, 120, 3, 1.5f, RGB(46, 46, 52)); if (z > a + .03f) Box(WW / 2 - 60 + 120 * a, splashBar, 120 * (z - a), 3, 1.5f, RGB(255, 255, 255)); }
 static void DrawSplash() {
+    splashBar = -1;
     SolidBrush b(GC(NIGHT)); G->FillRectangle(&b, 0.f, 0.f, WW * S + 1, HH * S + 1); wstring l, e; Phase ph; { Lock k; l = g.label; e = g.error; ph = g.phase; } DrawCat(WW / 2.f, ph == FAILED ? 92.f : 134.f, ph == FAILED ? 130.f : 196.f);
     if (ph == FAILED) { Text(e, 40, 168, WW - 80.f, 14, 400, RGB(235, 235, 240), DT_CENTER | DT_WORDBREAK); Pal sv = P; P.soft = RGB(38, 38, 44); P.ink = RGB(255, 255, 255); P.btn = RGB(255, 255, 255); P.btnInk = 0; Button(B_LOG, 40, HH - 66.f, 164, 40, L"Ouvrir le journal", false); Button(B_QUIT, 216, HH - 66.f, 164, 40, L"Fermer"); P = sv; return; }
-    Text(l, 0, HH - 58.f, (float)WW, 14, 400, RGB(170, 170, 180), DT_CENTER | DT_SINGLELINE); float t = fmodf(GetTickCount64() / 1300.f, 1.f), a = std::max(0.f, t * 1.5f - .5f), z = std::min(1.f, t * 1.5f); Box(WW / 2 - 60.f, HH - 26.f, 120, 3, 1.5f, RGB(46, 46, 52)); if (z > a + .03f) Box(WW / 2 - 60 + 120 * a, HH - 26.f, 120 * (z - a), 3, 1.5f, RGB(255, 255, 255));
+    Text(l, 0, HH - 58.f, (float)WW, 14, 400, RGB(170, 170, 180), DT_CENTER | DT_SINGLELINE); splashBar = HH - 26.f; SplashBar();
 }
 static void MakeBack(HDC h) { if (back) { DeleteDC(back); DeleteObject(backB); DeleteDC(old); DeleteObject(oldB); } back = CreateCompatibleDC(h); backB = CreateCompatibleBitmap(h, WW * S + 1, HH * S + 1); SelectObject(back, backB); old = CreateCompatibleDC(h); oldB = CreateCompatibleBitmap(h, WW * S + 1, HH * S + 1); SelectObject(old, oldB); dirtyL = dirtyR = true; }
 static void Paint(HWND w) {
@@ -237,6 +275,24 @@ static void Paint(HWND w) {
         BitBlt(h, 0, 0, lw, hh, back, 0, 0, SRCCOPY); BitBlt(h, lw, 0, rw, hh, m, 0, 0, SRCCOPY); DeleteDC(m); DeleteObject(b);
     } else { slide = 0; BitBlt(h, 0, 0, WW * S + 1, hh, back, 0, 0, SRCCOPY); }
     EndPaint(w, &ps);
+}
+// Une image de l'animation : seuls les petits morceaux qui bougent sont redessinés puis copiés à l'écran.
+static double lastFrame; static int frames; static double worst, busy;
+static void Frame() {
+    double now = Now(); float dt = (float)std::min(.1, now - lastFrame); lastFrame = now; if (!back || IsIconic(g_wnd)) { Lock k; shown = (float)g.overall; return; }
+    int pct = (int)(shown * 100 + .5f); bool cat_ = CatStep(dt), work = page == WORK && mode != LAUNCH; static ULONGLONG tip; ULONGLONG q = GetTickCount64() / 9000;
+    if (work && (ListStep(dt) || pct != (int)(shown * 100 + .5f) || tip != q)) { tip = q; dirtyR = true; }
+    if (dirtyL || dirtyR || slide) { InvalidateRect(g_wnd, nullptr, FALSE); UpdateWindow(g_wnd); if (dirtyL || dirtyR) return; }
+    if (slide) return; HDC h = GetDC(g_wnd); D = back; auto show = [&](float x, float y, float w, float hh) { int a = (int)floorf(x * S), b = (int)floorf(y * S), c = (int)ceilf((x + w) * S), d = (int)ceilf((y + hh) * S); BitBlt(h, a, b, c - a, d - b, back, a, b, SRCCOPY); };
+    if (cat_) { DrawCat(mode == LAUNCH ? WW / 2.f : LW / 2.f, mode == LAUNCH ? (splashBar < 0 ? 92.f : 134.f) : 252, mode == LAUNCH ? (splashBar < 0 ? 130.f : 196.f) : 272); BitBlt(h, catBox.left, catBox.top, catBox.right - catBox.left, catBox.bottom - catBox.top, back, catBox.left, catBox.top, SRCCOPY); }
+    if (!dlg.on && ((work && (barY >= 0 || spinX >= 0)) || (mode == LAUNCH && splashBar >= 0))) {
+        Graphics gr(back); gr.SetSmoothingMode(SmoothingModeAntiAlias); gr.SetPixelOffsetMode(PixelOffsetModeHalf); G = &gr; float bx = mode == LAUNCH ? WW / 2 - 60.f : X, by = mode == LAUNCH ? splashBar : barY, bw = mode == LAUNCH ? 120 : CW, bh = mode == LAUNCH ? 3 : 6;
+        SolidBrush bg(GC(mode == LAUNCH ? NIGHT : P.bg)); auto wipe = [&](float x, float y, float w, float hh) { gr.SetSmoothingMode(SmoothingModeNone); gr.FillRectangle(&bg, floorf(x * S), floorf(y * S), ceilf(w * S) + 1, ceilf(hh * S) + 1); gr.SetSmoothingMode(SmoothingModeAntiAlias); };
+        if (by >= 0) { wipe(bx - 1, by - 1, bw + 2, bh + 2); if (mode == LAUNCH) SplashBar(); else Bar(by, shown, barWait); }
+        if (work && spinX >= 0) { wipe(spinX - 1, spinY - 1, 20, 20); Spinner(spinX, spinY); }
+        gr.Flush(FlushIntentionSync); G = nullptr; if (by >= 0) show(bx - 1, by - 1, bw + 2, bh + 2); if (work && spinX >= 0) show(spinX - 1, spinY - 1, 20, 20);
+    }
+    ReleaseDC(g_wnd, h); double u = Now() - now; busy += u; worst = std::max(worst, u); frames++;
 }
 static void Redraw(bool l = true, bool r = true) { dirtyL |= l; dirtyR |= r; InvalidateRect(g_wnd, nullptr, FALSE); }
 static void Go(Page p) { if (back && motion) { BitBlt(old, 0, 0, WW * S + 1, HH * S + 1, back, 0, 0, SRCCOPY); slide = GetTickCount64(); } page = p; scroll_ = scrollMax = 0; hover = down = 0; focus_ = 0; Redraw(); }
@@ -313,13 +369,14 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM a, LPARAM b) {
         else if (a == VK_ESCAPE) { if (dlg.on) Click(D_NO); else if (page == MODELS || page == OPTIONS || page == READER) Go(HOME); else SendMessageW(w, WM_CLOSE, 0, 0); }
         else if (a == VK_DOWN || a == VK_UP || a == VK_NEXT || a == VK_PRIOR) { if (page == MODELS && (a == VK_DOWN || a == VK_UP)) { int i = 0; for (size_t k = 0; k < models.size(); k++) if (models[k].name == C.model.name) i = (int)k; i = std::max(0, std::min((int)models.size() - 1, i + (a == VK_DOWN ? 1 : -1))); C.model = models[i]; scroll_ = std::max(0.f, i * 66.f - 140); } else scroll_ = std::max(0.f, std::min(scrollMax, scroll_ + (a == VK_DOWN ? 48 : a == VK_UP ? -48 : a == VK_NEXT ? 320 : -320))); Redraw(false); }
         return 0; }
-    case WM_TIMER: {
-        if (IsIconic(w)) { Lock k; shown = (float)g.overall; return 0; } bool c = CatStep(); bool anim = page == WORK || mode == LAUNCH; if (c || anim || slide) Redraw(c, anim); 
-        return 0; }
+    case WM_TIMER: if (Now() - lastFrame > .012) Frame(); return 0;      // seulement pendant qu'on déplace la fenêtre : la boucle principale est alors occupée
+    case WM_ENTERSIZEMOVE: SetTimer(w, 1, 10, nullptr); return 0;
+    case WM_EXITSIZEMOVE: KillTimer(w, 1); return 0;
     case WM_APP + 1: {
         Phase ph; double ov; { Lock k; ph = g.phase; ov = g.overall; }
         if (task) { task->SetProgressState(w, ph == RUNNING ? (mode == UNINSTALL ? TBPF_INDETERMINATE : TBPF_NORMAL) : ph == FAILED ? TBPF_ERROR : TBPF_NOPROGRESS); if (ph == RUNNING && mode != UNINSTALL) task->SetProgressValue(w, (ULONGLONG)(ov * 1000), 1000); }
         if (mode == LAUNCH) { if (ph == OK) { DestroyWindow(w); return 0; } Redraw(); return 0; }
+        if (page == WORK) Redraw(false);
         if (page == WORK && ph != RUNNING && ph != IDLE) { dlg.on = false; Go(ph == OK ? DONE : FAIL); if (GetForegroundWindow() != w) { FLASHWINFO f = {sizeof f, w, FLASHW_ALL | FLASHW_TIMERNOFG, 4, 0}; FlashWindowEx(&f); } }
         return 0; }
     case WM_SETTINGCHANGE: Theme(); Redraw(); return 0;
@@ -364,7 +421,14 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
         (mi.rcWork.left + mi.rcWork.right - pw) / 2, (mi.rcWork.top + mi.rcWork.bottom - ph) / 2, pw, ph, nullptr, nullptr, hi, nullptr);
     int round = 2; DwmSetWindowAttribute(g_wnd, 33, &round, 4); COLORREF none = 0xFFFFFFFE; DwmSetWindowAttribute(g_wnd, 34, &none, 4); SetWindowPos(g_wnd, nullptr, 0, 0, pw, ph, SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
     if (mode == LAUNCH) CloseHandle(CreateThread(nullptr, 0, LaunchThread, nullptr, 0, nullptr));
-    ShowWindow(g_wnd, SW_SHOW); SetForegroundWindow(g_wnd); SetTimer(g_wnd, 1, 25, nullptr);
-    MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    ShowWindow(g_wnd, SW_SHOW); SetForegroundWindow(g_wnd); lastFrame = Now();
+    // Une image par rafraîchissement de l'écran (60, 144, 240 Hz) : DwmFlush attend la fin de la composition en cours.
+    if (HMODULE mm = LoadLibraryW(L"winmm.dll")) if (auto f = (UINT (WINAPI *)(UINT))(void *)GetProcAddress(mm, "timeBeginPeriod")) f(1);
+    MSG m; bool run = true; double t0 = Now(); while (run) {
+        while (run && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) run = false; else { TranslateMessage(&m); DispatchMessageW(&m); } } if (!run) break;
+        if (IsIconic(g_wnd)) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); Frame(); continue; }
+        double before = lastFrame; Frame(); if (FAILED(DwmFlush()) || Now() - before < .003) { double left = .0075 - (Now() - lastFrame); if (left > .001) MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)(left * 1000), QS_ALLINPUT); }
+    }
+    double secs = Now() - t0; if (frames > 30) Log(L"Animation : " + Num(frames / secs, 0) + L" images/s, " + Num(busy / frames * 1000, 2) + L" ms de calcul par image, pire " + Num(worst * 1000, 1) + L" ms");
     if (g_port && page == WORK && g_job) TerminateJobObject(g_job, 1); GdiplusShutdown(gt); return page == FAIL ? 1 : 0;
 }

@@ -258,11 +258,16 @@ class State:
         self.config = None      # écrans de configuration (avant l'installation)
         self.downloaded = 0.0
         self.lines = deque(maxlen=60)
+        self._eta = self._eta_t = self._eta_up = None    # temps restant montré : il descend, voir overall_eta()
+        self._peak = 0.0
         self._reset()
 
     def _reset(self):
         self.label = ""
         self.frac = 0.0
+        self.frac_t = time.time()   # dernier vrai progrès
+        self.until, self.tau = None, 0.0
+        self.window = deque(maxlen=60)   # (instant, octets) des 15 dernières secondes : débit pour le temps restant
         self.indet = True
         self.pulse = False
         self.bytes_done = 0.0
@@ -315,13 +320,17 @@ class State:
                 self.label = label
 
     def progress(self, frac=None, label=None, bytes_done=None, bytes_total=None, items_done=None,
-                 items_total=None, items_name=None, monotonic=True):
+                 items_total=None, items_name=None, monotonic=True, until=None, tau=0.0):
+        """« until » et « tau » : prochain palier et durée habituelle pour l'atteindre ; la barre avance doucement vers lui."""
         with self.lock:
             if label:
                 self.label = label
             if frac is not None:
                 frac = min(1.0, max(0.0, frac))
-                self.frac = max(self.frac, frac) if monotonic else frac
+                new = max(self.real_frac() if self.until else self.frac, frac) if monotonic else frac
+                if new != self.frac or until != self.until:
+                    self.frac_t = time.time()
+                self.frac, self.until, self.tau = new, until, tau
                 self.indet = False
                 self.pulse = False
             if items_done is not None:
@@ -341,40 +350,77 @@ class State:
                     self.speed = inst if self.speed <= 0 else 0.7 * self.speed + 0.3 * inst
                     self.speed_at = now
                     self._s_t, self._s_b = now, bytes_done
+                if self.window and bytes_done < self.window[-1][1]:
+                    self.window.clear()
+                if not self.window or now - self.window[-1][0] >= 0.4:
+                    self.window.append((now, bytes_done))
+                while len(self.window) > 2 and now - self.window[0][0] > 15:
+                    self.window.popleft()
                 gained = bytes_done - self.bytes_done if bytes_done >= self.bytes_done else bytes_done
                 self.downloaded += max(0.0, gained)
                 self.bytes_done = bytes_done
 
     # --- lu par l'affichage ---
+    def real_frac(self):
+        """Avancement de l'étape. Entre deux paliers, il glisse vers le suivant sans jamais l'atteindre."""
+        if self.until and self.until > self.frac and self.tau > 0:
+            return self.frac + (self.until - self.frac) * 0.95 * (1 - math.exp(-1.6 * (time.time() - self.frac_t) / self.tau))
+        return self.frac
+
     def eta(self):
+        """Temps restant de l'étape en cours, ou None si rien ne permet de l'estimer."""
         st = self.step
         if not st or st.status != "run":
             return None
-        if self.bytes_total and self.speed > 0 and time.time() - self.speed_at < 5:
-            return max(0.0, (self.bytes_total - self.bytes_done) / self.speed)
-        if not self.indet and 0.03 < self.frac < 1:
-            return st.took * (1 - self.frac) / self.frac
+        w = self.window
+        if self.bytes_total and len(w) > 1 and time.time() - w[-1][0] < 5 and w[-1][1] > w[0][1] and w[-1][0] - w[0][0] > 1:
+            return max(0.0, (self.bytes_total - self.bytes_done) * (w[-1][0] - w[0][0]) / (w[-1][1] - w[0][1]))
+        f = self.real_frac()
+        if not self.indet and 0.05 < f < 1:
+            # Mesuré au dernier vrai progrès puis décompté : calculé en direct, il grandirait d'une seconde par seconde.
+            t = max(0.0, (self.frac_t if not self.until else time.time()) - st.t0)
+            own = t * (1 - f) / f if t > 3 else st.weight * (1 - f)
+            left = f * own + (1 - f) * st.weight * (1 - f)
+            return max(0.0, left - (0 if self.until else time.time() - self.frac_t))
         return None
 
     def overall(self):
-        total = sum(s.weight for s in self.steps) or 1
-        done = sum(s.weight for s in self.steps if s.status not in ("pending", "run"))
-        st = self.step
-        if st and st.status == "run" and not self.indet:
-            done += st.weight * self.frac
-        elif st and st.status == "run" and self.pulse:
-            done += st.weight * self.frac
-        return min(1.0, done / total)
+        with self.lock:
+            total = sum(s.weight for s in self.steps) or 1
+            done = sum(s.weight for s in self.steps if s.status not in ("pending", "run"))
+            st = self.step
+            if st and st.status == "run":
+                f = self.real_frac()
+                if self.indet and not self.pulse:      # rien à mesurer : avance de plus en plus doucement, jamais jusqu'au bout
+                    f = max(f, 0.9 * st.took / (st.took + max(4, st.weight)))
+                done += st.weight * f
+            self._peak = max(self._peak, min(1.0, done / total))      # une barre ne recule pas
+            return self._peak
 
     def overall_eta(self):
-        st = self.step
-        if not st or st.status != "run":
-            return None
-        cur = self.eta()
-        if cur is None:
-            cur = st.weight * (1 - self.frac)
-        rest = sum(s.weight for s in self.steps if s.status == "pending")
-        return cur + rest
+        """Temps restant total, lissé : il descend avec l'horloge, rejoint vite une meilleure estimation, et ne remonte
+        que si le retard est net (débit effondré), au plus une fois toutes les 20 s."""
+        with self.lock:
+            st, now = self.step, time.time()
+            if not st or st.status != "run":
+                return self._eta
+            cur = self.eta()
+            if cur is None:
+                cur = st.weight * st.weight / (st.weight + st.took) if self.indet else st.weight * (1 - self.real_frac())
+            raw = cur + sum(s.weight for s in self.steps if s.status == "pending")
+            if self._eta is None:
+                self._eta, self._eta_t, self._eta_up = raw, now, now
+                return raw
+            dt, self._eta_t = now - self._eta_t, now
+            left = max(0.0, self._eta - dt)
+            if raw < left:
+                left -= (left - raw) * min(1.0, dt * 0.35)
+            elif raw > left * 1.5 + 25 and now - self._eta_up > 20:
+                left, self._eta_up = raw, now
+            else:
+                left = max(0.0, self._eta - dt * 0.45)      # un peu en retard : on décompte moins vite
+            self._eta = left
+            return left
 
 
 # ======================================================================
@@ -1312,6 +1358,22 @@ def sync_languages(ids=None):
     return lang.selected(ROOT)
 
 
+BUILD_TIMES = {     # part de l'étape, puis durée de chaque instruction du Dockerfile et de l'enregistrement final
+    "local-agent-sandbox": ((0.0, 0.3), (4, 15, 9, 22, 1, 2, 1, 1, 1, 1, 24)),
+    "local-agent-vm-desktop": ((0.3, 1.0), (2, 106, 1, 25, 1, 1, 1, 1, 1, 1, 1, 71)),
+}
+
+
+def build_label(cmd):
+    """Une instruction de Dockerfile en français : « RUN apt-get update && … » ne dit rien à personne."""
+    for key, text in (("FROM", "système de base"), ("playwright", "navigateur"), ("code --", "extensions de VS Code"), ("microsoft", "VS Code"),
+                      ("apt-get", "programmes Linux"), ("pip install", "bibliothèques Python"), ("npm", "outils JavaScript"),
+                      ("langages", "langages de programmation"), ("COPY", "copie des réglages")):
+        if key in cmd:
+            return text
+    return "réglages"
+
+
 def build_plan():
     models = ollama_models() or set()
     opt = CHOICES["options"]
@@ -1344,7 +1406,7 @@ def build_plan():
              max(1, sum(_components_module().COMPONENTS[k]["mb"] for k in CHOICES.get("components", []) if k in _components_module().COMPONENTS) // 8)),
         Step("chromium", "Navigateur de l'IA", "Chromium sans fenêtre, téléchargé en arrière-plan", 1),
         Step("images", "Sandbox et bureau virtuel", "Construction des images Docker",
-             240 if docker and opt["docker"] else 1),
+             290 if docker and opt["docker"] and not opt.get("images_later") else 1),
         Step("icone", "Icône sur le bureau", "Raccourci « NoctysAI »", 2),
         Step("inscription", "Inscription dans Windows", "Paramètres → Applications, avec désinstallation propre", 1),
     ]
@@ -1906,6 +1968,8 @@ class Installer:
         s.begin("images")
         if not which("docker"):
             return s.end("skip", "Docker absent : la sandbox fonctionnera en mode local")
+        if CHOICES["options"].get("images_later"):
+            return s.end("skip", "se prépare toute seule après l'ouverture")
 
         def up():
             return capture(["docker", "info"], timeout=15)[0] == 0
@@ -1954,13 +2018,25 @@ class Installer:
         ok_all = True
         for idx, (tag, ctx, label) in enumerate(images):
             s.say(f"Construction : {label}")
+            # Durées mesurées (secondes) de chaque instruction du Dockerfile, puis de l'enregistrement de l'image :
+            # une seule instruction prend la moitié du temps, des parts égales figeraient la barre.
+            part, times = BUILD_TIMES[tag]
+            seen = {"n": 0}
 
-            def on(line, idx=idx, label=label):
+            def at(k, text, part=part, times=times, seen=seen):
+                if k <= seen["n"]:
+                    return
+                seen["n"], total = k, sum(times)
+                lo, hi = sum(times[:k - 1]) / total, sum(times[:k]) / total
+                s.progress(frac=part[0] + (part[1] - part[0]) * lo, until=part[0] + (part[1] - part[0]) * hi, tau=max(2, times[k - 1]), label=text)
+
+            def on(line, idx=idx, label=label, times=times):
                 m = re.match(r"#\d+ \[(?:[^\]]*?)(\d+)/(\d+)\] (.+)$", line)
                 if m:
                     a, b = int(m.group(1)), int(m.group(2))
-                    s.progress(frac=(idx + a / b * 0.98) / len(images),
-                               label=f"{label.capitalize()} : étape {a} sur {b}, {fit(m.group(3), 50)}")
+                    at(max(1, min(len(times) - 1, round(a * (len(times) - 1) / b))), f"{label.capitalize()}, étape {a} sur {b} : {build_label(m.group(3))}")
+                elif re.match(r"#\d+ exporting to image", line):
+                    at(len(times), f"{label.capitalize()} : enregistrement de l'image")
                 m = re.search(r"sha256:\w+ ([\d.]+)(\w+) / ([\d.]+)(\w+)", line)
                 if m:
                     s.progress(bytes_done=to_bytes(m.group(1), m.group(2)), bytes_total=to_bytes(m.group(3), m.group(4)))

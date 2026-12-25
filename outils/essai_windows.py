@@ -1,0 +1,126 @@
+"""Essai sur un vrai Windows (GitHub Actions, voir .github/workflows/ci.yml) : ce qu'aucun autre contrôle ne remplace.
+
+  python outils/essai_windows.py <dossier NoctysAI installé> <Setup.exe> <dossier des captures>
+
+1. Double-clic sur NoctysAI.exe : la fenêtre doit s'ouvrir, le serveur répondre, et l'interface s'afficher.
+2. Deuxième double-clic : la fenêtre existante revient, rien ne s'ouvre en double.
+3. Application volontairement cassée : le lanceur doit le dire, jamais se fermer en silence.
+4. Setup : la fenêtre s'ouvre ; on lit la fluidité mesurée dans son journal.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+root, setup, shots = (Path(a).resolve() for a in sys.argv[1:4])
+shots.mkdir(parents=True, exist_ok=True)
+u32 = ctypes.windll.user32
+URL = "http://127.0.0.1:8787/"
+
+
+def windows() -> list:
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def each(h, _):
+        t = ctypes.create_unicode_buffer(128)
+        u32.GetWindowTextW(ctypes.c_void_p(h), t, 128)
+        if t.value and u32.IsWindowVisible(ctypes.c_void_p(h)):
+            found.append((h, t.value))
+        return 1
+    u32.EnumWindows(each, 0)
+    return found
+
+
+def has(title: str) -> list:
+    return [h for h, t in windows() if t == title]
+
+
+def wait(cond, secs: float):
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        if cond():
+            return time.time() - t0
+        time.sleep(0.2)
+    return None
+
+
+def up() -> bool:
+    try:
+        return urllib.request.urlopen(URL + "health", timeout=2).status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def shot(name: str):
+    try:
+        from PIL import ImageGrab
+        ImageGrab.grab().save(shots / f"{name}.png")
+    except Exception as e:  # noqa: BLE001
+        print("capture impossible :", e)
+
+
+def close(h):
+    u32.PostMessageW(ctypes.c_void_p(h), 0x10, 0, 0)
+
+
+def logs():
+    for f in ("app.log", "serveur-erreurs.log", "plantage.log"):
+        p = root / "logs" / f
+        if p.exists():
+            print(f"--- {f}\n" + p.read_text(encoding="utf-8", errors="replace")[-3000:])
+
+
+def check(ok, text):
+    print(("OK   " if ok else "RATÉ ") + text, flush=True)
+    if not ok:
+        shot("echec")
+        print("fenêtres :", [t for _, t in windows()])
+        logs()
+        sys.exit(1)
+
+
+exe = str(root / "NoctysAI.exe")
+p = subprocess.Popen([exe])
+time.sleep(1.2)
+shot("1-ouverture")
+t = wait(lambda: has("NoctysAI"), 90)
+check(t is not None, f"fenêtre NoctysAI ouverte en {t or 0:.1f} s")
+t = wait(up, 90)
+check(t is not None, f"serveur prêt {t or 0:.1f} s plus tard")
+time.sleep(12)
+shot("2-interface")
+check(p.poll() == 0, f"lanceur refermé normalement (code {p.poll()})")
+code = subprocess.run([exe], timeout=30).returncode
+check(code == 0 and len(has("NoctysAI")) == 1, "deuxième double-clic : une seule fenêtre")
+close(has("NoctysAI")[0])
+check(wait(lambda: not has("NoctysAI") and not up(), 40) is not None, "fermeture : fenêtre et serveur arrêtés")
+time.sleep(4)
+
+app = root / "outils" / "app.py"
+src = app.read_text(encoding="utf-8")
+app.write_text(src.replace("def main():\n", "def main():\n    raise RuntimeError('panne volontaire')\n", 1), encoding="utf-8")
+p = subprocess.Popen([exe])
+time.sleep(12)
+shot("3-panne")
+check(p.poll() is None and has("Ouverture de NoctysAI"), "panne au démarrage : le lanceur reste ouvert et l'explique")
+close(has("Ouverture de NoctysAI")[0])
+app.write_text(src, encoding="utf-8")
+
+p = subprocess.Popen([str(setup)])
+check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert")
+for i in range(240):      # la souris bouge : le chat la suit, donc chaque image est vraiment redessinée
+    u32.SetCursorPos(200 + i * 3, 200 + i)
+    time.sleep(0.02)
+shot("4-setup")
+close(has("Installation de NoctysAI")[0])
+check(wait(lambda: p.poll() is not None, 15) is not None, "Setup refermé")
+log = Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "NoctysAI-assistant" / "assistant.log"
+print([x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if "Animation" in x])
+logs()

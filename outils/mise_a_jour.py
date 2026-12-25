@@ -376,23 +376,8 @@ class Updater:
         if not todo:
             s.progress(frac=1.0)
             return s.end("skip", "inchangées : rien à reconstruire")
-        if not I.which("docker") or I.capture(["docker", "info"], timeout=15)[0] != 0:
-            return s.end("warn", "Docker arrêté : reconstruction au prochain « Réparer Docker » (ou démarrage de la VM)")
-        ok_all = True
-        for i, (tag, ctx, label) in enumerate(todo):
-            def on(line, i=i, label=label):
-                import re
-                m = re.match(r"#\d+ \[(?:[^\]]*?)(\d+)/(\d+)\] (.+)$", line)
-                if m:
-                    a, b = int(m.group(1)), int(m.group(2))
-                    s.progress(frac=(i + a / b * 0.98) / len(todo), label=f"{label} : étape {a} sur {b}")
-                    s.line(line)
-            if I.run(["docker", "build", "--progress=plain", "-t", tag, str(ROOT / ctx)], on) == 0:
-                save_built_hash(ROOT, tag, context_hash(ROOT / ctx))
-            else:
-                ok_all = False
-        s.progress(frac=1.0)
-        s.end("ok" if ok_all else "warn", ", ".join(l for _, _, l in todo) + (" reconstruites" if ok_all else " : échec, voir le journal"))
+        s.progress(frac=1.0)      # outils/app.py voit que l'empreinte a changé et reconstruit en arrière-plan
+        s.end("skip", ", ".join(l for _, _, l in todo) + " : reconstruction en arrière-plan à l'ouverture")
 
     def step_fin(self):
         s = self.s

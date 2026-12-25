@@ -113,6 +113,7 @@ def run_install(cfg: dict):
     I.CHOICES.update({"model": cfg.get("model", ""), "model_title": cfg.get("model_title", ""), "model_size": float(cfg.get("model_size") or 0),
                       "mode": "app", "data_dir": cfg.get("data_dir", "")})
     I.CHOICES["options"].update({k: bool(cfg.get("options", {}).get(k, True)) for k in ("docker", "mcp", "git")})
+    I.CHOICES["options"]["images_later"] = True      # des minutes de Docker : après l'ouverture, sans faire attendre
     comps = [str(k) for k in (cfg.get("components") or [])]
     if "agent_web" in comps and "navigateur" not in comps:
         comps.insert(0, "navigateur")

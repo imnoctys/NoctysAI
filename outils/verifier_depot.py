@@ -2,6 +2,7 @@
 
   --ordre       rien n'est défini après « if __name__ == "__main__" » dans backend/main.py
   --demarrage   exécute main.py comme sous Windows, avec un uvicorn factice, et vérifie les routes clés
+  --noms        noms introuvables ou utilisés avant d'exister (ruff), puis ouverture simulée de l'application
   --secrets     cherche des clés d'API, jetons et fichiers .env qui ne doivent jamais être publiés
 Sans option : tout.
 """
@@ -56,6 +57,53 @@ def check_start() -> list[str]:
     return [f"démarrage : route absente {p}" for p in need if p not in seen["paths"]]
 
 
+def check_names() -> list[str]:
+    """La panne de la 1.6 : un « import » placé plus bas dans main() rendait le nom inutilisable plus haut, et rien ne le voyait."""
+    import subprocess
+    import tempfile
+    bad = []
+    try:
+        r = subprocess.run([sys.executable, "-m", "ruff", "check", "--isolated", "--select", "F821,F823,F402,F502,F632", "--output-format",
+                            "concise", "outils", "backend"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        if "No module named" in r.stderr:
+            print("  (ruff absent : pip install ruff)")
+        elif r.returncode:
+            bad += [f"nom : {line}" for line in r.stdout.splitlines() if ": F" in line] or [f"ruff : {r.stderr[:200]}"]
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"  (ruff : {e})")
+    # app.main() en entier, avec une fausse fenêtre : le serveur doit être demandé et la fenêtre créée
+    code = """
+import sys, types, pathlib
+sys.path.insert(0, sys.argv[1] + '/outils')
+import app
+tmp = pathlib.Path(sys.argv[2]); (tmp / 'venv').mkdir()
+app.ROOT, app.LOG, app.STATE_DIR = tmp, tmp / 'app.log', tmp / 'etat'
+fait = []
+class Ev(list):
+    def __iadd__(self, f): self.append(f); return self
+win = types.SimpleNamespace(events=types.SimpleNamespace(closing=Ev(), shown=Ev()), width=1000, height=700, x=0, y=0)
+wv = types.ModuleType('webview')
+wv.create_window = lambda *a, **k: fait.append('fenetre') or win
+wv.start = lambda **k: fait.append('boucle')
+sys.modules['webview'] = wv
+app.IS_WIN = False
+app._start_backend = lambda: fait.append('serveur')
+app.tray = lambda *a: None
+app.up = lambda *a, **k: False
+code = app.main()
+import time; time.sleep(.3)
+assert code == 0 and {'fenetre', 'boucle', 'serveur'} <= set(fait), (code, fait)
+def casse(**k): raise RuntimeError('WebView2 absent')
+wv.start = casse; secours = []; app.run_browser_app = lambda: secours.append(1)
+assert app.main() == 0 and secours, 'pas de fenêtre de secours'
+"""
+    with tempfile.TemporaryDirectory() as d:
+        r = subprocess.run([sys.executable, "-c", code, str(ROOT), d], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            bad.append("ouverture de l'application : " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    return bad
+
+
 def check_secrets() -> list[str]:
     bad = []
     for p in ROOT.rglob("*"):
@@ -80,10 +128,12 @@ def check_secrets() -> list[str]:
 
 
 def main():
-    args = set(sys.argv[1:]) or {"--ordre", "--demarrage", "--secrets"}
+    args = set(sys.argv[1:]) or {"--ordre", "--noms", "--demarrage", "--secrets"}
     problems = []
     if "--ordre" in args:
         problems += check_order()
+    if "--noms" in args:
+        problems += check_names()
     if "--secrets" in args:
         problems += check_secrets()
     if "--demarrage" in args:

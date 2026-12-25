@@ -35,6 +35,8 @@ RUN wget -qO- https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor 
 COPY vscode-settings.json /root/.vscode-data/User/settings.json
 COPY vscode-argv.json /root/.vscode/argv.json
 # Extension Python (coloration, exécution, débogage). Si le téléchargement échoue, VS Code marche quand même.
+# Sous Docker + WSL, « code » demande d'abord si on veut vraiment continuer, et n'installe rien sans réponse.
+ENV DONT_PROMPT_WSL_INSTALL=1
 RUN code --no-sandbox --user-data-dir /root/.vscode-data --install-extension ms-python.python || true
 
 COPY fluxbox-menu /root/.fluxbox/menu

@@ -250,7 +250,7 @@ def save_geometry(win):
 
 def splash_url() -> str:
     f = ROOT / "static" / "demarrage.html"
-    return f"{f.as_uri()}?port={port()}" if f.exists() else URL
+    return f.as_uri() if f.exists() else URL      # sans « ?port= » : pywebview l'encodait (%3F) et cherchait un fichier qui n'existe pas
 
 
 def post(path: str, body: bytes = b"{}"):

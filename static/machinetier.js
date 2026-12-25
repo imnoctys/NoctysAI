@@ -35,6 +35,16 @@
       const b = mk("button", "mt-fxb" + (d.effets === k ? " on" : ""), n); b.type = "button"; b.setAttribute("aria-pressed", d.effets === k);
       b.addEventListener("click", async () => { await call("POST", "/settings", { "interface.effets": k }); window.Materiel && Materiel.load(); render(); }); fx.append(b);
     });
+    // Mémoire laissée aux autres programmes
+    const n1 = (v) => String(v).replace(".", ","), res = mk("div", "mt-row mt-fx"); res.append(mk("b", "", "Mémoire toujours laissée libre"));
+    [["auto", "Automatique"], ["2", "2 Go"], ["4", "4 Go"], ["6", "6 Go"], ["8", "8 Go"], ["0", "Aucune"]].forEach(([k, n]) => {
+      const b = mk("button", "mt-fxb" + (d.reserve === k ? " on" : ""), n); b.type = "button"; b.setAttribute("aria-pressed", d.reserve === k);
+      b.addEventListener("click", async () => { res.querySelectorAll("button").forEach(x => x.disabled = true); const r = await call("POST", "/machine/reserve", { value: k }); window.toast && window.toast(r.result, r.ok ? "success" : "error"); render(); }); res.append(b);
+    });
+    const gb = [d.reserve_vram_gb ? `${n1(d.reserve_vram_gb)} Go sur la carte graphique` : "", d.reserve_ram_gb ? `${n1(d.reserve_ram_gb)} Go de RAM` : ""].filter(Boolean).join(" et "), f = d.free || {};
+    const now = [f.vram != null ? `${n1(f.vram)} Go sur la carte` : "", f.ram != null ? `${n1(f.ram)} Go de RAM` : ""].filter(Boolean).join(", ");
+    box.append(res, mk("p", "hint", (gb ? `NoctysAI garde ${gb} pour tes jeux et tes programmes. Si l'un d'eux en a besoin, elle libère son modèle dès qu'elle a fini de répondre, et le recharge à ton prochain message.` : "NoctysAI peut utiliser toute la mémoire.") + (now ? ` Libre en ce moment : ${now}.` : "")));
+    if (d.guard) box.append(mk("p", "hint", d.guard));
     box.append(fx, mk("p", "hint", `En ce moment : ${document.documentElement.dataset.perf === "leger" ? "légers (sans flou, fonds animés ralentis)" : "complets"}.`));
   }
   document.querySelector('.rail-btn[data-tab="models"]')?.addEventListener("click", () => setTimeout(render, 80));

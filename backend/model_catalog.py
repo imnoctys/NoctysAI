@@ -104,6 +104,12 @@ DISPLAY_GB = 0.9      # mémoire graphique gardée par l'affichage de Windows
 SYSTEM_RAM_GB = 8.0   # RAM gardée pour Windows, l'interface et le navigateur
 
 
+def _margin(vram_gb: float) -> float:
+    """Ce qui reste libre sur la carte pour les autres programmes (4 Go dès 12 Go, voir tools/machine_tier.py)."""
+    from tools.machine_tier import reserve_for
+    return reserve_for(vram_gb)
+
+
 def fit(size_gb: float, kind: str, vram_gb: float, ram_gb: float) -> dict:
     """Où tiendra le modèle : 'gpu' (rapide), 'mixte' (déborde en RAM) ou 'trop' (ne tiendra pas bien).
     vram_gb et ram_gb sont en Go binaires (comme Windows) ; size_gb en Go décimaux (comme Ollama)."""
@@ -111,8 +117,8 @@ def fit(size_gb: float, kind: str, vram_gb: float, ram_gb: float) -> dict:
         return {"level": "inconnu", "text": "Carte graphique non détectée", "over_gb": 0}
     need = size_gb * 1e9 / 1024 ** 3 + CONTEXT_GB
     room_gpu = vram_gb - DISPLAY_GB
-    if need <= room_gpu - TIGHT_GB:
-        return {"level": "gpu", "text": "Tient largement sur la carte graphique : rapide", "over_gb": 0}
+    if need <= room_gpu - max(TIGHT_GB, _margin(vram_gb)):
+        return {"level": "gpu", "text": "Tient sur la carte en laissant de la place à tes autres programmes : rapide", "over_gb": 0}
     if need <= room_gpu:
         # Il tient, mais sans marge : les longues conversations, les outils et une 2e appli graphique peuvent faire
         # planter le moteur (« EOF »). Toujours proposé, plus jamais conseillé par défaut.
@@ -142,7 +148,7 @@ def score(entry: dict, vram_gb: float, ram_gb: float) -> float:
 
 def recommend(vram_gb: float, ram_gb: float, uncensored: bool = True, comfort: bool = True) -> dict:
     """Le modèle principal conseillé pour cette machine (non censuré de préférence).
-    comfort=True (par défaut) : un modèle rapide et polyvalent qui laisse au moins 30 % de la carte libre,
+    comfort=True (par défaut) : un modèle rapide et polyvalent qui laisse 4 Go de la carte libres (un tiers sous 12 Go),
     pour répondre vite et ne jamais planter ; les plus gros restent proposés comme « plus intelligent, plus lent »."""
     pool = [e for e in CATALOG if "general" in e["roles"] and e["uncensored"] == uncensored]
     if not vram_gb:  # sans carte NVIDIA détectée : le plus léger
@@ -150,11 +156,11 @@ def recommend(vram_gb: float, ram_gb: float, uncensored: bool = True, comfort: b
     if comfort:
         allround = [e for e in pool if e.get("allround")] or pool
         need = lambda e: e["size_gb"] * 1e9 / 1024 ** 3 + CONTEXT_GB   # noqa: E731
-        roomy = [e for e in allround if need(e) <= 0.7 * (vram_gb - DISPLAY_GB)]
+        roomy = [e for e in allround if need(e) <= vram_gb - DISPLAY_GB - _margin(vram_gb)]
         if roomy:
             return max(roomy, key=lambda e: e["quality"])
         fits_gpu = [e for e in allround if fit(e["size_gb"], e["kind"], vram_gb, ram_gb)["level"] == "gpu"]
-        return max(fits_gpu, key=lambda e: e["quality"]) if fits_gpu else min(pool, key=lambda e: e["size_gb"])
+        return min(fits_gpu, key=lambda e: e["size_gb"]) if fits_gpu else min(pool, key=lambda e: e["size_gb"])
     best = max(pool, key=lambda e: score(e, vram_gb, ram_gb))
     return best if score(best, vram_gb, ram_gb) >= 0 else min(pool, key=lambda e: e["size_gb"])
 

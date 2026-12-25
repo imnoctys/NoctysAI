@@ -1352,7 +1352,7 @@ def machine_env() -> dict:
         m = detect_machine()
         d = t.detect([{"mem_total_mb": m["vram"] * 1024}], m["ram"], m["cores"])
         log(f"profil de la machine : {d['tier']} ({d['why']})")
-        return t.ollama_env(d["tier"], d["gpus"])
+        return t.ollama_env(d["tier"], d["gpus"], t.reserve_for(m["vram"]))
     except Exception as exc:  # noqa: BLE001
         log(f"profil de la machine : {exc}")
         return t.ollama_env("standard")

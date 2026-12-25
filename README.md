@@ -62,6 +62,7 @@ Si tu préfères tout faire à la main (ou si `install.bat` échoue sur une éta
 - **Une panne au démarrage s'affiche.** L'écran d'ouverture donne la cause et le bouton du journal ; une fonction secondaire en erreur (icône, raccourci clavier) n'empêche plus l'ouverture.
 - **Setup fluide.** Le chat est redessiné à chaque rafraîchissement de l'écran, avec un tracé environ vingt fois plus léger.
 - **NoctysAI se règle sur ton matériel.** Quatre profils (légère, standard, puissante, station) choisis tout seuls ; le contexte est calculé selon la mémoire de la carte et le modèle ; les cartes AMD et Intel sont reconnues ; l'interface s'allège si l'affichage passe sous 35 images par seconde. Un réglage choisi à la main n'est jamais touché.
+- **4 Go toujours libres pour tes autres programmes.** Sur la carte graphique comme en RAM (un tiers sur un matériel de moins de 12 Go). Ollama respecte la réserve en chargeant un modèle ; si un jeu se lance ensuite, NoctysAI libère son modèle dès qu'elle a fini de répondre. Réglable de 0 à 8 Go.
 - **Temps restant fiable et page d'installation plus stable.** Il descend avec l'horloge, la barre ne se fige ni ne recule, la liste des étapes glisse sans sauter.
 - **Installation bien plus courte avec Docker.** La sandbox et le bureau virtuel se construisent en arrière-plan après l'ouverture ; les extensions de VS Code s'y installent enfin.
 - Chaque envoi sur GitHub installe et ouvre maintenant l'application sur un vrai Windows (`outils/essai_windows.py`).

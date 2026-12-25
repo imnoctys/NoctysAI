@@ -119,10 +119,11 @@ def fits(m: dict, vram_gb: float, ram_gb: float) -> str:
 
 def recommended(vram_gb: float, ram_gb: float) -> list[str]:
     """Les modèles à installer par défaut sur cette machine : seulement ceux qui tiennent sur la carte."""
+    from tools.machine_tier import reserve_for
     if not vram_gb:
         return ["u2", "mini"]
     # « Tient tout juste » ne suffit pas pour un modèle installé d'office : il faut 2,5 Go de marge sur la carte
-    picks = [m["key"] for m in FAMILY if m.get("default") and fits(m, vram_gb, ram_gb) == "gpu" and m["need_gb"] <= vram_gb - 2.5]
+    picks = [m["key"] for m in FAMILY if m.get("default") and fits(m, vram_gb, ram_gb) == "gpu" and m["need_gb"] <= vram_gb - max(2.5, reserve_for(vram_gb))]
     return picks or [m["key"] for m in FAMILY if m["key"] in ("u08", "u2", "mini") and fits(m, vram_gb, ram_gb) == "gpu"] or ["u08"]
 
 

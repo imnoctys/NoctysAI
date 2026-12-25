@@ -147,6 +147,7 @@ EDITABLE_SETTINGS = {
     "browser.pilot_model": (str, None, None),
     "vm.photos": (bool, None, None),          # photos d'avancement de la VM envoyées dans le chat
     "interface.effets": (str, None, None),     # auto | complets | legers
+    "machine.reserve_gb": (str, None, None),   # mémoire laissée aux autres programmes : auto (4 Go) | 0 | 2 | 3 | 4 | 6 | 8 | 12
     "machine.tier": (str, None, None),         # auto | legere | standard | puissante | station
     "mobile.enabled": (bool, None, None),      # accès depuis le téléphone sur le Wi-Fi (redémarrage nécessaire)
     "mobile.remote": (bool, None, None),       # télécommande du PC depuis le téléphone (liste fixe : musique, volume, verrouiller…)
@@ -167,6 +168,7 @@ SETTING_CHOICES = {
     "chat.language": ("auto", "francais"),
     "chat.emojis": ("auto", "non", "peu", "beaucoup"),
     "interface.effets": ("auto", "complets", "legers"),
+    "machine.reserve_gb": ("auto", "0", "2", "3", "4", "6", "8", "12"),
     "machine.tier": ("auto", "legere", "standard", "puissante", "station"),
 }
 EMPTY_OK = {"team.planner", "team.reviewer", "chat.user_prompt", "api.key", "search.brave_key", "search.tavily_key", "search.searxng_url"}
@@ -412,6 +414,7 @@ async def start_background_services():
     asyncio.create_task(_reminders_loop())
     asyncio.create_task(_updates_loop())
     asyncio.create_task(_adapt_machine_loop())
+    asyncio.create_task(_memory_guard_loop())
     for label, step in (("nettoyage", lambda: asyncio.to_thread(_retire_kallen)),):
         try:
             await step()
@@ -4826,7 +4829,7 @@ def _cap_wsl_memory():
     marker = DATA / "memory" / ".wsl_limite_auto"
     if total > 17.5 or marker.exists() or system_monitor.wsl_config().get("memory"):
         return
-    system_monitor.set_wsl_memory(4)
+    system_monitor.set_wsl_memory(4 if total > 14 else 2)
     marker.write_text(time.strftime("%Y-%m-%d"), encoding="utf-8")
 
 
@@ -7606,14 +7609,16 @@ def _tier_info() -> dict:
         cores = psutil.cpu_count(logical=False) or 0
     except Exception:
         cores = 0
-    d = _mt.resolve(_mt.detect(gpus, m.get("ram_gb", 0), cores), str(_config_get("machine.tier", "auto") or "auto"))
+    d = _mt.resolve(_mt.detect(gpus, m.get("ram_gb", 0), cores), str(_config_get("machine.tier", "auto") or "auto"),
+                    str(_config_get("machine.reserve_gb", "auto") or "auto"))
     vram, ram = d["vram_total_gb"], m.get("ram_gb", 0)
     rec = noctys_models.recommended(vram, ram)
     if d["tier"] == "station":   # les gros modèles qui débordent un peu restent rapides sur une station (MoE, RAM rapide)
         rec += [f["key"] for f in noctys_models.FAMILY if f["key"] not in rec and noctys_models.fits(f, vram, ram) == "mixte"]
     d["noctys"] = [{"key": k, "title": noctys_models.BY_KEY[k]["title"], "size_gb": noctys_models.BY_KEY[k]["size_gb"]} for k in rec]
     perf = CONFIG["model"].get("performance") or {}
-    d.update(num_ctx=int(perf.get("num_ctx") or d["num_ctx"]), ctx_auto="model.performance.num_ctx" not in _load_saved_settings(), model_gb=_adapted["model_gb"],
+    d.update(num_ctx=int(perf.get("num_ctx") or d["num_ctx"]), ctx_auto="model.performance.num_ctx" not in _load_saved_settings(), model_gb=_adapted["model_gb"], reserve=str(_config_get("machine.reserve_gb", "auto") or "auto"),
+             free=_free_memory(gpus), guard=GUARD["last"],
              gpu=(gpus[0].get("name") if gpus else "") or "", effets=str(_config_get("interface.effets", "auto") or "auto"))
     d["choices"] = [{"id": k, "label": v["label"], "desc": v["desc"]} for k, v in _mt.TIERS.items()]
     return d
@@ -7630,19 +7635,39 @@ async def _model_size_gb(name: str) -> float:
 
 
 _adapted = {"model": None, "ctx": 0, "model_gb": 0.0}
+# base_vram : ce que Windows et les autres programmes occupent sur la carte quand aucun modèle n'est chargé
+GUARD = {"base_vram": 1.0, "low": 0, "freed_at": 0.0, "last": ""}
+
+
+def _free_memory(gpus: list) -> dict:
+    """Go libres en ce moment. vram vaut None si la carte ne dit pas ce qu'elle utilise (AMD, Intel)."""
+    vram = None
+    known = [g for g in gpus or [] if g.get("mem_total_mb") and g.get("mem_used_mb") is not None]
+    if known:
+        g = max(known, key=lambda x: x["mem_total_mb"])
+        vram = round((g["mem_total_mb"] - g["mem_used_mb"]) / 1024, 1)
+    try:
+        import psutil
+        ram = round(psutil.virtual_memory().available / 1024 ** 3, 1)
+    except Exception:
+        ram = None
+    return {"vram": vram, "ram": ram}
 
 
 async def _adapt_machine(first: bool = False) -> None:
-    """Règle NoctysAI sur le matériel présent : contexte (selon la mémoire graphique et le modèle), cœurs, Ollama.
-    Un réglage choisi à la main n'est jamais touché. Rien n'est relancé : Ollama prend ses réglages à la prochaine ouverture."""
+    """Règle NoctysAI sur le matériel présent : contexte (selon la mémoire vraiment libre et le modèle), cœurs, Ollama,
+    en gardant la réserve de mémoire promise aux autres programmes. Un contexte choisi à la main n'est jamais touché."""
     name = llm.models.get("general", llm.model)
-    if not first and _adapted["model"] == name:
-        return
+    loaded = await _loaded_models_safe()
+    if not first and _adapted["model"] == name and loaded:
+        return      # changer le contexte d'un modèle chargé le ferait recharger (10 à 20 s)
     info = await asyncio.to_thread(_tier_info)
+    if not loaded and info["free"]["vram"] is not None:
+        GUARD["base_vram"] = max(0.6, round(info["vram_max_gb"] - info["free"]["vram"], 1))
     size = await _model_size_gb(name)
     saved, perf = _load_saved_settings(), CONFIG["model"].setdefault("performance", {})
     if "model.performance.num_ctx" not in saved:
-        perf["num_ctx"] = _mt.context_for(info["vram_max_gb"], size, info["tier"], info["gpu_overhead_gb"])
+        perf["num_ctx"] = _mt.context_for(info["vram_max_gb"], size, info["tier"], info["reserve_vram_gb"] + GUARD["base_vram"], _ollama_compat_on())
     if "model.performance.num_thread" not in saved:
         perf.pop("num_thread", None)      # Ollama compte lui-même les cœurs rapides de ce processeur
     llm.performance = dict(perf)
@@ -7653,11 +7678,75 @@ async def _adapt_machine(first: bool = False) -> None:
             prefs = json.loads((ROOT / "lancement.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             prefs = {}
-        cur = prefs.get("ollama_env") or {}
-        want = {} if prefs.get("ollama_prudent") else {k: v for k, v in info["env"].items() if not (_ollama_compat_on() and k in OLLAMA_COMPAT_ENV)}
+        cur, keep = prefs.get("ollama_env") or {}, "OLLAMA_GPU_OVERHEAD"
+        want = {keep: info["env"][keep]} if prefs.get("ollama_prudent") else \
+            {k: v for k, v in info["env"].items() if not (_ollama_compat_on() and k in OLLAMA_COMPAT_ENV)}
         new = {k: v for k, v in want.items() if cur.get(k) != v or os.environ.get(k) != v}
         if new:
             await asyncio.to_thread(_ollama_persist_env, new)
+            if size and not loaded and not llm.active:      # réserve nouvelle : prise en compte tout de suite, une seule fois
+                await asyncio.to_thread(_ollama_stop)
+                await asyncio.sleep(2)
+                await asyncio.to_thread(_ollama_start)
+
+
+async def _memory_guard_loop():
+    """Garde la réserve libre en permanence. Ollama la respecte quand il charge un modèle, mais ne bouge plus ensuite : si un jeu
+    ou un montage vidéo se lance après, on libère le modèle dès que l'IA ne travaille plus. Au message suivant il se
+    recharge en 5 à 20 s, avec la place qui reste à ce moment-là."""
+    await asyncio.sleep(45)
+    while True:
+        try:
+            await _memory_guard()
+        except Exception as e:  # noqa: BLE001
+            _log_startup("réserve de mémoire", e)
+        await asyncio.sleep(10)
+
+
+async def _memory_guard():
+    loaded = await _loaded_models_safe()
+    if not loaded:
+        GUARD["low"] = 0
+        return
+    info = await asyncio.to_thread(_tier_info)
+    free, why = info["free"], ""
+    # 25 % de tolérance : la réserve respire un peu, sinon on déchargerait pour quelques centaines de Mo
+    if free["vram"] is not None and free["vram"] < info["reserve_vram_gb"] * 0.75:
+        why = f"{free['vram']:g} Go libres sur la carte graphique".replace(".", ",")
+    elif free["ram"] is not None and free["ram"] < info["reserve_ram_gb"] * 0.75 and any((m.get("gpu_percent") or 0) < 97 for m in loaded):
+        why = f"{free['ram']:g} Go de RAM libres".replace(".", ",")      # seulement si le modèle occupe vraiment de la RAM
+    GUARD["low"] = GUARD["low"] + 1 if why else 0
+    now = time.time()
+    if GUARD["low"] < 3 or llm.active or now - getattr(llm, "last_used", 0) < 60 or now - GUARD["freed_at"] < 300:
+        return
+    await llm.unload_models()
+    GUARD.update(low=0, freed_at=now, last=f"À {time.strftime('%H:%M')}, il ne restait que {why} : le modèle a été libéré pour tes autres programmes.")
+    _adapted["model"] = None
+    await asyncio.sleep(3)
+    await _adapt_machine()
+
+
+@app.post("/machine/reserve")
+async def machine_reserve_set(request: Request, payload: dict):
+    """Mémoire à laisser libre pour les autres programmes ; Ollama est relancé pour en tenir compte (10 à 20 s)."""
+    if not _ui_only(request):
+        return {"ok": False, "result": "Seulement depuis l'interface."}
+    if llm.active:
+        return {"ok": False, "result": "L'IA est en train de répondre : réessaie juste après."}
+    r = apply_settings({"machine.reserve_gb": str((payload or {}).get("value", "auto"))})
+    if r["errors"]:
+        return {"ok": False, "result": r["errors"][0]}
+    info = await asyncio.to_thread(_tier_info)
+    await llm.unload_models() if await _loaded_models_safe() else None
+    if IS_WINDOWS:
+        await asyncio.to_thread(_ollama_persist_env, {"OLLAMA_GPU_OVERHEAD": info["env"]["OLLAMA_GPU_OVERHEAD"]})
+        await asyncio.to_thread(_ollama_stop)
+        await asyncio.sleep(2)
+        await asyncio.to_thread(_ollama_start)
+    _adapted["model"] = None
+    await _adapt_machine()
+    v = info["reserve_vram_gb"] or info["reserve_ram_gb"]
+    return {"ok": True, "result": "NoctysAI laisse maintenant " + f"{v:g}".replace(".", ",") + " Go libres." if v else "NoctysAI peut utiliser toute la mémoire."}
 
 
 async def _adapt_machine_loop():

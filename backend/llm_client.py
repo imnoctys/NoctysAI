@@ -430,7 +430,18 @@ class LLMClient:
             pass
         return 0
 
+    active = 0      # réponses en cours d'écriture : on ne décharge jamais un modèle qui travaille
+
     async def _stream_once(self, payload: dict, model_name: str, on_thinking):
+        self.active += 1
+        try:
+            async for chunk in self._stream_once_raw(payload, model_name, on_thinking):
+                yield chunk
+        finally:
+            self.active -= 1
+            self.last_used = time.time()
+
+    async def _stream_once_raw(self, payload: dict, model_name: str, on_thinking):
         async with httpx.AsyncClient(timeout=None) as client:
             for attempt in range(2):
                 try:

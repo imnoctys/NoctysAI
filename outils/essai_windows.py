@@ -145,8 +145,14 @@ t = wait(lambda: (root / "VERSION").read_text(encoding="utf-8").strip() == ver a
 check(t is not None, f"fichiers mis à jour en {t or 0:.0f} s")
 time.sleep(25)     # bibliothèques, icône, inscription
 shot("5-a-jour")
-key(h, 0x0D)      # Entrée = « Ouvrir NoctysAI »
-t = wait(lambda: has("NoctysAI"), 90)
+t0 = time.time()
+while not has("NoctysAI") and time.time() - t0 < 240:      # Entrée = « Ouvrir NoctysAI », sans effet tant que la mise à jour travaille
+    key(h, 0x0D)
+    wait(lambda: has("NoctysAI"), 8)
+t = time.time() - t0 if has("NoctysAI") else None
+if t is None:
+    log = Path(tempfile.gettempdir()) / "NoctysAI-assistant" / "assistant.log"
+    print(log.read_text(encoding="utf-8", errors="replace")[-3000:])
 check(t is not None, f"NoctysAI ouverte depuis le Setup en {t or 0:.1f} s")
 check(wait(ui, 120) is not None, "interface affichée après la mise à jour")
 time.sleep(6)

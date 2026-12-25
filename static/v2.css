@@ -280,3 +280,11 @@ html[data-ui="v2"] {
 @keyframes v2-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.07); } }
 @keyframes vf-in { from { transform: translateX(40px); opacity: 0; } }
 @keyframes v2-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Effets légers (static/materiel.js) : le flou est de loin ce qui coûte le plus à une petite carte graphique. */
+html[data-perf="leger"] *, html[data-perf="leger"] *::before, html[data-perf="leger"] *::after, html[data-perf="leger"] ::backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-perf="leger"].v2-glass { --veil-p: .9 !important; --gb: 0px !important; --g: .9 !important; }
+.mt-fx { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; }
+.mt-fxb { padding: .4rem .8rem; border-radius: 8px; border: 1px solid var(--border); background: none; color: inherit; cursor: pointer; font: inherit; font-size: .85rem; }
+.mt-fxb.on { border-color: currentColor; font-weight: 600; }
+.mt-row > .mt-choice { justify-content: flex-start; align-content: start; }

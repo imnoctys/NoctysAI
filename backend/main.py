@@ -146,7 +146,8 @@ EDITABLE_SETTINGS = {
     "update.mode": (str, None, None),
     "browser.pilot_model": (str, None, None),
     "vm.photos": (bool, None, None),          # photos d'avancement de la VM envoyées dans le chat
-    "machine.tier": (str, None, None),         # auto | standard | puissante | station
+    "interface.effets": (str, None, None),     # auto | complets | legers
+    "machine.tier": (str, None, None),         # auto | legere | standard | puissante | station
     "mobile.enabled": (bool, None, None),      # accès depuis le téléphone sur le Wi-Fi (redémarrage nécessaire)
     "mobile.remote": (bool, None, None),       # télécommande du PC depuis le téléphone (liste fixe : musique, volume, verrouiller…)
     "mobile.screen": (bool, None, None),       # voir l'écran du PC depuis le téléphone (coupé par défaut)
@@ -165,7 +166,8 @@ SETTING_CHOICES = {
     "chat.personality": ("equilibre", "concis", "detaille", "pedagogue", "expert", "creatif", "amical", "direct"),
     "chat.language": ("auto", "francais"),
     "chat.emojis": ("auto", "non", "peu", "beaucoup"),
-    "machine.tier": ("auto", "standard", "puissante", "station"),
+    "interface.effets": ("auto", "complets", "legers"),
+    "machine.tier": ("auto", "legere", "standard", "puissante", "station"),
 }
 EMPTY_OK = {"team.planner", "team.reviewer", "chat.user_prompt", "api.key", "search.brave_key", "search.tavily_key", "search.searxng_url"}
 SECRET_SETTINGS = {"search.brave_key", "search.tavily_key"}   # masqués dans l'interface
@@ -409,13 +411,13 @@ async def start_background_services():
     asyncio.create_task(_close_watch_loop())
     asyncio.create_task(_reminders_loop())
     asyncio.create_task(_updates_loop())
+    asyncio.create_task(_adapt_machine_loop())
     for label, step in (("nettoyage", lambda: asyncio.to_thread(_retire_kallen)),):
         try:
             await step()
         except Exception as e:
             _log_startup(label, e)
     for label, fn in (("nouveau nom NoctysAI", _migrate_name),
-                      ("réglages mémoire d'Ollama", lambda: IS_WINDOWS and _ollama_apply_safe_env()),
                       ("limite mémoire de Docker", _cap_wsl_memory),
                       ("auto-modifications", self_edit.startup_ok),
                       ("routines", routine_scheduler.start),
@@ -4616,23 +4618,12 @@ OLLAMA_SAFE_ENV = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"
 _ollama_tuned = {"done": False}
 
 
-def _ollama_apply_safe_env() -> list[str]:
-    changed = []
-    for k, v in OLLAMA_SAFE_ENV.items():
-        if os.environ.get(k) != v:
-            changed.append(k)
-        os.environ[k] = v   # hérité par Ollama quand on le relance d'ici
-        if IS_WINDOWS:
-            subprocess.run(["setx", k, v], capture_output=True, timeout=30, creationflags=NO_WINDOW)
-    return changed
-
-
 # Mode compatibilité : Qwen 3.5 / 3.8 (architecture hybride) plantent chez certains (« EOF », même un 2B) avec
 # Flash Attention + cache q8_0. Sans Flash Attention et avec un cache f16, ils tournent (un peu plus de mémoire).
 OLLAMA_COMPAT_ENV = {"OLLAMA_FLASH_ATTENTION": "0", "OLLAMA_KV_CACHE_TYPE": "f16"}
 
 
-def _ollama_persist_env(extra: dict) -> None:
+def _ollama_persist_env(extra: dict, prudent: bool = False) -> None:
     """Applique et garde des réglages d'Ollama (setx + lancement.json, lu par l'application et le lanceur)."""
     for k, v in extra.items():
         os.environ[k] = v
@@ -4642,6 +4633,8 @@ def _ollama_persist_env(extra: dict) -> None:
         lj = ROOT / "lancement.json"
         prefs = json.loads(lj.read_text(encoding="utf-8")) if lj.exists() else {}
         prefs["ollama_env"] = {**(prefs.get("ollama_env") or {}), **extra}
+        if prudent:
+            prefs["ollama_prudent"] = True      # ce PC a fait planter le moteur : l'adaptation automatique n'y touche plus
         lj.write_text(json.dumps(prefs), encoding="utf-8")
     except Exception:
         pass
@@ -4667,14 +4660,14 @@ async def _on_engine_crash(model_name: str, reason: str) -> bool:
     """Le modèle plante malgré l'échelle de réglages. 1re fois : mode compatibilité (sans Flash Attention, cache f16),
     gardé pour les prochains démarrages ; 2e fois : réglages mémoire sûrs. Puis on réessaie."""
     if not _ollama_compat_on():
-        await asyncio.to_thread(_ollama_persist_env, {**OLLAMA_SAFE_ENV, **OLLAMA_COMPAT_ENV})
+        await asyncio.to_thread(_ollama_persist_env, {**OLLAMA_SAFE_ENV, **OLLAMA_COMPAT_ENV}, True)
         return await _ollama_restart("Le moteur plante : je relance Ollama en mode compatibilité (sans Flash Attention), 10 à 20 s…")
     if _ollama_tuned["done"]:
         return False
     _ollama_tuned["done"] = True
     if reason and "mémoire" not in reason:
         return False   # version, fichier abîmé, pilote : relancer ne changera rien
-    await asyncio.to_thread(_ollama_persist_env, {k: v for k, v in OLLAMA_SAFE_ENV.items() if k not in OLLAMA_COMPAT_ENV})
+    await asyncio.to_thread(_ollama_persist_env, {k: v for k, v in OLLAMA_SAFE_ENV.items() if k not in OLLAMA_COMPAT_ENV}, True)
     return await _ollama_restart("Le modèle manque de mémoire : je relance Ollama avec des réglages plus sûrs (10 à 20 s)…")
 
 
@@ -7619,8 +7612,63 @@ def _tier_info() -> dict:
     if d["tier"] == "station":   # les gros modèles qui débordent un peu restent rapides sur une station (MoE, RAM rapide)
         rec += [f["key"] for f in noctys_models.FAMILY if f["key"] not in rec and noctys_models.fits(f, vram, ram) == "mixte"]
     d["noctys"] = [{"key": k, "title": noctys_models.BY_KEY[k]["title"], "size_gb": noctys_models.BY_KEY[k]["size_gb"]} for k in rec]
+    perf = CONFIG["model"].get("performance") or {}
+    d.update(num_ctx=int(perf.get("num_ctx") or d["num_ctx"]), ctx_auto="model.performance.num_ctx" not in _load_saved_settings(), model_gb=_adapted["model_gb"],
+             gpu=(gpus[0].get("name") if gpus else "") or "", effets=str(_config_get("interface.effets", "auto") or "auto"))
     d["choices"] = [{"id": k, "label": v["label"], "desc": v["desc"]} for k, v in _mt.TIERS.items()]
     return d
+
+
+async def _model_size_gb(name: str) -> float:
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            tags = (await c.get(f"{llm.base_url}/api/tags")).json().get("models", [])
+        want = {name, f"{name}:latest"}
+        return next((round((t.get("size") or 0) / 1024 ** 3, 1) for t in tags if t.get("name") in want), 0.0)
+    except Exception:
+        return 0.0
+
+
+_adapted = {"model": None, "ctx": 0, "model_gb": 0.0}
+
+
+async def _adapt_machine(first: bool = False) -> None:
+    """Règle NoctysAI sur le matériel présent : contexte (selon la mémoire graphique et le modèle), cœurs, Ollama.
+    Un réglage choisi à la main n'est jamais touché. Rien n'est relancé : Ollama prend ses réglages à la prochaine ouverture."""
+    name = llm.models.get("general", llm.model)
+    if not first and _adapted["model"] == name:
+        return
+    info = await asyncio.to_thread(_tier_info)
+    size = await _model_size_gb(name)
+    saved, perf = _load_saved_settings(), CONFIG["model"].setdefault("performance", {})
+    if "model.performance.num_ctx" not in saved:
+        perf["num_ctx"] = _mt.context_for(info["vram_max_gb"], size, info["tier"], info["gpu_overhead_gb"])
+    if "model.performance.num_thread" not in saved:
+        perf.pop("num_thread", None)      # Ollama compte lui-même les cœurs rapides de ce processeur
+    llm.performance = dict(perf)
+    if size:
+        _adapted.update(model=name, ctx=int(perf.get("num_ctx") or 0), model_gb=size)
+    if first and IS_WINDOWS:
+        try:
+            prefs = json.loads((ROOT / "lancement.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prefs = {}
+        cur = prefs.get("ollama_env") or {}
+        want = {} if prefs.get("ollama_prudent") else {k: v for k, v in info["env"].items() if not (_ollama_compat_on() and k in OLLAMA_COMPAT_ENV)}
+        new = {k: v for k, v in want.items() if cur.get(k) != v or os.environ.get(k) != v}
+        if new:
+            await asyncio.to_thread(_ollama_persist_env, new)
+
+
+async def _adapt_machine_loop():
+    first = True
+    while True:
+        try:
+            await _adapt_machine(first)
+            first = False
+        except Exception as e:  # noqa: BLE001
+            _log_startup("adaptation au matériel", e)
+        await asyncio.sleep(4 if _adapted["model"] is None else 20)      # modèle changé, ou Ollama pas encore prêt
 
 
 @app.get("/machine/tier")
@@ -7649,10 +7697,15 @@ async def machine_tier_set(request: Request, payload: dict):
             lj = ROOT / "lancement.json"
             prefs = json.loads(lj.read_text(encoding="utf-8")) if lj.exists() else {}
             prefs["ollama_env"] = env
+            prefs.pop("ollama_prudent", None)
             lj.write_text(json.dumps(prefs), encoding="utf-8")
         except Exception:
             pass
-        apply_settings({"model.performance.num_ctx": info["num_ctx"]}, "toi", f"profil {info['label']}")
+        saved = _load_saved_settings()
+        if saved.pop("model.performance.num_ctx", None) is not None:      # le contexte suit de nouveau la carte et le modèle
+            SETTINGS_PATH.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+        await _adapt_machine(True)
+        info = await asyncio.to_thread(_tier_info)
         await asyncio.to_thread(_ollama_stop)
         await asyncio.sleep(2)
         await asyncio.to_thread(_ollama_start)

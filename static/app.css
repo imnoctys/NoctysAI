@@ -5822,7 +5822,7 @@ input:focus-visible + .cp-sw { outline: 2px solid var(--accent); outline-offset:
 /* ---------- Profil de la machine ---------- */
 .mt-box { margin: 0.6rem 0; padding: 0.9rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--panel); }
 .mt-head h3 { margin: 0 0 0.2rem; font-size: 0.98rem; } .mt-head p { margin: 0; }
-.mt-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-top: 0.7rem; }
+.mt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.5rem; margin-top: 0.7rem; }
 .mt-choice { text-align: left; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.6rem 0.75rem; border-radius: 10px; border: 1px solid var(--border);
   background: var(--panel-raised); color: var(--text); cursor: pointer; }
 .mt-choice small { color: var(--text-dim); font-size: 0.72rem; line-height: 1.4; }

@@ -96,6 +96,8 @@ class SystemMonitor:
         return p
 
     # ---------- carte graphique ----------
+    _other_gpus = None      # AMD ou Intel, lues une fois
+
     def gpu(self) -> list[dict]:
         at, cached = self._gpu_cache
         if cached is not None and time.time() - at < 1.5:
@@ -115,6 +117,11 @@ class SystemMonitor:
                                 "fan": num(v[7]), "clock": num(v[8])})
             except Exception:
                 pass
+        if not out:
+            if self._other_gpus is None:
+                from tools.machine_tier import other_gpus
+                self._other_gpus = other_gpus()
+            out = [dict(g) for g in self._other_gpus]
         self._gpu_cache = (time.time(), out)
         return out
 

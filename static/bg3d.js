@@ -1040,7 +1040,7 @@
   let vt = 20000, bgSpeed = 1;
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const minGap = 1000 / (FPS[mode] || 60) - 2;
+    const minGap = 1000 / Math.min(FPS[mode] || 60, document.documentElement.dataset.perf === "leger" ? 20 : 60) - 2;
     if (now - last < minGap) return;
     const dt = Math.min(64, now - (last || now)) * bgSpeed;
     last = now;

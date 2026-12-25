@@ -406,7 +406,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
         if (!hasPayload) { C.source = here; Unblock(here); } verNew = W(Trim(Doc("VERSION"))); relNew = W(Trim(Doc("RELEASE"))); Log(L"NoctysAI " + verNew + (hasPayload ? L" (Setup)" : L" (dossier)")); pc = Detect(); Log(pc.gpu + L", " + Num(pc.vram, 1) + L" Go, RAM " + Num(pc.ram, 1) + L" Go"); LoadModels();
         for (auto &l : Split(Resource(11), '\n')) if (!Trim(l).empty()) news.push_back(W(Trim(l)));
         const char *f[] = {"legal/CONDITIONS_UTILISATION.md", "legal/CONFIDENTIALITE.md", "legal/LICENCES_TIERS.md", "LICENSE", "legal/CREDITS.md"}; const wchar_t *t[] = {L"Conditions d'utilisation", L"Confidentialité", L"Licences des autres logiciels", L"Licence MIT", L"Crédits"}; for (int i = 0; i < 5; i++) docs.push_back({t[i], CleanMd(Doc(f[i]))});
-        C.dev = !FindExe(L"git").empty() && !FindExe(L"node").empty(); C.docker = !FindExe(L"docker").empty();
+        C.dev = !FindExe(L"git").empty() && !FindExe(L"node").empty(); C.docker = !FindExe(L"docker").empty() && pc.ram >= 11;      // Docker prend 2 Go de RAM : pas d'office sur un petit PC
         wstring e = FindExisting(); SetDir(C.source.empty() ? (e.empty() ? Env(L"LOCALAPPDATA") + L"\\Programs\\NoctysAI" : e) : !e.empty() && _wcsicmp(e.c_str(), here.c_str()) ? e : here);
         if (docs[0].second.empty() || verNew.empty()) { MessageBoxW(nullptr, L"Ce Setup est abîmé. Télécharge-le à nouveau.", L"NoctysAI", MB_ICONERROR); return 1; }
     }
@@ -427,7 +427,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     MSG m; bool run = true; double t0 = Now(); while (run) {
         while (run && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) run = false; else { TranslateMessage(&m); DispatchMessageW(&m); } } if (!run) break;
         if (IsIconic(g_wnd)) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); Frame(); continue; }
-        double before = lastFrame; Frame(); if (FAILED(DwmFlush()) || Now() - before < .003) { double left = .0075 - (Now() - lastFrame); if (left > .001) MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)(left * 1000), QS_ALLINPUT); }
+        double before = lastFrame; Frame(); if (Now() - before > .012 && frames > 20) MsgWaitForMultipleObjects(0, nullptr, FALSE, 16, QS_ALLINPUT);      // PC lent : une image sur deux, le processeur reste à l'installation
+        if (FAILED(DwmFlush()) || Now() - before < .003) { double left = .0075 - (Now() - lastFrame); if (left > .001) MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)(left * 1000), QS_ALLINPUT); }
     }
     double secs = Now() - t0; if (frames > 30) Log(L"Animation : " + Num(frames / secs, 0) + L" images/s, " + Num(busy / frames * 1000, 2) + L" ms de calcul par image, pire " + Num(worst * 1000, 1) + L" ms");
     if (g_port && page == WORK && g_job) TerminateJobObject(g_job, 1); GdiplusShutdown(gt); return page == FAIL ? 1 : 0;

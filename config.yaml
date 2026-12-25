@@ -17,6 +17,7 @@ model:
   think_in_tasks: true     # idem dans les tâches de fond (meilleure qualité, un peu plus lent)
   keep_alive: "1h"         # garde le modèle chargé en mémoire entre deux messages
   performance:
+    # num_ctx et num_thread sont recalculés pour ton matériel, sauf si tu les choisis dans les Réglages.
     num_ctx: 32768         # mémoire de travail du modèle (tokens). Qwen 3.8 a peu de couches d'attention
                            # classique, donc son cache reste petit : 65536 possible si « ollama ps »
                            # montre encore 100 % GPU

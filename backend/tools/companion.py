@@ -501,6 +501,10 @@ def detect_hardware() -> dict:
             hw["gpu"], hw["vram_gb"] = name, round(float(mem) / 1024, 1)
         except Exception:
             pass
+    if not hw["vram_gb"]:
+        from tools.machine_tier import other_gpus
+        for g in other_gpus()[:1]:
+            hw["gpu"], hw["vram_gb"] = g["name"], round(g["mem_total_mb"] / 1024, 1)
     try:
         import platform
         hw["cpu"] = platform.processor() or platform.machine()

@@ -1339,6 +1339,25 @@ def _components_module():
     return py_components
 
 
+def _tier_module():
+    sys.path.insert(0, str(ROOT / "backend"))
+    from tools import machine_tier
+    return machine_tier
+
+
+def machine_env() -> dict:
+    """Réglages d'Ollama pour CE PC (mémoire graphique, RAM), et non une recette unique."""
+    t = _tier_module()
+    try:
+        m = detect_machine()
+        d = t.detect([{"mem_total_mb": m["vram"] * 1024}], m["ram"], m["cores"])
+        log(f"profil de la machine : {d['tier']} ({d['why']})")
+        return t.ollama_env(d["tier"], d["gpus"])
+    except Exception as exc:  # noqa: BLE001
+        log(f"profil de la machine : {exc}")
+        return t.ollama_env("standard")
+
+
 def _languages_module():
     import importlib.util
     spec = importlib.util.spec_from_file_location("languages", ROOT / "backend" / "tools" / "languages.py")
@@ -1622,8 +1641,7 @@ class Installer:
             s.line(why)
             s.end("warn", why + ".")
         elif usable and usable < 24:
-            s.end("ok", f"{s.machine}. Avec {ram} Go de RAM, le modèle choisi (14 Go) tient entièrement "
-                        "sur la carte graphique : ça reste rapide")
+            s.end("ok", s.machine)
         elif free < 25:
             s.end("warn", f"{round(free)} Go libres : prévois environ 25 Go pour tout installer")
         else:
@@ -1710,8 +1728,8 @@ class Installer:
     def step_reglages(self):
         s = self.s
         s.begin("reglages")
-        values = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_KEEP_ALIVE": "1h",
-                  "OLLAMA_GPU_OVERHEAD": "1073741824", "OLLAMA_NUM_PARALLEL": "1", "OLLAMA_MAX_LOADED_MODELS": "1"}
+        values = machine_env()
+        CHOICES["ollama_env"] = dict(values)
         if os.environ.get("OLLAMA_MODELS") and CHOICES.get("data_dir"):
             values["OLLAMA_MODELS"] = os.environ["OLLAMA_MODELS"]  # modèles dans le dossier choisi
         os.environ.update(values)
@@ -2131,7 +2149,7 @@ class Installer:
     def apply_settings(self):
         """Mode d'ouverture et rôles des modèles, lus par le lanceur et par l'IA au démarrage."""
         try:
-            (ROOT / "lancement.json").write_text(json.dumps({"mode": CHOICES["mode"]}), encoding="utf-8")
+            (ROOT / "lancement.json").write_text(json.dumps({"mode": CHOICES["mode"], **({"ollama_env": CHOICES["ollama_env"]} if CHOICES.get("ollama_env") else {})}), encoding="utf-8")
             if CHOICES.get("model"):
                 sys.path.insert(0, str(ROOT / "backend"))
                 from storage import data_root
@@ -2202,6 +2220,9 @@ def detect_machine() -> dict:
         except ValueError:
             pass
         m["driver"] = parts[2] if len(parts) > 2 else ""
+    if not m["vram"]:      # AMD ou Intel
+        for g in _tier_module().other_gpus()[:1]:
+            m["gpu"], m["vram"] = g["name"], g["mem_total_mb"] / 1024
     if os.environ.get("AGENT_FAKE_RAM"):  # tests
         m["ram"], m["ram_detail"] = 15.8, "2 × 8 Go, 2 emplacements vides"
         m["cpu"], m["cores"], m["os"] = "AMD Ryzen 7 9800X3D 8-Core Processor", 8, "Windows 11 Famille"

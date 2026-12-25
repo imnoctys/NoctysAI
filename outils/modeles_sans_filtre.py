@@ -50,6 +50,10 @@ def machine():
         vram = max(float(x) for x in out.split() if x.strip()) / 1024
     except Exception:
         pass
+    if not vram:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+        from tools.machine_tier import other_gpus
+        vram = max([g["mem_total_mb"] / 1024 for g in other_gpus()] or [0.0])
     try:
         import psutil
         ram = psutil.virtual_memory().total / 1024 ** 3

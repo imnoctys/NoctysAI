@@ -6643,7 +6643,7 @@ async def _safety_loop():
                 await asyncio.to_thread(backups.create, True, False, "", ver)
             idle = int(cfg.get("idle_unload", 0) or 0)
             last = getattr(llm, "last_used", 0)
-            if idle and last and time.time() - last > idle * 60 and not getattr(llm, "_idle_unloaded", False):
+            if idle and last and not llm.active and time.time() - last > idle * 60 and not getattr(llm, "_idle_unloaded", False):
                 if await llm.is_reachable() and await llm.loaded_models():
                     await llm.unload_models()
                 llm._idle_unloaded = True
@@ -6959,7 +6959,7 @@ async def _context_loop():
             since = (since or time.time()) if game else 0.0
             if not game:
                 freed = False
-            elif not freed and eff.get("game.unload", True) and time.time() - since > 15 and time.time() - getattr(llm, "last_used", 0) > 60:
+            elif not freed and not llm.active and eff.get("game.unload", True) and time.time() - since > 15 and time.time() - getattr(llm, "last_used", 0) > 60:
                 freed = True
                 if await llm.is_reachable() and await llm.loaded_models():
                     await llm.unload_models()

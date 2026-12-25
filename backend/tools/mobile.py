@@ -63,7 +63,7 @@ def path_right(method: str, path: str) -> str | None:
 
 # =========================================================================== adresses
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
-VIRTUAL = re.compile(r"vethernet|wsl|virtualbox|vmware|vmnet|docker|br-|veth|hyper-v|loopback|tailscale|zerotier|hamachi|radmin|openvpn|wireguard|tap|tun", re.I)
+VIRTUAL = re.compile(r"vethernet|wsl|virtualbox|vmware|vmnet|docker|br-|veth|hyper-v|loopback|tailscale|zerotier|hamachi|radmin|vpn|wireguard|nordlynx|proton|mullvad|surfshark|windscribe|warp|tap|tun", re.I)
 
 
 def _ip(host: str | None):

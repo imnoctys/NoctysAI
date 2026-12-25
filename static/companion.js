@@ -338,6 +338,10 @@
   }
 
   // ================================================================ onglet Écoute
+  const boutonWhisper = (apres) => btn("Installer Whisper", "btn-sm", async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Installation…"; const r = await window.LocalSTT.install().catch(() => ({ msg: "NoctysAI ne répond pas." })); say(r.msg || "Terminé.", r.ok ? "success" : "error");
+    if (r.ok) window.LocalSTT.set({ engine: "whisper" }); await loadEffective(); apres();
+  });
   async function paintListen(body) {
     const st = await api("GET", "/listen/status");
     body.innerHTML = "";
@@ -345,7 +349,7 @@
     const inst = el("section", "cp-card cp-learn"), w = await (window.LocalSTT ? window.LocalSTT.status().catch(() => ({})) : {}), it = el("div"), mode = EFF.values["listen.mode"];
     it.append(el("b", "", w.installed ? "Whisper est prêt" : "Installe Whisper pour qu'elle t'entende"), el("small", "", w.installed ? `Il transcrit ta voix sur ce PC${w.gpu ? ", avec la carte graphique" : ""}. Rien n'est envoyé ni gardé.${mode === "off" ? " Choisis un mode d'écoute plus bas pour l'activer." : ""}` : "Gratuit. Il transcrit ta voix sur ce PC, sans Internet. Le modèle se télécharge à la première phrase (0,5 à 1,6 Go selon ta carte)."));
     inst.append(el("span", "cp-bigi", w.installed ? "✓" : "⬇"), it);
-    if (!w.installed && window.LocalSTT) inst.append(btn("Installer Whisper", "btn-sm", async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "Installation…"; const r = await window.LocalSTT.install().catch(() => ({ msg: "NoctysAI ne répond pas." })); say(r.msg || "Terminé.", r.ok ? "success" : "error"); if (r.ok) window.LocalSTT.set({ engine: "whisper" }); await loadEffective(); paintListen(body); }));
+    if (!w.installed && window.LocalSTT) inst.append(boutonWhisper(() => paintListen(body)));
     body.appendChild(inst);
     // apprendre ma voix
     const ownP = (st.profiles || []).find(x => x.owner);
@@ -544,6 +548,7 @@
         c.appendChild(g);
         if (eff["listen.mode"] !== "off") { const nm = el("input", "cp-input"); nm.placeholder = "Son nom pour la réveiller (vide = nom du personnage)"; nm.value = eff["listen.wake_name"] || ""; nm.setAttribute("aria-label", "Nom de réveil");
           nm.addEventListener("change", () => set("listen.wake_name", nm.value)); c.appendChild(nm);
+          if (window.LocalSTT && !(await window.LocalSTT.status().catch(() => ({ installed: true }))).installed) { const l = el("div", "cp-row2"); l.append(el("span", "cp-note", "Pour t'entendre, il lui faut Whisper : gratuit, il transcrit ta voix sur ce PC."), boutonWhisper(render)); c.appendChild(l); }
           c.appendChild(btn("🎙 Apprendre ma voix (2 min)", "btn-sm", () => window.VoiceLearn && window.VoiceLearn.open({ owner: true }))); }
         nav(c); }
       else if (i === 4) { const c = card("Peut-elle agir sur ton PC ?", "Fermer un onglet, mettre pause, ranger tes téléchargements… Jamais de mots de passe, banques ni paiements, et un bouton d'arrêt à tout moment.");

@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP_DIRS = {"venv", ".venv", ".git", "node_modules", "__pycache__", "conversations", "_mises_a_jour", "sauvegardes", "_backups", "dist", "build", "setup_exe",
+SKIP_DIRS = {"venv", ".venv", ".git", ".ruff_cache", "node_modules", "__pycache__", "conversations", "_mises_a_jour", "sauvegardes", "_backups", "dist", "build", "setup_exe",
              "voices"}
 EMPTY_DIRS = {"memory", "logs", "workspace", "tasks"}   # gardés vides (avec .gitkeep)
 SKIP_FILES = {"langages.json", "lancement.json", "installation.json", "stockage.json"}

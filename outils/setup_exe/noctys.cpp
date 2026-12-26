@@ -143,7 +143,7 @@ static DWORD WINAPI NativeLaunch(void *) {
     if (!LoadWebView(C.dir)) return LaunchThread(nullptr);
     DWORD pid = 0; if (!StartApp(C.dir, &pid, &g_helper, L" --hote " + std::to_wstring(GetCurrentProcessId()))) { Finish(FAILED, L"Le programme n'a pas pu démarrer. Relance le Setup pour réparer NoctysAI."); return 0; }
     string o; for (int i = 0; i < 1800; i++) {
-        if (HttpLocal(g_web, "GET", "/health", "", o) == 200 && o.find("\"routes\"") != string::npos) { PostMessageW(g_wnd, READY, 2, 0); return 0; }
+        if (HttpLocal(g_web, "GET", "/health", "", o) == 200 && o.find("\"routes\"") != string::npos && HttpLocal(g_web, "POST", "/app/opening", "{}", o) != 503) { PostMessageW(g_wnd, READY, 2, 0); return 0; }      // 503 : l'ancienne session se ferme encore, app.py attend et relance
         if (WaitForSingleObject(g_helper, 100) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(g_helper, &c); if (c) { wstring why = LastError(C.dir + L"\\logs\\app.log"); Finish(FAILED, L"NoctysAI s'est arrêtée au démarrage (code " + std::to_wstring(c) + L"). " + (why.empty() ? L"Relance le Setup pour la réparer." : why)); return 0; } }
         if (i == 60) Say(L"Encore un instant"); if (i == 200) Say(L"Le premier lancement est plus long");
     }
@@ -421,10 +421,17 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
         wstring root = Env(L"NOCTYS_DESINSTALLER"); if (root.empty()) { wstring t = LogDir() + L"\\Desinstaller-NoctysAI.exe"; if (!CopyFileW(self.c_str(), t.c_str(), FALSE)) return 1; SetEnvironmentVariableW(L"NOCTYS_DESINSTALLER", here.c_str()); SetCurrentDirectoryW(LogDir().c_str()); HANDLE p = Spawn(L"\"" + t + L"\" /desinstaller", LogDir()); if (p) CloseHandle(p); return p ? 0 : 1; }
         SetEnvironmentVariableW(L"NOCTYS_DESINSTALLER", nullptr); C.dir = root; mode = UNINSTALL; if (!IsNoctys(root)) { MessageBoxW(nullptr, L"NoctysAI est introuvable : elle a peut-être déjà été supprimée.", L"NoctysAI", MB_ICONINFORMATION); return 1; } relOld = W(Trim(ReadAll(root + L"\\RELEASE")));
     } else if (!hasPayload && arg != L"/installer" && IsInstalled(here)) {
-        mode = LAUNCH; C.dir = here; HWND n = FindWindowW(L"NoctysApp", nullptr); if (n) { if (!g_quiet) Front(n); return 0; } HWND h = AppWindow(false); if (h && g_quiet) return 0; if (h) { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0; } WW = 420; HH = 320;
+        mode = LAUNCH; C.dir = here; HWND n = FindWindowW(L"NoctysApp", nullptr);
+        for (int i = 0; n && i < 80; i++) { wchar_t t[40] = {}; GetWindowTextW(n, t, 40); if (!wcsstr(t, L"fermeture")) break; Sleep(100); n = FindWindowW(L"NoctysApp", nullptr); }      // elle se ferme : on attend qu'elle ait disparu pour rouvrir
+        if (n) { if (!g_quiet) Front(n); return 0; } HWND h = AppWindow(false); if (h && g_quiet) return 0; if (h) { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); return 0; } WW = 420; HH = 320;
     } else if (!hasPayload && !IsNoctys(here)) { MessageBoxW(nullptr, L"Ce Setup est incomplet. Télécharge-le à nouveau sur github.com/imnoctys/NoctysAI.", L"NoctysAI", MB_ICONERROR); return 1; }
     if (mode != LAUNCH) g_quiet = false;
-    CreateMutexW(nullptr, FALSE, mode == LAUNCH ? L"NoctysAI.Lanceur" : L"NoctysAI.Setup"); if (GetLastError() == ERROR_ALREADY_EXISTS) { HWND o = FindWindowW(L"NoctysSetup", nullptr); if (o) { ShowWindow(o, SW_RESTORE); SetForegroundWindow(o); } return 0; }
+    const wchar_t *one = mode == LAUNCH ? L"NoctysAI.Lanceur" : L"NoctysAI.Setup"; HANDLE mx = CreateMutexW(nullptr, FALSE, one);
+    for (int i = 0; GetLastError() == ERROR_ALREADY_EXISTS; i++) {
+        HWND o = FindWindowW(L"NoctysSetup", nullptr); if (o) { ShowWindow(o, SW_RESTORE); SetForegroundWindow(o); return 0; }
+        if (mode != LAUNCH || i > 200) return 0;      // rouverte aussitôt : la fenêtre d'avant a disparu, son processus se termine encore
+        CloseHandle(mx); Sleep(100); mx = CreateMutexW(nullptr, FALSE, one);
+    }
     DeleteFileW((LogDir() + L"\\assistant.log").c_str()); g_job = CreateJobObjectW(nullptr, nullptr);
     if (mode == INSTALL) {
         if (!hasPayload) { C.source = here; Unblock(here); } verNew = W(Trim(Doc("VERSION"))); relNew = W(Trim(Doc("RELEASE"))); Log(L"NoctysAI " + verNew + (hasPayload ? L" (Setup)" : L" (dossier)")); pc = Detect(); Log(pc.gpu + L", " + Num(pc.vram, 1) + L" Go, RAM " + Num(pc.ram, 1) + L" Go"); LoadModels();

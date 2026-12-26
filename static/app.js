@@ -192,9 +192,27 @@ function addBubble(role, text) {
     div.textContent = text;
     chat.appendChild(div);
   }
-  chat.scrollTop = chat.scrollHeight;
+  toBottom(role === "user");
   return div;
 }
+
+// La page reste en bas pendant que l'IA écrit. Dès que tu remontes pour lire, elle ne bouge plus ; reviens en bas et elle suit de nouveau.
+const follow = { on: true, last: 0, raf: 0, up: 0, doigt: 0 };
+function toBottom(force) { if (force) follow.on = true; if (follow.on) chat.scrollTo({ top: chat.scrollHeight, behavior: "instant" }); }
+chat.addEventListener("scroll", () => {
+  const left = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+  if (left < 40) { if (performance.now() - follow.up > 400) follow.on = true; } else if (chat.scrollTop < follow.last - 1) follow.on = false;
+  follow.last = chat.scrollTop;
+}, { passive: true });
+// Molette, doigt, clavier ou barre de défilement vers le haut : elle s'arrête de suivre tout de suite. Attendre que la page ait bougé ne suffit pas : sur un PC chargé, le texte qui arrive la ramenait en bas avant.
+function goUp(t) { for (let e = t; e && e !== chat; e = e.parentElement) if (e.scrollTop > 0) return; if (chat.scrollTop > 0) { follow.on = false; follow.up = performance.now(); } }
+chat.addEventListener("wheel", (e) => { if (e.deltaY < 0 && !e.ctrlKey) goUp(e.target); }, { passive: true });
+chat.addEventListener("touchstart", (e) => { follow.doigt = e.touches[0].clientY; }, { passive: true });
+chat.addEventListener("touchmove", (e) => { if (e.touches[0].clientY - follow.doigt > 6) goUp(e.target); }, { passive: true });
+chat.addEventListener("pointerdown", (e) => { if (e.target === chat && e.offsetX > chat.clientWidth) goUp(chat); });
+chat.addEventListener("keydown", (e) => { if (/^(PageUp|ArrowUp|Home)$/.test(e.key) && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) goUp(e.target); });
+new MutationObserver(() => { cancelAnimationFrame(follow.raf); follow.raf = requestAnimationFrame(() => toBottom()); }).observe(chat, { childList: true, subtree: true, characterData: true });
+chat.addEventListener("load", () => toBottom(), true);      // une image qui finit de s'afficher pousse le texte
 
 // Barre d'actions sous chaque réponse : haut/bas, copier, télécharger, code, régénérer, continuer…
 const MSG_ICONS = {
@@ -335,13 +353,20 @@ function appendThinking(text) {
   }
 }
 
+// Les arguments d'un outil, lisibles : ce que le titre dit déjà n'est pas répété, un long texte est résumé
+function argsText(args, said) {
+  return Object.entries(args || {}).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]).filter(([, v]) => v && !String(said || "").includes(v.slice(0, 60)))
+    .map(([k, v]) => `${k} : ${v.length > 180 ? v.slice(0, 140).trimEnd() + `… (${v.length} caractères)` : v}`).join("\n");
+}
+
 function addActivity(label, detail) {
   if (thinkingItem) thinkingItem.querySelectorAll(".tt-step.current").forEach(x => x.classList.remove("current"));
   thinkingItem = null;  // le prochain raisonnement ouvrira une nouvelle ligne
   const div = document.createElement("div");
   div.className = "activity-item";
-  div.innerHTML = `<strong>${label}</strong><br><span></span>`;
-  div.querySelector("span").textContent = detail; // textContent pour éviter l'injection HTML
+  // textContent partout : le titre et le détail peuvent venir d'une page web ou d'un fichier lu par l'IA
+  const titre = document.createElement("strong"), corps = document.createElement("span"); titre.textContent = label; corps.textContent = detail;
+  div.append(titre, document.createElement("br"), corps);
   // Un clic déplie le détail complet (résultat d'outil long)
   div.addEventListener("click", (e) => { if (!e.target.closest("a, button") && !getSelection().toString()) div.classList.toggle("open"); });
   const follow = activityLog.scrollHeight - activityLog.scrollTop - activityLog.clientHeight < 80;
@@ -357,7 +382,7 @@ function addThinkingBubble() {
   div.className = "bubble agent thinking";
   div.innerHTML = "<span></span><span></span><span></span>";
   chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
+  toBottom();
   return div;
 }
 
@@ -382,9 +407,9 @@ function connectWs() {
     } else if (msg.type === "thought") {
       addActivity("Réflexion", msg.payload);
     } else if (msg.type === "tool_start") {
-      addActivity(`Exécution : ${msg.payload.tool}`, JSON.stringify(msg.payload.args));
+      addActivity(msg.payload.say || `Exécution : ${msg.payload.tool}`, argsText(msg.payload.args, msg.payload.say));
     } else if (msg.type === "tool_result") {
-      addActivity(`Résultat : ${msg.payload.tool}`, (msg.payload.result || "").slice(0, 400));
+      addActivity(msg.payload.ok === false ? "Échec" : "Résultat", (msg.payload.result || "").replace(/^\[exit code 0\]\s*(STDOUT:\s*)?/, "").slice(0, 400));
     } else if (msg.type === "stream_start") {
       streamingBubble = addBubble("agent", "");
       streamingBubble.dataset.raw = "";
@@ -393,7 +418,7 @@ function connectWs() {
       if (!streamingBubble) { streamingBubble = addBubble("agent", ""); streamingBubble.dataset.raw = ""; streamingBubble.classList.add("streaming"); }
       streamingBubble.dataset.raw += msg.payload;
       streamingBubble.textContent = streamingBubble.dataset.raw;
-      chat.scrollTop = chat.scrollHeight;
+      toBottom();
     } else if (msg.type === "stream_end") {
       // Une fois la réponse complète, on la remet en forme (titres, listes, blocs de code copiables)
       if (streamingBubble) {
@@ -430,6 +455,8 @@ function connectWs() {
       notify("Réponse prête", lastReply ? (lastReply.dataset.raw || lastReply.innerText).slice(0, 140) : "");
       markLastAgentMessage();
       window.Composer?.afterReply();
+      const titre = document.getElementById("conversation-select").selectedOptions[0];
+      if (!titre || titre.textContent === "Nouvelle conversation") refreshConversations().then(() => window.renderConvs && window.renderConvs());
     } else if (msg.type === "stats") {
       showStats(msg.payload);
       refreshStatus();
@@ -440,7 +467,7 @@ function connectWs() {
     if (msg.type === "task_event") {
       const prefix = `[tâche ${msg.task_id}]`;
       if (msg.event === "progress") addActivity(`${prefix} progression`, msg.payload);
-      else if (msg.event === "tool_start") addActivity(`${prefix} ${msg.payload.tool}`, JSON.stringify(msg.payload.args));
+      else if (msg.event === "tool_start") addActivity(`${prefix} ${msg.payload.say || msg.payload.tool}`, argsText(msg.payload.args, msg.payload.say));
       else if (msg.event === "tool_result") addActivity(`${prefix} résultat`, (msg.payload.result || "").slice(0, 400));
       else if (msg.event === "done") { addActivity(`${prefix} terminé`, msg.payload); addBubble("agent", `Tâche ${msg.task_id} terminée — ${msg.payload}`); }
       else if (msg.event === "stopped") addActivity(`${prefix} arrêtée`, msg.payload);
@@ -467,6 +494,10 @@ function connectWs() {
   window._ws = ws;
 }
 connectWs();
+
+// Le modèle se charge dès que la fenêtre est visible : la première réponse n'attend pas (réglage « Charger le modèle dès l'ouverture »)
+const warmModel = () => { if (document.visibilityState === "visible") fetch("/models/warm", { method: "POST", headers: { "X-Agent-UI": "1" } }).catch(() => {}); };
+document.addEventListener("visibilitychange", warmModel); setTimeout(warmModel, 1500);
 
 async function send() {
   let text = input.value.trim();

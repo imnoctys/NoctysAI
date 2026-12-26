@@ -39,6 +39,9 @@
     play: '<path d="M8 5.300v13.400L19 12z"/>', pause: '<path d="M7.500 5.500h3v13h-3zM13.500 5.500h3v13h-3z"/>', prec: '<path d="M18 6v12l-8.500-6z"/><path d="M6.500 6v12"/>', suiv: '<path d="M6 6v12l8.500-6z"/><path d="M17.500 6v12"/>', muet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M16 9.500l5 5M21 9.500l-5 5"/>',
     cadenas: '<rect x="5" y="10.500" width="14" height="9.500" rx="2.200"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>', bureau: '<rect x="3" y="4.500" width="18" height="12.500" rx="2.200"/><path d="M3 13.500h18M9 20.500h6"/>', lune: '<path d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/>', arret: '<path d="M12 3.500v8"/><path d="M7 6.500a7.500 7.500 0 1 0 10 0"/>', redemarrer: '<path d="M19 12a7 7 0 1 1-2.200-5.100"/><path d="M19.500 5v4.500H15"/>',
     clavier: '<rect x="3" y="6" width="18" height="12" rx="2.200"/><path d="M7 10h.01M11 10h.01M15 10h.01M7.500 14h9"/>', grand: '<path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15"/>', reglages: '<circle cx="12" cy="12" r="3"/><path d="M12 3.500v2.300M12 18.200v2.300M3.500 12h2.300M18.200 12h2.300M6 6l1.600 1.600M16.400 16.400L18 18M18 6l-1.600 1.600M7.600 16.400L6 18"/>',
+    film: '<rect x="3.500" y="5" width="17" height="14" rx="2.200"/><path d="M8 5v14M16 5v14M3.500 9.700H8M3.500 14.300H8M16 9.700h4.500M16 14.300h4.500"/>', manette: '<path d="M7.500 8h9a4.500 4.500 0 0 1 4.400 5.400l-.6 2.900a2.200 2.200 0 0 1-3.900.9L14.800 15H9.200l-1.600 2.200a2.200 2.200 0 0 1-3.900-.9l-.6-2.900A4.500 4.500 0 0 1 7.500 8z"/><path d="M8.500 10.500v2.600M7.200 11.800h2.600M15.500 11h.01M17 12.700h.01"/>',
+    musique: '<path d="M9 17.500V6l10-2v11.500"/><circle cx="6.700" cy="17.500" r="2.300"/><circle cx="16.700" cy="15.500" r="2.300"/>', soleil: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>', cafe: '<path d="M5 9h11v6a4.500 4.500 0 0 1-4.500 4.500h-2A4.500 4.500 0 0 1 5 15z"/><path d="M16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3.500v2.300M12.500 3.500v2.300"/>',
+    etoile: '<path d="M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/>', maison: '<path d="M4 11.500L12 4.500l8 7"/><path d="M6 10v9.500h12V10"/>', eclair: '<path d="M13 3L5.500 13.500H11L10 21l8-11h-5.500z"/>', casque: '<path d="M4.500 14.500V12a7.500 7.500 0 0 1 15 0v2.500"/><rect x="3.500" y="13.500" width="4.300" height="6.500" rx="1.800"/><rect x="16.200" y="13.500" width="4.300" height="6.500" rx="1.800"/>', minuteur: '<circle cx="12" cy="13.500" r="7"/><path d="M12 9.500v4l2.500 1.800M9.500 3.500h5"/>',
     tache: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.300l2.700 2.700L16 9.500"/>', jour: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>', presse: '<rect x="6" y="5" width="12" height="15.500" rx="2.200"/><path d="M9.500 5V3.500h5V5M9.500 10.500h5M9.500 14.500h5"/>', bulle: '<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v8A1.500 1.500 0 0 1 19 16h-6.500L8 20v-4H5a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 5 5z"/>',
     puce: '<rect x="6.500" y="6.500" width="11" height="11" rx="2"/><path d="M10 3.500v3M14 3.500v3M10 17.500v3M14 17.500v3M3.500 10h3M3.500 14h3M17.500 10h3M17.500 14h3"/>', lien: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/>', bas: '<path d="M12 5v13M6.500 13l5.500 5.500 5.500-5.500"/>', trois: '<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/>', perso: '<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20.500a7.500 7.500 0 0 1 15 0"/>',
   };
@@ -143,12 +146,15 @@
         return;
       }
       if (p[0] === 2) return ecran.image(p);
+      if (p[0] === 3) return son.joue(p);
       const m = JSON.parse(dec.decode(p.subarray(1)));
       if (m.t === "hi") { this.ok = true; this.tries = 0; this.why = ""; S.rights = m.rights || {}; S.pc = m.pc; S.version = m.version; S.me.name = m.name; S.me.rights = S.rights; save("noctys", S.me); etat(true); for (const f of [...this.ears]) f(); }
       else if (m.t === "res") { if ("j" in m) this.done(m.id, m.s, m.j); else this.files.set(m.id, { s: m.s, ct: m.ct, size: m.size, parts: [], got: 0, tell: (this.wait.get(m.id) || {}).tell }); }
       else if (m.t === "chat") chat.event(m.d);
       else if (m.t === "chat!") chat.state(m.d);
       else if (m.t === "screen" || m.t === "cur") ecran.message(m);
+      else if (m.t === "sound") son.coupe(m.error);
+      else if (m.t === "power") { commandes.d.power = m.d; commandes.arret && commandes.compte(); }
       else if (m.t === "in") toast(m.error, true);
       else if (m.t === "pong") this.ponged = Date.now();
       else if (m.t === "rights") { S.rights = m.rights; bati(); }
@@ -238,7 +244,7 @@
     S.ok = ok; clearTimeout(perdu);
     if (ok) {
       coupe.hidden = true; bati();
-      link.send({ t: "chat?" }); pages.chat.root && chat.charge();
+      link.send({ t: "chat?" }); pages.chat.root && chat.charge(); son.reprend();
       get("/tel/pc").then(p => { S.stopped = p.stopped; }).catch(() => {});
     } else {
       perdu = setTimeout(() => { if (S.ok) return; coupe.replaceChildren(h("span", null, h("b", null, link.why || "PC injoignable"), link.why ? "Réactive-le sur le PC, page Téléphone." : "Il est éteint, en veille, ou ton téléphone n'est plus sur le même réseau."), btn("Réessayer", () => { link.tries = 0; link.open(); })); coupe.hidden = false; }, 1600);
@@ -281,8 +287,8 @@
   // ---------------------------------------------------------------- discuter
   const ETAPES = [[/^(research|web_search|deep_research)$/, a => "Cherche sur le web" + (a.question || a.query ? " : " + (a.question || a.query) : "")], [/^(fetch_page|list_links)$/, () => "Lit une page web"], [/^web_/, () => "Navigue sur le web"],
     [/^(run_|vm_run)/, () => "Exécute du code"], [/^(write_file|edit_file)$/, a => "Écrit " + (a.relative_path || a.path || "un fichier")], [/^(read_|tree|list_files|search_files)/, () => "Parcourt les fichiers"], [/^(remember|recall|search_documents|conversation_)/, () => "Consulte sa mémoire"],
-    [/^vm_/, () => "Agit dans la VM"], [/image/, () => "Travaille sur une image"], [/^pc_/, () => "Prépare une action sur le PC"], [/^ask_user$/, () => "Attend ta réponse"], [/^start_background_task$/, () => "Lance une tâche de fond"]];
-  const etape = (p) => { const e = ETAPES.find(([re]) => re.test(p.tool || "")); return e ? e[1](p.args || {}) : "Utilise " + String(p.tool || "un outil").replace(/_/g, " "); };
+    [/^vm_/, () => "Agit dans la VM"], [/image/, () => "Travaille sur une image"], [/^pc_/, () => "Prépare une action sur le PC"], [/^screen_look$/, () => "Regarde l'écran du PC"], [/^tool_help$/, () => "Relit la notice de ses outils"], [/^ask_user$/, () => "Attend ta réponse"], [/^start_background_task$/, () => "Lance une tâche de fond"]];
+  const etape = (p) => { const e = ETAPES.find(([re]) => re.test(p.tool || "")); return e ? e[1](p.args || {}) : p.say || "Utilise " + String(p.tool || "un outil").replace(/_/g, " "); };
   const JOINTS = /\n*\[Fichiers joints, dans ton workspace :\n([\s\S]*?)\]\s*$/;
   const images = new Map();      // fichiers du PC déjà reçus
   function imageDuPC(img, chemin) {
@@ -304,7 +310,10 @@
   const chat = {
     fil: null, zone: null, occupe: false, live: null, raw: "", ligne: null, texte: "", files: [], nb: 40, id: "", colle: true, demandes: {},
     build() {
-      this.fil = h("div", { class: "fil", role: "log", "aria-live": "off" }); this.fil.addEventListener("scroll", () => { this.colle = this.fil.scrollHeight - this.fil.scrollTop - this.fil.clientHeight < 90; }, { passive: true });
+      this.fil = h("div", { class: "fil", role: "log", "aria-live": "off" }); this.fil.addEventListener("scroll", () => { if (!this.doigt) this.colle = this.fil.scrollHeight - this.fil.scrollTop - this.fil.clientHeight < 90; }, { passive: true });
+      // un doigt posé sur la conversation : le texte qui arrive ne la fait plus bouger ; au lâcher, elle suit de nouveau si on est resté en bas
+      this.fil.addEventListener("touchstart", () => { this.doigt = true; this.colle = false; }, { passive: true });
+      for (const e of ["touchend", "touchcancel"]) this.fil.addEventListener(e, () => { this.doigt = false; this.colle = this.fil.scrollHeight - this.fil.scrollTop - this.fil.clientHeight < 90; }, { passive: true });
       const t = this.zone = h("textarea", { rows: "1", placeholder: "Écris à ton IA", "aria-label": "Message", enterkeyhint: "enter" });
       this.pieces = h("div", "pieces"); this.go = h("button", { class: "envoi", "aria-label": "Envoyer", on: () => this.occupe ? this.arreter() : this.envoyer() }, ico("envoi"));
       const auto = () => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * .38) + "px"; this.bouton(); this.colle && this.bas(); };
@@ -422,7 +431,7 @@
       if (!q || !can("remote") && q.level !== "discuter") return;
       const r = h("textarea", { class: "champ", rows: "2", placeholder: "Ta réponse (facultatif)", "aria-label": "Ta réponse" });
       const rep = async (no) => { try { await post("/tel/ask", { id: q.id, text: r.value, no }); this.retireDemande(q.id); } catch (e) { oops(e); this.retireDemande(q.id); } };
-      this.demande(q.id, h("section", "demande", h("h2", null, "À toi de jouer"), h("p", null, q.message), r, h("div", "ligne", btn("Refuser", () => rep(true)), btn("C'est fait", () => rep(false), "fort"))));
+      const vue = q.kind === "screen" || q.kind === "service"; this.demande(q.id, h("section", "demande", h("h2", null, q.title || (vue ? "L'IA veut regarder l'écran du PC" : "À toi de jouer")), h("p", null, q.message), vue ? null : r, h("div", "ligne", btn("Refuser", () => rep(true)), btn(vue ? "Autoriser" : "C'est fait", () => rep(false), "fort"))));
     },
     pc(ev) {      // action sur le PC annoncée ou à confirmer
       if (ev.action === "cloud_ask") return this.enligne(ev); if (!can("remote")) return; const r = ev.request;
@@ -472,6 +481,25 @@
     },
   };
 
+  // ---------------------------------------------------------------- le son du PC, ici
+  const son = {
+    on: false, t: 0, vues: new Set(), loin: /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(location.hostname),
+    bascule(v) {      // toujours depuis un appui : un téléphone ne joue rien sans ça
+      const C = window.AudioContext || window.webkitAudioContext; if (!v) return this.coupe(); if (!C) { oops(new Error("Ce navigateur ne sait pas jouer le son du PC.")); return false; }
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {}      // iPhone : s'entend même avec le bouton silencieux
+      if (!this.ctx) this.ctx = new C(); if (this.ctx.resume) this.ctx.resume(); this.on = true; this.t = 0; this.reprend(); this.dit();
+    },
+    reprend() { if (this.on) link.send({ t: "sound", on: true, light: S.prefs.son ? S.prefs.son === "leger" : this.loin }); },
+    coupe(erreur) { const etait = this.on; this.on = false; if (etait) link.send({ t: "sound", on: false }); if (this.ctx && this.ctx.suspend) this.ctx.suspend(); if (erreur) toast(erreur, true); this.dit(); },
+    dit() { for (const f of [...this.vues]) f(this.on); },
+    joue(p) {
+      if (!this.on || !this.ctx) return; const v = new DataView(p.buffer, p.byteOffset + 1, 5), hz = v.getUint32(0, true), n = v.getUint8(4), d = p.slice(6), pcm = new Int16Array(d.buffer, 0, d.byteLength >> 1), len = Math.floor(pcm.length / n); if (!len) return;
+      const b = this.ctx.createBuffer(n, len, hz); for (let c = 0; c < n; c++) { const o = b.getChannelData(c); for (let i = 0, j = c; i < len; i++, j += n) o[i] = pcm[j] / 32768; }
+      const ici = this.ctx.currentTime; if (this.t < ici + .02) this.t = ici + .14; else if (this.t > ici + .6) return;      // en retard : on reprend avec un peu d'avance. Trop d'avance : ce bout saute, le son reste à l'heure
+      const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.start(this.t); this.t += len / hz; this.morceaux = (this.morceaux || 0) + 1;
+    },
+  };
+
   // ---------------------------------------------------------------- commandes : son, fenêtres, alimentation
   const bloque = () => S.stopped ? h("div", "carte", h("h2", null, "Actions bloquées"), h("p", "dim", "Le bouton d'arrêt a été utilisé. Pour ta sécurité, on les réactive sur le PC, page Téléphone.")) : null;
   const act = async (u, b, ok) => { vibre(); try { const r = await post(u, b); ok && toast(ok); return r; } catch (e) { oops(e); return null; } };
@@ -488,17 +516,25 @@
       this.sansVol = h("div", "ligne", btn("Moins fort", () => act("/tel/volume", { step: -5 }), "plein"), btn("Muet", () => act("/tel/volume", { mute: true }), "plein"), btn("Plus fort", () => act("/tel/volume", { step: 5 }), "plein"));
       this.avecVol = h("div", "volume", this.son, r, n); this.fen = h("div", "liste"); this.alerte = h("div"); this.arret = h("div");
       const g = (icon, t, fn) => h("button", { on: fn }, ico(icon), t);
-      const eteindre = async (quoi, t) => { if (await confirme(t + " ?", "Le PC attend 60 secondes : tu peux annuler ici. Ce qui n'est pas enregistré sera perdu.", quoi === "eteindre" ? "Éteindre" : "Redémarrer", true)) { const x = await act("/tel/power", { do: quoi }); if (x) { this.d.power = x.power; this.compte(); } } };
-      return h("main", "vue", this.alerte, this.arret, h("section", "bloc", h("div", "carte lecture", this.titre, this.sous, h("div", "transport", media("prec", "Précédent", "media_prev"), this.play, media("suiv", "Suivant", "media_next")), this.avecVol, this.sansVol)),
+      const eteindre = async (quoi, t) => { if (await confirme(t + " ?", "Le PC attend une minute : tu peux annuler ici. Un document pas enregistré le retient, rien n'est perdu.", quoi === "eteindre" ? "Éteindre" : "Redémarrer", true)) { const x = await act("/tel/power", { do: quoi }); if (x) { this.d.power = x.power; this.compte(); } } };
+      return h("main", "vue", this.alerte, this.arret, h("section", "bloc", h("div", "carte lecture", this.titre, this.sous, h("div", "transport", media("prec", "Précédent", "media_prev"), this.play, media("suiv", "Suivant", "media_next")), this.avecVol, this.sansVol), can("screen") && h("div", { class: "liste", style: "margin-top:12px" }, this.ici = bascule("casque", "Écouter le PC ici", "Son en direct. Tu peux couper les haut-parleurs du PC, il continue.", son.on, (v) => son.bascule(v)))),
+        this.bs = h("section", { class: "bloc", hidden: true }, h("h2", null, "Scènes"), this.sc = h("div", "gestes scenes")),
         h("section", "bloc", h("div", "gestes", g("cadenas", "Verrouiller", () => act("/tel/action", { action: "lock_pc" }, "PC verrouillé")), g("bureau", "Bureau", () => act("/tel/action", { action: "show_desktop" })), g("lune", "Veille", async () => { if (await confirme("Mettre le PC en veille ?", "Tu ne pourras pas le réveiller depuis le téléphone.", "Mettre en veille")) act("/tel/power", { do: "veille" }, "Le PC s'endort"); }),
           g("redemarrer", "Redémarrer", () => eteindre("redemarrer", "Redémarrer le PC")), g("arret", "Éteindre", () => eteindre("eteindre", "Éteindre le PC")), g("stop", "Tout bloquer", async () => { if (await confirme("Bloquer toutes les actions ?", "Ni l'IA ni ce téléphone ne pourront plus agir sur le PC. Tu réactives sur le PC, page Téléphone.", "Tout bloquer", true)) { await act("/pc/stop", {}, "Actions bloquées"); S.stopped = true; this.refresh(); } })),
-          h("div", { class: "liste", style: "margin-top:12px" }, this.eveil = bascule("lune", "Garder le PC éveillé", "En veille, il ne répond plus au téléphone", false, (v) => post("/tel/power", { do: "eveil", on: v })))),
+          h("div", { class: "liste", style: "margin-top:12px" }, this.eveil = bascule("lune", "Garder le PC éveillé", "En veille, il ne répond plus au téléphone", false, (v) => post("/tel/power", { do: "eveil", on: v })), item("minuteur", "Minuteur d'arrêt", "Éteindre ou mettre en veille plus tard", () => this.minuteur()))),
         h("section", "bloc", h("h2", null, "Fenêtres ouvertes"), this.fen));
+    },
+    minuteur() {
+      let quoi = "eteindre"; const seg = h("div", { class: "seg", role: "group", "aria-label": "À la fin" }), peint = () => seg.replaceChildren(...[["eteindre", "Éteindre"], ["veille", "Mettre en veille"]].map(([k, t]) => h("button", { class: quoi === k ? "on" : "", "aria-pressed": String(quoi === k), on: () => { quoi = k; peint(); } }, t))); peint();
+      feuille("Minuteur d'arrêt", seg, h("div", "gestes", [15, 30, 45, 60, 90, 120].map(m => h("button", { on: async () => { await retour(); const x = await act("/tel/power", { do: quoi, minutes: m }, quoi === "veille" ? `Le PC s'endort dans ${m} min` : `Le PC s'éteint dans ${m} min`); if (x) { this.d.power = x.power; this.compte(); } } }, h("b", null, m < 60 ? String(m) : m === 90 ? "1 h 30" : m / 60 + " h"), m < 60 ? "minutes" : ""))), h("p", "dim petit", "NoctysAI doit rester ouvert sur le PC. Tu peux annuler à tout moment."));
+    },
+    async scenes() {
+      try { const { items } = await get("/tel/scenes"); this.bs.hidden = !items.length; this.sc.replaceChildren(...items.map(x => h("button", { "aria-label": `Scène ${x.name} : ${x.what}`, on: async (e) => { const b = e.currentTarget; b.disabled = true; const r = await act("/tel/scene", { id: x.id }); b.disabled = false; if (r) { toast(r.failed && r.failed.length ? r.message : `${x.name} : c'est fait`, r.failed && r.failed.length > 0); this.refresh(); } } }, ico(I[x.icon] ? x.icon : "etoile"), x.name))); } catch (_) {}
     },
     volume(v) { const ok = v && v.level != null; this.avecVol.hidden = !ok; this.sansVol.hidden = !!ok; if (!ok) return; this.d.mute = v.mute; if (Date.now() - this.glisse > 900) this.pose(Math.round(v.level * 100)); this.son.replaceChildren(ico(v.mute ? "muet" : "lire")); this.son.setAttribute("aria-label", v.mute ? "Remettre le son" : "Couper le son"); },
     compte() {
       clearInterval(this.ct); const p = this.d.power; if (!p) return this.arret.replaceChildren();
-      const t = h("b"), maj = () => { const s = Math.max(0, Math.round(p.at - Date.now() / 1000)); t.textContent = (p.what === "eteindre" ? "Le PC s'éteint dans " : "Le PC redémarre dans ") + s + " s"; if (!s) clearInterval(this.ct); }; maj(); this.ct = setInterval(maj, 1000);
+      const t = h("b"), maj = () => { const s = Math.max(0, Math.round(p.at - Date.now() / 1000)); t.textContent = ({ eteindre: "Le PC s'éteint dans ", veille: "Le PC s'endort dans " }[p.what] || "Le PC redémarre dans ") + (s > 90 ? Math.round(s / 60) + " min" : s + " s"); if (!s) clearInterval(this.ct); }; maj(); this.ct = setInterval(maj, 1000);
       this.arret.replaceChildren(h("div", { class: "carte ligne", style: "margin-bottom:22px" }, h("span", "plein", t), btn("Annuler", async () => { if (await act("/tel/power", { do: "annuler" }, "Annulé")) { this.d.power = null; this.compte(); } }, "fort")));
     },
     async refresh() {
@@ -514,7 +550,7 @@
         if (!w.items.length && !w.hidden) this.fen.replaceChildren(vide("Rien d'ouvert", "Lance une application depuis la page Applis."));
       } catch (e) { if (!this.sig) this.fen.replaceChildren(vide("Pas de réponse", e.message, () => this.refresh())); }
     },
-    show() { this.vivant = true; entete("Commandes", S.pc); this.refresh(); clearInterval(this.it); this.it = setInterval(() => document.hidden || this.refresh(), 3000); },
+    show() { this.vivant = true; entete("Commandes", S.pc); this.scenes(); this.vu || (this.vu = (v) => this.ici && this.ici.setAttribute("aria-checked", String(v))); son.vues.add(this.vu); this.vu(son.on); this.refresh(); clearInterval(this.it); this.it = setInterval(() => document.hidden || this.refresh(), 3000); },
     hide() { this.vivant = false; clearInterval(this.it); clearInterval(this.ct); },
   };
   pages.commandes = commandes;
@@ -559,8 +595,8 @@
     },
     mode() { return !can("screen") || !this.actif ? "pave" : S.prefs.mode || "direct"; },
     outils() {
-      const seg = can("screen") && can("input") && h("div", { class: "seg", role: "group", "aria-label": "Façon de commander" }, [["direct", "Toucher"], ["pave", "Pavé tactile"]].map(([k, t]) => h("button", { class: (S.prefs.mode || "direct") === k ? "on" : "", "aria-pressed": String((S.prefs.mode || "direct") === k), on: () => { pref("mode", k); this.outils(); this.aide(); } }, t)));
-      const rang = h("div", "rang", seg || h("span", "plein dim petit", can("input") ? "Glisse un doigt pour bouger la souris." : "Ce téléphone peut regarder, pas toucher."), can("input") && rond("clavier", "Clavier", () => { this.clav = !this.clav; this.outils(); this.clav && this.tape.focus(); }), can("screen") && rond("grand", "Plein écran", () => this.immersion(true)), can("screen") && rond("reglages", "Réglages de l'image", () => this.reglages()));
+      const seg = can("screen") && can("input") && h("div", { class: "seg", role: "group", "aria-label": "Façon de commander" }, [["direct", "Toucher", "Toucher l'écran"], ["pave", "Pavé", "Pavé tactile"]].map(([k, t, dit]) => h("button", { "aria-label": dit, class: (S.prefs.mode || "direct") === k ? "on" : "", "aria-pressed": String((S.prefs.mode || "direct") === k), on: () => { pref("mode", k); this.outils(); this.aide(); } }, t)));
+      const rang = h("div", "rang", seg || h("span", "plein dim petit", can("input") ? "Glisse un doigt pour bouger la souris." : "Ce téléphone peut regarder, pas toucher."), can("input") && rond("clavier", "Clavier", () => { this.clav = !this.clav; this.outils(); this.clav && this.tape.focus(); }), can("screen") && (() => { const b = rond("casque", "Écouter le PC", () => son.bascule(!son.on)); b.setAttribute("aria-pressed", String(son.on)); b.classList.toggle("on", son.on); son.vues.delete(this.sv); son.vues.add(this.sv = (v) => { b.classList.toggle("on", v); b.setAttribute("aria-pressed", String(v)); }); return b; })(), can("screen") && rond("grand", "Plein écran", () => this.immersion(true)), can("screen") && rond("reglages", "Réglages de l'image", () => this.reglages()));
       this.bas_.replaceChildren(rang); if (!can("input")) return; const k = (t, fn, label) => h("button", { on: () => { vibre(6); fn(); }, "aria-label": label }, t), touche = (n) => () => this.touche(n);
       if (this.clav) this.bas_.append(this.champ());
       const mod = (n, t) => { const b = h("button", { class: this.mods.has(n) ? "on" : "", "aria-pressed": String(this.mods.has(n)), on: () => { this.mods.has(n) ? this.mods.delete(n) : this.mods.add(n); b.classList.toggle("on", this.mods.has(n)); b.setAttribute("aria-pressed", String(this.mods.has(n))); vibre(6); } }, t); b.dataset.mod = n; return b; };

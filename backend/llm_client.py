@@ -3,8 +3,10 @@ import httpx
 import asyncio
 import contextvars
 import json
+import re
 import time
 
+from tool_docs import call_text
 
 _NET_ERRORS = tuple(getattr(httpx, n) for n in ("RemoteProtocolError", "ReadError") if hasattr(httpx, n)) or (OSError,)
 
@@ -20,6 +22,18 @@ class _TooLong(Exception):
     """Ollama refuse : la conversation dépasse la mémoire de travail du modèle."""
 
 
+class _ThoughtEnough(Exception):
+    """La réflexion a dépassé sa limite : on passe à la réponse."""
+
+
+class _BadCall(Exception):
+    """Ollama lit lui-même les appels d'outils de certains modèles et rend une erreur quand l'un d'eux est mal formé (« XML syntax error… unexpected EOF »).
+    Ce n'est pas un plantage du moteur, même si le message contient « EOF »."""
+
+
+BAD_CALL = re.compile(r"xml syntax|(pars\w*|decod\w*|invalid|unmarshal\w*).{0,40}(tool|function|call)|(tool|function)[ _-]?call.{0,40}(pars|fail|invalid|malform)", re.I)
+
+
 def est_tokens(text: str) -> int:
     """Estimation rapide et prudente (≈ 3,2 caractères par token en français et en code)."""
     return int(len(text or "") / 3.2) + 4
@@ -33,7 +47,9 @@ def fit_messages(messages: list[dict], ctx: int, reserve: int = 1536) -> list[di
     """Garde la conversation dans la mémoire de travail : le prompt système et le dernier message restent
     entiers ; les longs résultats d'outils anciens sont raccourcis, puis les plus vieux échanges retirés."""
     budget = max(512, ctx - reserve)
+    pin = next((i for i, m in enumerate(messages) if m.get("_pin")), -1)      # la demande en cours (ou l'objectif d'une tâche) : jamais retirée
     msgs = [dict(m) for m in messages]
+    ask = msgs[pin] if pin >= 0 else None
     total = sum(_msg_tokens(m) for m in msgs)
     if total <= budget:
         return msgs
@@ -50,7 +66,10 @@ def fit_messages(messages: list[dict], ctx: int, reserve: int = 1536) -> list[di
     head = [m for m in msgs[:1] if m.get("role") == "system"]
     body = msgs[len(head):]
     while total > budget and len(body) > 1:
-        total -= _msg_tokens(body.pop(0))
+        i = next((k for k, m in enumerate(body[:-1]) if m is not ask), None)
+        if i is None:
+            break
+        total -= _msg_tokens(body.pop(i))
     if head and len(messages) - len(head) > len(body):
         note = {"role": "system", "content": "(Les messages les plus anciens de cette conversation ont été retirés pour tenir "
                                              "dans la mémoire du modèle.)"}
@@ -63,6 +82,28 @@ def fit_messages(messages: list[dict], ctx: int, reserve: int = 1536) -> list[di
         if len(c) > keep:
             last["content"] = c[:keep // 2] + "\n[… coupé …]\n" + c[-keep // 2:]
     return head + body
+
+
+def looping(text: str) -> int:
+    """Un petit modèle peut répéter la même phrase jusqu'à remplir sa mémoire. Longueur à retirer quand la fin du texte n'est plus qu'une
+    répétition (on garde le premier exemplaire), 0 sinon. Les courtes suites (tirets, « 0, 0, 0 ») ont droit à plus de longueur : c'est souvent voulu."""
+    tail = text[-3000:]
+    for p in range(1, 341):
+        need = max(8 * p, 600)
+        need -= need % p
+        if need > len(tail) or tail[-need + p:] != tail[-need:-p]:
+            continue
+        while need + p <= len(tail) and tail[-need - p:-need] == tail[-p:]:
+            need += p
+        return need - p if p >= 8 or need >= 1500 else 0
+    return 0
+
+
+def unloop(text: str, extra: int) -> str:
+    """Le texte sans ses répétitions, terminé par la ponctuation de sa dernière phrase."""
+    cut = len(text) - extra
+    m = re.match(r"\s*[.!?…»)]+", text[cut:])
+    return text[:cut + (m.end() if m else 0)].rstrip()
 
 
 class LLMClient:
@@ -156,8 +197,9 @@ class LLMClient:
         return "general"
 
     async def stream_chat(self, messages: list[dict], model: str | None = None, options_override: dict | None = None,
-                          think: bool | None = None, on_thinking=None, _stage: int = 0):
+                          think: bool | None = None, on_thinking=None, _stage: int = 0, think_limit: int = 40000, note: dict | None = None):
         """Stream la réponse du modèle token par token (async generator).
+        note["loop"] : nombre de caractères répétés à la fin, quand la génération a été arrêtée parce qu'elle tournait en rond.
         on_thinking(texte) reçoit en direct le raisonnement interne du modèle, s'il en a un : champ « thinking »
         d'Ollama, « reasoning » des API, ou texte entre <think>…</think> écrit dans la réponse (modèles
         « abliterated », distillations R1…). Ce texte-là est retiré de la réponse et envoyé à on_thinking."""
@@ -174,15 +216,41 @@ class LLMClient:
                 first["content"] = str(first.get("content", "")) + THINK_TAG_HINT
                 messages[0] = first
         split = ThinkSplitter()
-        written = False
+        written = said = False
+        notes: list[str] = []
+
+        async def thinking(text):
+            """La réflexion en direct, avec une limite : un petit modèle peut tourner en rond pendant des minutes sans jamais répondre."""
+            notes.append(text)
+            if on_thinking:
+                await on_thinking(text)
+            if think_limit and sum(map(len, notes)) > think_limit:
+                raise _ThoughtEnough()
+        enough = bad_call = False
+        tail, fresh, raw = "", 0, self._stream_chat_raw(messages, model, options_override, think, thinking, 0)
         try:
-            async for c in self._stream_chat_raw(messages, model, options_override, think, on_thinking, 0):
+            async for c in raw:
                 written = written or bool(c)
                 answer, thought = split.feed(c)
-                if thought and on_thinking:
-                    await on_thinking(thought)
+                if thought:
+                    await thinking(thought)
                 if answer:
+                    said = said or bool(answer.strip())
                     yield answer
+                    tail, fresh = (tail + answer)[-3000:], fresh + len(answer)
+                    if fresh >= 240:
+                        fresh, extra = 0, looping(tail)
+                        if extra:
+                            if note is not None:
+                                note["loop"] = extra
+                            await raw.aclose()      # coupe la génération côté Ollama
+                            return
+        except _ThoughtEnough:
+            enough = True
+        except _BadCall:
+            enough = True
+            notes[:] = []
+            bad_call = True
         except RuntimeError as e:
             # Le moteur local ne peut pas répondre. Dans une conversation (jamais pour un défi ou une tâche de fond), le mode en ligne
             # prend le relais si tu l'as accepté ; sinon une carte te pose la question.
@@ -193,9 +261,25 @@ class LLMClient:
             async for c in self._stream_chat_raw(messages, "api:auto:meilleur", options_override, think, on_thinking, 0):
                 yield c
             return
-        answer, thought = split.flush()
+        answer, thought = split.flush() if not enough else ("", "")
         if thought and on_thinking:
             await on_thinking(thought)
+        if answer:
+            said = said or bool(answer.strip())
+            yield answer
+        if (said and not bad_call) or not messages:
+            return
+        # Il a réfléchi sans conclure, ou n'a rien écrit du tout : un seul nouvel essai, sans réflexion, avec ses notes sous les yeux
+        last = dict(messages[-1])
+        idea = "".join(notes).strip()
+        last["content"] = str(last.get("content") or "") + ("\n\n[Tu as déjà réfléchi à cette demande. Tes notes :\n" + idea[-3500:] + "\nN'y reviens pas : écris maintenant la réponse.]" if idea
+                                                           else "\n\n[Ton appel d'outil était mal formé. Réécris-le en entier, exactement au format demandé.]" if bad_call
+                                                           else "\n\n[Ta réponse précédente était vide. Réponds à cette demande.]")
+        async for c in self._stream_chat_raw([*messages[:-1], last], model, options_override, False, None, 0):
+            answer, _ = split.feed(c)
+            if answer:
+                yield answer
+        answer, _ = split.flush()
         if answer:
             yield answer
 
@@ -502,13 +586,14 @@ class LLMClient:
         async with httpx.AsyncClient(timeout=None) as client:
             for attempt in range(2):
                 try:
-                    async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
+                    body = {**payload, "messages": [{k: m[k] for k in ("role", "content", "images") if k in m} for m in payload["messages"]]}
+                    async with client.stream("POST", f"{self.base_url}/api/chat", json=body) as response:
                         if response.status_code >= 400:
-                            body = (await response.aread()).decode("utf-8", errors="replace")
+                            raw = (await response.aread()).decode("utf-8", errors="replace")
                             try:
-                                message = json.loads(body).get("error", body)
+                                message = json.loads(raw).get("error", raw)
                             except json.JSONDecodeError:
-                                message = body
+                                message = raw
                             # Modèle sans mode « thinking » : on retient l'info et on réessaie sans
                             if attempt == 0 and "think" in payload and "think" in message.lower():
                                 self._no_think_models.add(model_name)
@@ -516,6 +601,8 @@ class LLMClient:
                                 continue
                             if any(m in message.lower() for m in self.TOO_LONG_MARKERS):
                                 raise _TooLong(message)
+                            if BAD_CALL.search(message):
+                                raise _BadCall(message)
                             if self.is_crash(message):
                                 raise _EngineCrash(message)
                             raise RuntimeError(self._explain_error(model_name, message))
@@ -526,6 +613,8 @@ class LLMClient:
                             if data.get("error"):
                                 if any(m in data["error"].lower() for m in self.TOO_LONG_MARKERS):
                                     raise _TooLong(data["error"])
+                                if BAD_CALL.search(data["error"]):
+                                    raise _BadCall(data["error"])
                                 if self.is_crash(data["error"]):
                                     raise _EngineCrash(data["error"])
                                 raise RuntimeError(self._explain_error(model_name, data["error"]))
@@ -534,6 +623,11 @@ class LLMClient:
                                 await on_thinking(msg["thinking"])
                             if msg.get("content"):
                                 yield msg["content"]
+                            # Modèles dont Ollama lit lui-même les appels d'outils (Qwen 3.5 officiel…) : il les retire du texte et les donne à part
+                            for c in msg.get("tool_calls") or []:
+                                f = c.get("function") or {}
+                                args = f.get("arguments")
+                                yield "\n" + call_text(str(f.get("name") or ""), args if isinstance(args, dict) else {}) + "\n"
                             if data.get("done"):
                                 tokens, ns = data.get("eval_count") or 0, data.get("eval_duration") or 0
                                 self.last_stats = {
@@ -565,14 +659,35 @@ class LLMClient:
                     "La carte d’aide dans la conversation montre ce qui prend la mémoire et les solutions en un clic.")
         return f"Erreur Ollama ({model_name}) : {message}"
 
+    async def warm(self, system: str) -> bool:
+        """Charge le modèle avec les réglages exacts du chat (un autre contexte l'obligerait à se recharger au premier message) et lui fait lire
+        d'avance la consigne de base."""
+        name = self.resolve_model()
+        if name.startswith("api:") or self.active:
+            return False
+        self.last_used, self._idle_unloaded = time.time(), False
+        body = {"model": name, "stream": False, "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Bonjour"}],
+                "options": {**self._options(None, name), "num_predict": 1}}
+        if self.keep_alive:
+            body["keep_alive"] = self.keep_alive
+        if name not in self._no_think_models:
+            body["think"] = False
+        async with httpx.AsyncClient(timeout=300) as client:
+            r = await client.post(f"{self.base_url}/api/chat", json=body)
+            if r.status_code >= 400 and "think" in body and "think" in r.text.lower():
+                self._no_think_models.add(name)
+                body.pop("think")
+                r = await client.post(f"{self.base_url}/api/chat", json=body)
+        return r.status_code < 400
+
     async def chat(self, messages: list[dict], model: str | None = None, think: bool | None = None,
                    options_override: dict | None = None, on_thinking=None) -> str:
         """Appel non-streamé, retourne la réponse complète (la réflexion part vers on_thinking si donné)."""
-        full = ""
+        full, note = "", {}
         async for chunk in self.stream_chat(messages, model=model, think=think, options_override=options_override,
-                                            on_thinking=on_thinking):
+                                            on_thinking=on_thinking, note=note):
             full += chunk
-        return full
+        return unloop(full, note["loop"]) if note.get("loop") else full
 
     async def chat_with_images(self, prompt: str, images_b64: list[str], model: str | None = None) -> str:
         """Appel avec une ou plusieurs images (modèle qui lit les images, ex : Qwen 3.6)."""

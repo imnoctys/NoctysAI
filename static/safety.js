@@ -19,7 +19,7 @@
   const size = (n) => n > 1e9 ? (n / 1e9).toFixed(1).replace(".", ",") + " Go" : n > 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1e3)) + " Ko";
   const ago = (t) => { const s = Date.now() / 1000 - t; return s < 90 ? "à l'instant" : s < 3600 ? `il y a ${Math.round(s / 60)} min` : s < 86400 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j`; };
   const CAT = { fichiers: ["📄", "#3fa7ff"], web: ["🌐", "#22c3a6"], comptes: ["🔑", "#f4c542"], commandes: ["⌨", "#ff8a4c"], vm: ["🖥", "#b07cff"],
-    "mémoire": ["🧠", "#ef5da8"], extensions: ["🧩", "#7c6cff"], "e-mails": ["✉", "#8bd450"], autre: ["•", "#8a8aa0"] };
+    "mémoire": ["🧠", "#ef5da8"], extensions: ["🧩", "#7c6cff"], "e-mails": ["✉", "#8bd450"], PC: ["🖱", "#5ec8f2"], "téléphone": ["📱", "#9aa7ff"], autre: ["•", "#8a8aa0"] };
   let S = null, diag = null, auditF = { q: "", cat: "", days: 7, errors: false }, tick = null;
 
   // ---------------------------------------------------------------- squelette
@@ -336,7 +336,7 @@
       const [ic, col] = CAT[x.cat] || CAT.autre;
       const row = el("div", "sf-ev" + (x.ok ? "" : " bad") + (x.guest ? " guest" : "")); row.style.setProperty("--c", col);
       row.append(el("time", "", dt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })), el("span", "sf-evdot", ic));
-      const t = el("div", "sf-evt"); t.append(el("b", "", x.tool), el("small", "", x.args || "")); if (x.res) t.title = x.res;
+      const t = el("div", "sf-evt"); t.append(el("b", "", x.say || x.tool), el("small", "", x.ok ? "" : x.res || "")); t.title = [x.tool, x.args, x.res].filter(Boolean).join("\n");
       row.append(t, el("span", "sf-evms", x.ok ? (x.ms > 999 ? (x.ms / 1000).toFixed(1) + " s" : x.ms + " ms") : "échec"));
       tl.appendChild(row);
     });

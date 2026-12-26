@@ -18,6 +18,7 @@ import imaplib
 import json
 import re
 import smtplib
+import ssl
 import time
 from email.header import decode_header
 from email.message import EmailMessage
@@ -30,13 +31,32 @@ except Exception:   # tests hors paquet
     def seal(x): return x
     def unseal(x): return x
 
+LOCAL = {"127.0.0.1", "localhost", "::1"}      # Proton Bridge tourne sur ce PC et signe lui-même son certificat
+UNSAFE = "Ce serveur ne propose pas de connexion chiffrée : ton mot de passe n'a pas été envoyé."
+
+
+def _tls(host: str) -> ssl.SSLContext:
+    """Certificat du serveur vérifié, comme dans un navigateur (sans contexte, imaplib et smtplib ne vérifient rien)."""
+    ctx = ssl.create_default_context()
+    if host in LOCAL:
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        return ctx
+    try:
+        import certifi
+        ctx.load_verify_locations(certifi.where())
+    except Exception:  # noqa: BLE001 — les certificats de Windows suffisent presque toujours
+        pass
+    return ctx
+
+
 PRESETS = {
     "gmail": {"label": "Gmail", "imap_host": "imap.gmail.com", "imap_port": 993, "smtp_host": "smtp.gmail.com", "smtp_port": 587,
               "help": "Compte Google → Sécurité → Validation en deux étapes → Mots de passe des applications.",
               "help_url": "https://myaccount.google.com/apppasswords", "trash": "[Gmail]/Corbeille", "drafts": "[Gmail]/Brouillons"},
     "outlook": {"label": "Outlook / Hotmail", "imap_host": "outlook.office365.com", "imap_port": 993, "smtp_host": "smtp-mail.outlook.com", "smtp_port": 587,
-                "help": "Compte Microsoft → Sécurité → Options de sécurité avancées → Mots de passe d'application.",
-                "help_url": "https://account.microsoft.com/security"},
+                "closed": True, "help": "Microsoft refuse les mots de passe d'application pour les adresses Outlook, Hotmail et Live personnelles : cette boîte ne peut pas être reliée. "
+                                        "Une autre boîte (Gmail, Yahoo, iCloud, Orange, Free, Proton) marche. Seule une adresse professionnelle dont l'administrateur l'autorise peut passer.",
+                "help_url": "https://support.microsoft.com/office/c5d65390-9676-4763-b41f-d7986499a90d"},
     "yahoo": {"label": "Yahoo", "imap_host": "imap.mail.yahoo.com", "imap_port": 993, "smtp_host": "smtp.mail.yahoo.com", "smtp_port": 587,
               "help": "Sécurité du compte → Générer un mot de passe d'application.", "help_url": "https://login.yahoo.com/account/security"},
     "icloud": {"label": "iCloud", "imap_host": "imap.mail.me.com", "imap_port": 993, "smtp_host": "smtp.mail.me.com", "smtp_port": 587,
@@ -142,9 +162,13 @@ class EmailTools:
                         else "yahoo" if "yahoo" in dom else "icloud" if re.search(r"icloud|me\.com|mac\.com", dom)
                         else "orange" if "orange" in dom or "wanadoo" in dom else "free" if dom == "free.fr" else "proton" if "proton" in dom else "")
         p = PRESETS.get(provider, {})
+        if m := re.fullmatch(r"([^:\s]+):(\d+)", imap_host.strip()):      # « imap.exemple.fr:143 »
+            imap_host, imap_port = m[1], int(m[2])
+        if m := re.fullmatch(r"([^:\s]+):(\d+)", smtp_host.strip()):
+            smtp_host, smtp_port = m[1], int(m[2])
         cfg = {"address": address, "provider": provider, "app_password": pw,
-               "imap_host": imap_host or p.get("imap_host", ""), "imap_port": int(imap_port or p.get("imap_port", 993)),
-               "smtp_host": smtp_host or p.get("smtp_host", ""), "smtp_port": int(smtp_port or p.get("smtp_port", 587)),
+               "imap_host": imap_host or p.get("imap_host", ""), "imap_port": int(imap_port if imap_host else p.get("imap_port", imap_port)),
+               "smtp_host": smtp_host or p.get("smtp_host", ""), "smtp_port": int(smtp_port if smtp_host else p.get("smtp_port", smtp_port)),
                "signature": signature or old.get("signature", "")}
         if not cfg["imap_host"] or not cfg["smtp_host"]:
             return {"ok": False, "result": "Fournisseur inconnu : indique les serveurs IMAP et SMTP."}
@@ -153,7 +177,7 @@ class EmailTools:
                 conn = self._imap(cfg)
                 conn.logout()
             except Exception as e:
-                return {"ok": False, "result": f"Connexion refusée : {self._why(e)}"}
+                return {"ok": False, "result": p["help"] if p.get("closed") else f"Connexion refusée : {self._why(e)}"}
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             save = {k: v for k, v in cfg.items() if k != "app_password"}
@@ -169,6 +193,8 @@ class EmailTools:
     @staticmethod
     def _why(e: Exception) -> str:
         t = str(e)
+        if "CERTIFICATE_VERIFY_FAILED" in t:
+            return "le certificat du serveur n'est pas valable, le mot de passe n'a pas été envoyé. Vérifie le nom du serveur et l'heure du PC ; un antivirus ou un réseau public peut aussi intercepter la connexion."
         if "AUTHENTICATIONFAILED" in t.upper() or "Invalid credentials" in t or "535" in t:
             return "identifiants refusés. Il faut un MOT DE PASSE D'APPLICATION (pas ton mot de passe habituel) et l'IMAP activé."
         return t[:300]
@@ -176,15 +202,19 @@ class EmailTools:
     # ---------- connexions ----------
     def _imap(self, cfg: dict | None = None):
         c = cfg or self._cfg()
-        port = int(c.get("imap_port", 993))
+        port, host = int(c.get("imap_port", 993)), c["imap_host"]
         if port == 993:
-            conn = imaplib.IMAP4_SSL(c["imap_host"], port, timeout=self.timeout)
+            conn = imaplib.IMAP4_SSL(host, port, ssl_context=_tls(host), timeout=self.timeout)
         else:
-            conn = imaplib.IMAP4(c["imap_host"], port, timeout=self.timeout)
+            conn = imaplib.IMAP4(host, port, timeout=self.timeout)
             try:
-                conn.starttls()
-            except Exception:
-                pass
+                conn.starttls(_tls(host))
+            except ssl.SSLError:
+                raise
+            except imaplib.IMAP4.error as e:      # pas de STARTTLS : on n'envoie rien en clair, sauf à un programme de ce PC
+                if host not in LOCAL:
+                    conn.shutdown()
+                    raise RuntimeError(UNSAFE) from e
         conn.login(c["address"], c["app_password"])
         return conn
 
@@ -332,28 +362,55 @@ class EmailTools:
     # ---------- écriture ----------
     def _send(self, msg: EmailMessage, rcpts: list[str]) -> None:
         c = self._cfg()
-        with smtplib.SMTP(c["smtp_host"], int(c.get("smtp_port", 587)), timeout=self.timeout) as s:
+        host, port = c["smtp_host"], int(c.get("smtp_port", 587))
+        with (smtplib.SMTP_SSL(host, port, timeout=self.timeout, context=_tls(host)) if port == 465 else smtplib.SMTP(host, port, timeout=self.timeout)) as s:
             s.ehlo()
-            try:
-                s.starttls()
-                s.ehlo()
-            except smtplib.SMTPNotSupportedError:
-                pass
+            if port != 465:
+                try:
+                    s.starttls(context=_tls(host))
+                    s.ehlo()
+                except smtplib.SMTPNotSupportedError as e:
+                    if host not in LOCAL:
+                        raise RuntimeError(UNSAFE) from e
             s.login(c["address"], c["app_password"])
             s.send_message(msg, to_addrs=rcpts)
 
     def _compose(self, to: str, subject: str, body: str, cc: str = "") -> EmailMessage:
         c = self._cfg()
         msg = EmailMessage()
+        flat = lambda x: " ".join(str(x or "").split())      # un retour à la ligne dans un en-tête : refusé par Python, et une façon d'y glisser un destinataire
         msg["From"] = c["address"]
-        msg["To"] = to
+        msg["To"] = flat(to)
         if cc:
-            msg["Cc"] = cc
-        msg["Subject"] = subject
+            msg["Cc"] = flat(cc)
+        msg["Subject"] = flat(subject)
         msg["Message-ID"] = make_msgid()
         sig = c.get("signature", "")
         msg.set_content(body.rstrip() + (f"\n\n-- \n{sig}" if sig else ""))
         return msg
+
+    def outgoing(self, tool: str, args: dict) -> tuple[list[str], str]:
+        """Ce qui va partir : les destinataires et le texte, pour que l'utilisateur relise avant l'envoi."""
+        self._need()
+        orig = None
+        if tool != "send_email":
+            conn = self._imap()
+            try:
+                orig = self._fetch(conn, str(args.get("uid") or ""), str(args.get("folder") or "INBOX"))
+            finally:
+                conn.logout()
+        subject = _dec(orig.get("Subject")) if orig else str(args.get("subject") or "")
+        if tool == "reply_email":
+            more = [orig.get("To", ""), orig.get("Cc", "")] if args.get("reply_all") else []
+            to = getaddresses([orig.get("Reply-To") or orig.get("From") or "", *more])
+            subject = subject if subject.lower().startswith("re") else "Re: " + subject
+        else:
+            to = getaddresses([str(args.get("to") or ""), str(args.get("cc") or "")])
+        text = str(args.get("body") or args.get("note") or "").strip()
+        if tool == "forward_email":
+            subject, text = "Fwd: " + subject, (text + "\n\n" if text else "") + f"[Message transféré de {_dec(orig.get('From'))}, avec son texte]"
+        rcpts = [a for _, a in to if a]
+        return rcpts, f"À : {', '.join(rcpts) or '(personne)'}\nObjet : {' '.join(subject.split())}\n\n{text}"
 
     def send_email(self, to: str, subject: str, body: str, cc: str = "") -> str:
         def go():

@@ -117,7 +117,7 @@
       else if (m.kind === "toast" && S["life.events"] !== false) { showBubble(m.text); gesture("saluer", 2600); }
     } else if (m.action === "emotion" && m.emotion) react(m.emotion.expression, 3500);
     else if (m.action === "companion_settings") loadSettings();
-    else if (m.action === "avatar_animate") { const rec = CLIPS.find(c => c.name.toLowerCase().includes(String(m.name || "").toLowerCase())); if (rec) clipOf(rec).then(c => window.VRM.play(c, !!m.loop)).catch(() => {}); else { const g = [[/salu|coucou|bonjour/i, "saluer"], [/[ée]tir/i, "s_etirer"], [/r[ée]fl/i, "reflechir"]].find(([rx]) => rx.test(m.name || "")); if (g) gesture(g[1], 6000); } }
+    else if (m.action === "avatar_animate") { const rec = CLIPS.find(c => c.name.toLowerCase().includes(String(m.name || "").toLowerCase())); if (rec) clipOf(rec).then(c => window.VRM.play(c, !!m.loop)).catch(() => {}); else { const g = window.VRM.geste(m.name); if (g) gesture(g, m.loop ? 12000 : 5000); } }
   }
 
   // ---------------------------------------------------------------- souris : attraper, caresser, double-clic, menu

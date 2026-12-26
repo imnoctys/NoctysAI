@@ -206,7 +206,7 @@
   const wbtn = el("button", "cb-toggle wake-mode"); wbtn.type = "button";
   const wakeLabel = () => { const n = wakeName(); return n[0].toUpperCase() + n.slice(1); };
   const paintWake = () => { wbtn.classList.toggle("on", wakeOn); wbtn.setAttribute("aria-pressed", String(wakeOn)); wbtn.title = wakeOn ? `Réveil à la voix actif : dis « Hey ${wakeLabel()} »` : `Réveil à la voix : dis « Hey ${wakeLabel()} » pour lui parler sans toucher le clavier`; };
-  wbtn.innerHTML = '<span aria-hidden="true">👂</span>';
+  wbtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9a5.8 5.8 0 0 1 11.6 0c0 4.6-4.7 5.2-4.9 9a3.2 3.2 0 0 1-6.1 1.3"/><path d="M9.6 9.2a2.7 2.7 0 0 1 5.4 0c0 1.8-1.7 2.1-1.7 3.9"/></svg>';
   btn.after(wbtn); paintWake();
   // Un seul réglage, deux endroits : ce bouton et « Mode d'écoute » de la page Compagnon
   const regle = (m) => post("/companion/settings", { key: "listen.mode", value: m }).then(() => configure({ "listen.mode": m }));

@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -97,6 +98,45 @@ def up(url: str, timeout: float = 1.5) -> bool:
         return True
     except Exception:
         return False
+
+
+def closing() -> bool:
+    """NoctysAI est-elle en train de se fermer ? (le serveur qui finit, puis outils/arret.ps1, qui ferme tout le reste)"""
+    try:
+        urllib.request.urlopen(URL + "health", timeout=2).read()
+    except urllib.error.HTTPError as e:
+        if e.code == 503:
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    if IS_WIN:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32")
+        k32.OpenMutexW.restype = ctypes.c_void_p
+        h = k32.OpenMutexW(0x00100000, False, "NoctysAI.Arret")
+        if h:
+            k32.CloseHandle(ctypes.c_void_p(h))
+            return True
+    try:
+        return 0 <= time.time() - (ROOT / "logs" / "fermeture").stat().st_mtime < 6      # le script démarre
+    except OSError:
+        return False
+
+
+def wait_closing():
+    """Rouverte pendant qu'elle se ferme : on la laisse finir, sinon elle arrêterait aussi la nouvelle session."""
+    t0, mark = time.time(), ROOT / "logs" / "relance"
+    if not closing():
+        return
+    log("une fermeture est en cours : on la laisse finir")
+    try:
+        mark.write_text(str(int(t0)), encoding="utf-8")      # arret.ps1 le voit et laisse Ollama et Docker en marche
+    except OSError:
+        pass
+    while closing() and time.time() - t0 < 45:
+        time.sleep(0.25)
+    mark.unlink(missing_ok=True)
+    log(f"fermeture terminée ({time.time() - t0:.0f} s)")
 
 
 def app_hwnd() -> int:
@@ -176,6 +216,7 @@ def start_backend():
 
 def _start_backend():
     """Ollama puis le serveur ; en arrière-plan pendant que la fenêtre de démarrage s'affiche."""
+    wait_closing()
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", OLLAMA_FLASH_ATTENTION="1", OLLAMA_KV_CACHE_TYPE="q8_0",
                OLLAMA_KEEP_ALIVE="1h", OLLAMA_GPU_OVERHEAD="1073741824", OLLAMA_NUM_PARALLEL="1", OLLAMA_MAX_LOADED_MODELS="1")
     env.update({k: str(v) for k, v in (launch_prefs().get("ollama_env") or {}).items() if k.startswith("OLLAMA_")})   # profil de la machine
@@ -220,7 +261,7 @@ def stop_backend():
     try:
         # Fermeture complète : serveur, superviseur, modèle, Ollama, VM et sandbox, serveurs MCP, personnage du bureau,
         # téléchargements en arrière-plan (outils/arret.ps1). La fenêtre se ferme d'elle-même.
-        body = json.dumps({"close_window": False, "stop_ollama": True, "stop_docker": bool(launch_prefs().get("fermer_docker", True))}).encode()
+        body = json.dumps({"fenetre": True, "close_window": False, "stop_ollama": True, "stop_docker": bool(launch_prefs().get("fermer_docker", True))}).encode()
         req = urllib.request.Request(URL + "system/shutdown", data=body,
                                      headers={"Content-Type": "application/json", "X-Agent-UI": "1"})
         urllib.request.urlopen(req, timeout=4).read()   # le serveur termine l'arrêt même si on n'attend pas

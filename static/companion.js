@@ -503,9 +503,9 @@
 
   // ================================================================ assistant « Configurer mon compagnon »
   const ACTION_PRESETS = {
-    prudent: { label: "Prudent", desc: "Elle demande toujours avant d'agir.", v: { "actions.enabled": true, "actions.media": "demande", "actions.windows": "demande", "actions.browser": "demande", "actions.apps": "demande", "actions.files": "demande", "actions.system": "demande" } },
-    equilibre: { label: "Équilibré", desc: "Musique libre, fenêtres et onglets annoncés, le reste à confirmer.", v: { "actions.enabled": true, "actions.media": "libre", "actions.windows": "annonce", "actions.browser": "annonce", "actions.apps": "demande", "actions.files": "demande", "actions.system": "demande" } },
-    libre: { label: "Libre", desc: "Elle agit et annonce ; seuls fichiers et système demandent.", v: { "actions.enabled": true, "actions.media": "libre", "actions.windows": "libre", "actions.browser": "libre", "actions.apps": "annonce", "actions.files": "demande", "actions.system": "demande" } },
+    prudent: { label: "Prudent", desc: "Elle demande toujours avant d'agir.", v: { "actions.enabled": true, "actions.media": "demande", "actions.windows": "demande", "actions.browser": "demande", "actions.apps": "demande", "actions.files": "demande", "actions.system": "demande", "actions.scenes": "demande" } },
+    equilibre: { label: "Équilibré", desc: "Musique libre ; fenêtres, onglets et applications annoncés ; le reste à confirmer.", v: { "actions.enabled": true, "actions.media": "libre", "actions.windows": "annonce", "actions.browser": "annonce", "actions.apps": "annonce", "actions.files": "demande", "actions.system": "demande", "actions.scenes": "annonce" } },
+    libre: { label: "Libre", desc: "Elle agit et annonce ; seuls fichiers et système demandent.", v: { "actions.enabled": true, "actions.media": "libre", "actions.windows": "libre", "actions.browser": "libre", "actions.apps": "libre", "actions.files": "demande", "actions.system": "demande", "actions.scenes": "libre" } },
     aucune: { label: "Aucune action", desc: "Elle ne touche jamais à ton PC.", v: { "actions.enabled": false } },
   };
   async function setupWizard() {

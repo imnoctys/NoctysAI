@@ -721,6 +721,8 @@
               <select data-key="chat.self_check" class="setting"><option value="auto">Auto (demandes complexes)</option><option value="always">Toujours</option><option value="off">Jamais (plus rapide)</option></select>
               <label>Choisir le modèle tout seul<small>pour chaque demande, le meilleur de tes modèles installés (code, discussion, raisonnement, images) qui tient sur ta carte ; changer de modèle prend quelques secondes</small></label>
               <label class="switch"><input type="checkbox" data-key="model.auto_pick" class="setting"><span></span></label>
+              <label>Charger le modèle dès l'ouverture<small>ta première question n'attend plus les 10 à 20 secondes de chargement ; jamais pendant un jeu</small></label>
+              <label class="switch"><input type="checkbox" data-key="model.preload" class="setting"><span></span></label>
               <label>Montrer la réflexion dans la conversation<small>ce que l'IA pense et les sites qu'elle consulte, en direct, au-dessus de la réponse (aucun coût en plus)</small></label>
               <label class="switch"><input type="checkbox" id="trace-toggle"><span></span></label>
               <label>Raisonner dans les tâches de fond</label>
@@ -1130,6 +1132,7 @@
   <script src="/static/modemodels.js"></script>
   <script src="/static/room.js"></script>
   <script src="/static/ctlextra.js"></script>
+  <script src="/static/scenes.js"></script>
   <script src="/static/v2.js"></script>
   <script src="/static/v2fonds.js"></script>
   <script src="/static/materiel.js"></script>

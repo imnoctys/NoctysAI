@@ -251,7 +251,7 @@ async function taskCard(t, keepScroll) {
       row.appendChild(tkEl("span", "tk-ev-t", new Date(e.t * 1000).toLocaleTimeString("fr-FR")));
       row.appendChild(tkEl("span", "tk-ev-i", ICON[e.type] || "·"));
       let text = e.payload;
-      if (e.type === "tool_start") text = `${e.payload.tool} ${JSON.stringify(e.payload.args || {}).slice(0, 180)}`;
+      if (e.type === "tool_start") text = e.payload.say || `${e.payload.tool} ${JSON.stringify(e.payload.args || {}).slice(0, 180)}`;
       else if (e.type === "tool_result") text = String(e.payload.result || "").slice(0, 260);
       else if (e.type === "plan") text = "Plan : " + asArray(e.payload).map(x => (x.done ? "✓ " : "○ ") + x.text).join(" · ");
       else if (e.type === "user_note") text = "Ta consigne : " + e.payload;

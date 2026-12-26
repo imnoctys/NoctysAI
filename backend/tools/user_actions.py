@@ -18,11 +18,14 @@ class UserActionHub:
         return [{k: v for k, v in item.items() if k != "future"} for item in self.pending.values()]
 
     async def request(self, message: str, kind: str = "action", vm_url: str | None = None,
-                      timeout: float = 3600) -> str:
+                      timeout: float = 3600, title: str = "") -> str:
+        """kind : « action » (à toi de jouer), « screen » (regarder l'écran), « envoi » (un e-mail), « service » (connecteur ou serveur MCP)."""
         from agent import REMOTE
         action_id = uuid.uuid4().hex[:10]
         loop = asyncio.get_running_loop()
-        item = {"id": action_id, "message": str(message)[:2000], "kind": kind, "vm_url": vm_url,
+        full, most = str(message), 20000 if kind in ("envoi", "service") else 2000      # ce qu'on valide doit pouvoir se lire en entier
+        item = {"id": action_id, "message": full[:most] + (f"\n\n(et {len(full) - most} caractères de plus)" if len(full) > most else ""),
+                "kind": kind, "title": title, "vm_url": vm_url,
                 "level": REMOTE.get(), "created": time.time(), "future": loop.create_future()}
         self.pending[action_id] = item
         public = {k: v for k, v in item.items() if k != "future"}

@@ -285,6 +285,9 @@
     [/^(add_rule|update_rule|remove_rule|change_setting)$/, () => "Ajuste ses règles"],
     [/^start_background_task$/, () => "Lance une tâche de fond"],
     [/^read_image$/, () => "Regarde une image"],
+    [/^screen_look$/, () => "Regarde ton écran"],
+    [/^tool_help$/, () => "Relit la notice de ses outils"],
+    [/^generate_image$/, () => "Crée l'image"],
   ];
   let agentState = "idle", liveRow = null, liveStart = 0, liveTimer = null;
 
@@ -311,7 +314,7 @@
     const l = liveRow.querySelector(".live-label");
     if (l.textContent !== label) { l.textContent = label; l.classList.remove("swap"); void l.offsetWidth; l.classList.add("swap"); }
     if (liveRow.parentNode !== chatEl || chatEl.lastElementChild !== liveRow) chatEl.appendChild(liveRow);
-    chatEl.scrollTop = chatEl.scrollHeight;
+    toBottom();
     setBrand(state, label);
   }
 
@@ -329,7 +332,7 @@
       else if (t === "tool_start") {
         const p = msg.payload || {};
         const hit = TOOL_LABELS.find(([re]) => re.test(p.tool || ""));
-        showLive(p.tool === "ask_user" ? "waiting" : "working", hit ? hit[1](p.args || {}) : `Utilise ${p.tool}`);
+        showLive(p.tool === "ask_user" ? "waiting" : "working", hit ? hit[1](p.args || {}) : p.say || `Utilise ${p.tool}`);
       } else if (t === "tool_result") { if (liveRow) showLive("thinking", "Analyse le résultat…"); }
       else if (t === "stream_start") { hideLive("writing"); setBrand("writing", "Écrit la réponse…"); }
       else if (t === "stream_end" || t === "final" || t === "stopped") { hideLive("idle"); }

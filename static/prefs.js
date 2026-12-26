@@ -108,10 +108,10 @@
     down.type = "button"; down.title = "Aller tout en bas"; down.setAttribute("aria-label", "Aller tout en bas");
     down.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>';
     chatEl.parentElement.appendChild(down);
-    const check = () => down.classList.toggle("show", chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight > 400);
+    const check = () => down.classList.toggle("show", chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight > 160);
     chatEl.addEventListener("scroll", check, { passive: true });
     new MutationObserver(check).observe(chatEl, { childList: true, subtree: false });
-    down.addEventListener("click", () => chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: "smooth" }));
+    down.addEventListener("click", () => toBottom(true));
   }
 
   // ---------- Section « Interface » dans les Réglages ----------
@@ -188,9 +188,9 @@
       });
       l.append(i, el("span")); return l;
     };
-    row("Fermer la fenêtre arrête tout", "programmes, VM, modèle en mémoire… 20 s après la fermeture (le temps d'un rechargement)", srvSw("app.stop_on_close", true));
+    row("Fermer la fenêtre arrête tout", "programmes, VM, modèle en mémoire… tout de suite, ou après 20 s dans un navigateur (le temps d'un rechargement)", srvSw("app.stop_on_close", true));
     row("… y compris Ollama", null, srvSw("app.close_stop_ollama", true));
-    row("… y compris Docker Desktop", null, srvSw("app.close_stop_docker", true));
+    row("… y compris Docker Desktop", "sauf s'il fait tourner autre chose que NoctysAI", srvSw("app.close_stop_docker", true));
     const news = el("button", "btn-secondary btn-sm", "Voir les nouveautés"); news.type = "button";
     news.addEventListener("click", () => showNews(true));
     row("Nouveautés de la version", null, news);
@@ -200,6 +200,19 @@
   // ---------- Fenêtre « Nouveautés » ----------
   // Un numéro seul ouvre une version ; la fenêtre montre la plus récente, les autres à la demande.
   const NEWS = [
+    "2.0",
+    ["⚡", "Des réponses plus rapides, et plus justes", "La consigne envoyée au modèle à chaque message est quatre fois plus courte : la réponse commence plus tôt et la conversation a bien plus de place. Le modèle se charge dès que tu ouvres NoctysAI. L'IA lit aussi les appels d'outils au format natif de Qwen."],
+    ["✅", "« C'est fait » veut dire que c'est fait", "Il arrivait à l'IA d'annoncer « la musique est en pause » ou de résumer des e-mails sans rien avoir ouvert. Pour les demandes courantes, NoctysAI vérifie maintenant : si aucun outil n'a servi, la réponse est effacée et l'IA agit vraiment, ou dit que c'est impossible."],
+    ["⏻", "Fermer NoctysAI ferme vraiment tout", "Ollama et Docker Desktop restaient ouverts après la fermeture de la fenêtre. Ils se ferment maintenant avec elle, sauf si Docker fait tourner autre chose. Ça se choisit dans Réglages."],
+    ["👁️", "Regarde mon écran", "Demande « c'est quoi cette erreur ? » : avec ton accord, l'IA regarde ton écran et te répond. Une seule image, analysée sur ton PC. Banques et mots de passe sont noircis."],
+    ["🎧", "Le son du PC sur ton téléphone", "Page Commandes ou Écran du téléphone : « Écouter le PC ». Le son est chiffré comme le reste, et marche même si les haut-parleurs du PC sont coupés."],
+    ["🎬", "Scènes", "Film, Jeu, Travail, Bonne nuit : plusieurs gestes d'une seule touche, depuis la page Tout, le téléphone, ou en le disant à l'IA. Tu peux les changer et créer les tiennes."],
+    ["⏲️", "Minuteur d'arrêt", "Éteindre, mettre en veille ou redémarrer plus tard, avec un compte à rebours et un bouton pour annuler. Un document pas enregistré retient Windows : rien n'est perdu."],
+    ["🖱️", "Elle agit mieux sur ton PC", "« Ouvre la calculatrice » trouve l'application dans le menu Démarrer, « mets le son à 30 % » règle le volume exact, et « mets en pause » ne relance plus une musique arrêtée."],
+    ["✉️", "Rien ne part sans toi", "Avant d'envoyer un e-mail, ou d'agir sur un service branché (connecteur API, serveur MCP), l'IA t'affiche exactement ce qui va partir. Tu valides, ou pas. Ça se règle dans Réglages, « Demander avant d'agir »."],
+    ["🛡️", "Mode invité et téléphone mieux fermés", "En mode invité, l'IA pouvait encore lire tes e-mails, tes anciennes conversations et tes documents. Ce mode ne laisse plus passer que les outils sans rien de personnel."],
+    ["🔧", "Réparé", "Fermée puis rouverte aussitôt, NoctysAI s'ouvre et reste ouverte. Tu peux remonter dans la conversation pendant qu'elle écrit. Les boutons de la barre de saisie ne se chevauchent plus quand la fenêtre est étroite."],
+    ["🧾", "Un journal en français", "« Fichier écrit : courses.txt » au lieu de « write_file relative_path=courses.txt », dans Aujourd'hui, dans Sûreté et pendant qu'elle travaille."],
     "1.9",
     ["📱", "Ton PC dans ta poche", "Nouvelle page Téléphone. Vois l'écran en direct, touche pour cliquer, tape au clavier, lance une application, change la musique, envoie des fichiers et discute avec ton IA. Rien à installer sur le téléphone : tu vises un QR code."],
     ["🔒", "Chiffré, et jamais en cachette", "Le téléphone et le PC se parlent directement, sans serveur. Banques et mots de passe restent cachés. Un bandeau s'affiche sur le PC tant qu'un téléphone regarde, et « Couper » arrête tout."],

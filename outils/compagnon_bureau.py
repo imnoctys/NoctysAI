@@ -67,6 +67,16 @@ def covered(surface: dict, cx: float, windows: list) -> bool:
     return False
 
 
+def follow(x: float, a: dict, b: dict) -> float:
+    """Sa fenêtre a changé (de a à b) : déplacée, il la suit ; élargie ou rétrécie d'un côté, il reste en place ; rangée à côté, il garde sa place en proportion."""
+    left, right = b["x0"] - a["x0"], b["x1"] - a["x1"]
+    if abs(left - right) < 3:
+        x += left
+    elif abs(left) > 2 and abs(right) > 2:
+        x = b["x0"] + (x - a["x0"]) * (b["x1"] - b["x0"]) / max(1, a["x1"] - a["x0"])
+    return max(b["x0"] + 10, min(b["x1"] - 10, x))
+
+
 def jump_arc(x0, y0, x1, y1, t):
     """Saut en cloche, t de 0 à 1."""
     h = max(60, abs(x1 - x0) * 0.35) + max(0, y0 - y1)
@@ -98,13 +108,14 @@ class Brain:
         # suivre la fenêtre où il est assis
         if self.surface and self.surface["kind"] == "fenetre":
             cur = next((s for s in surfs if s["win"] == self.surface["win"]), None)
-            if not cur or (st.get("move.hide_covered", True) and covered(cur, self.x, wins)):
+            moved = cur and st.get("move.follow_window", True) and (cur["x0"], cur["x1"]) != (self.surface["x0"], self.surface["x1"])
+            nx = follow(self.x, self.surface, cur) if moved else self.x
+            if not cur or (st.get("move.hide_covered", True) and covered(cur, nx, wins)):
                 self.surface = None                      # fenêtre fermée, réduite ou recouverte : il tombe
             elif st.get("move.follow_window", True):
-                dx = (cur["x0"] - self.surface["x0"])
-                self.x += dx
-                self.y = cur["y"]
-                self.surface = cur
+                if moved and self.target is not None:
+                    self.target = follow(self.target, self.surface, cur)
+                self.x, self.y, self.surface = nx, cur["y"], cur
         fl = floor_below(surfs, self.x, self.y, windows=wins if st.get("move.hide_covered", True) else None)
         if not self.surface or abs(self.y - self.surface["y"]) > 2:
             if fl and self.y < fl["y"] - 1 and st.get("move.gravity", True):
@@ -113,6 +124,7 @@ class Brain:
                 self.state = "chute"
                 if self.y >= fl["y"]:
                     self.surface, self.vy, self.state = fl, 0.0, "atterrit"
+                    self.timer = max(self.timer, random.uniform(3, 6))      # il souffle un peu avant de repartir
                 return self.out()
             self.surface = fl or (surfs[0] if surfs else None)
             if self.surface:

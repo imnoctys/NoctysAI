@@ -139,11 +139,20 @@ def tone(path: Path, hz: int, secs: float = 1.0, rate: int = 48000):
         w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(2 * math.pi * hz * i / rate))] * 2) for i in range(int(rate * secs))))
 
 
-def pitch(pcm: bytes, hz: int, ch: int) -> tuple[float, float]:
-    """Hauteur (passages par zéro) et amplitude de la voie gauche."""
+def pitch(pcm: bytes, hz: int, ch: int) -> tuple[float, float, float]:
+    """Hauteur et amplitude de la voie gauche, et part du son qui est bien à cette hauteur. Mesurées par tranches de 50 ms, là où ça joue :
+    la note est relancée chaque seconde, et le souffle du silence entre deux fausserait un simple compte des passages par zéro."""
     v = struct.unpack(f"<{len(pcm) // 2}h", pcm[:len(pcm) // 2 * 2])[::ch]
-    ups = [i for i in range(1, len(v)) if v[i - 1] < 0 <= v[i]]
-    return ((len(ups) - 1) * hz / (ups[-1] - ups[0]) if len(ups) > 2 else 0.0), max(map(abs, v), default=0) / 32768
+    peak, n, found = max(map(abs, v), default=0), hz // 20, []
+    for k in range(0, len(v) - n + 1, n):
+        w = v[k:k + n]
+        if min(max(map(abs, w[j:j + n // 10])) for j in range(0, n - n // 10 + 1, n // 10)) < peak * .5:
+            continue
+        ups = [i - w[i] / (w[i] - w[i - 1]) for i in range(1, n) if w[i - 1] < 0 <= w[i]]
+        if len(ups) > 2:
+            found.append((len(ups) - 1) * hz / (ups[-1] - ups[0]))
+    mid = sorted(found)[len(found) // 2] if found else 0.0
+    return mid, peak / 32768, sum(abs(f - mid) < mid * .02 for f in found) / max(1, len(found))
 
 
 def window(cmd: list):
@@ -190,9 +199,10 @@ async def sound_part(tel: Tel):
         if check(len(got) > 60, f"son du PC sur le téléphone : {len(tel.sound)} morceaux en 4 s {[x for x in tel.events if x['t'] == 'sound']}"):
             hz, ch = got[0][1:3]
             pcm = b"".join(x[3] for x in got)
-            note_, amp = pitch(pcm, hz, ch)
+            note_, amp, pure = pitch(pcm, hz, ch)
             secs = len(pcm) / (hz * ch * 2)
             check(abs(note_ - 440) < 3 and .1 < amp < .6 and hz == 48000 and ch == 2, f"c'est bien la note jouée : {note_:.1f} Hz, amplitude {amp:.2f}, {hz} Hz {ch} voies")
+            check(pure > .8, f"sans craquement : {pure:.0%} du son est pur")
             check(abs(secs - (got[-1][0] - got[0][0])) < .25, f"à l'heure : {secs:.2f} s de son en {got[-1][0] - got[0][0]:.2f} s")
             check(http("GET", PC + "/phone")["devices"][0]["live"]["sound"], "le PC sait qui écoute")
         await tel.req("POST", "/tel/volume", {"mute": True})
@@ -205,7 +215,7 @@ async def sound_part(tel: Tel):
         await tel.send({"t": "sound", "on": True, "light": True})
         await asyncio.sleep(2)
         hz, ch = tel.sound[-1][1:3]
-        note_, _ = pitch(b"".join(x[3] for x in tel.sound[-30:]), hz, ch)
+        note_, _, _ = pitch(b"".join(x[3] for x in tel.sound[-30:]), hz, ch)
         check((hz, ch) == (24000, 1) and abs(note_ - 440) < 5, f"version légère, pour dehors : {hz} Hz, {ch} voie, {note_:.1f} Hz")
         await tel.send({"t": "sound", "on": False})
         await asyncio.sleep(.6)

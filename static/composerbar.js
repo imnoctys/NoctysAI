@@ -78,13 +78,13 @@
   bar.append(left, mid, right);
   bar.classList.add("cb-v2");
 
-  // Libellés repliés selon la place réellement disponible (et pas seulement la largeur de la fenêtre)
+  // Libellés repliés un cran après l'autre, tant que quelque chose dépasse : on mesure, car le nom du modèle et les boutons présents changent
+  const LEVELS = ["cb-compact", "cb-tight", "cb-tiny", "cb-mini"];
   const fit = () => {
-    const w = bar.clientWidth;
-    bar.classList.toggle("cb-compact", w < 760);
-    bar.classList.toggle("cb-tight", w < 600);
-    bar.classList.toggle("cb-tiny", w < 470);
+    bar.classList.remove(...LEVELS);
+    for (const c of LEVELS) { if (mid.scrollWidth <= mid.clientWidth + 1 && bar.scrollWidth <= bar.clientWidth + 1) return; bar.classList.add(c); }
   };
-  new ResizeObserver(fit).observe(bar);
+  let raf = 0; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+  const ro = new ResizeObserver(later); [bar, left, right, modes, model, think].forEach(x => x && ro.observe(x));
   fit();
 })();

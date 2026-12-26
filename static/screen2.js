@@ -115,7 +115,7 @@
     const t = msg.type, p = msg.payload;
     if (t === "thinking_chunk") { st.thinking += p || ""; st.thinking = st.thinking.slice(-6000); paintThink(); }
     else if (t === "thought") { st.acts.push({ time: now(), title: "Réflexion", text: String(p || "").slice(0, 160) }); paintActs(); }
-    else if (t === "tool_start") { const n = (p && p.tool) || "outil"; st.acts.push({ time: now(), title: TOOLS[n] || n.replace(/_/g, " "), text: JSON.stringify((p && p.args) || {}).slice(0, 140) }); paintActs(); }
+    else if (t === "tool_start") { const n = (p && p.tool) || "outil"; st.acts.push({ time: now(), title: (p && p.say) || TOOLS[n] || n.replace(/_/g, " "), text: JSON.stringify((p && p.args) || {}).slice(0, 140) }); paintActs(); }
     else if (t === "tool_result") { const r = String((p && p.result) || ""); st.acts.push({ time: now(), title: "→ résultat", text: r.slice(0, 160), ok: !/^(ÉCHEC|Erreur)/.test(r) }); paintActs(); }
     else if (t === "stream_start") { st.answer = ""; st.streaming = true; paintAnswer(); }
     else if (t === "stream_chunk") { st.answer += p || ""; paintAnswer(); }

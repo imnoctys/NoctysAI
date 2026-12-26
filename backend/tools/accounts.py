@@ -70,6 +70,20 @@ def unseal(value: str) -> str:
     return raw.decode("utf-8")
 
 
+SEALED = re.compile(r"^(?:dpapi|b64):[A-Za-z0-9+/=]+$")
+
+
+def reveal(value) -> str:
+    """unseal, en acceptant une ancienne valeur enregistrée en clair (elle est scellée au prochain enregistrement)."""
+    value = str(value or "")
+    if not SEALED.match(value):
+        return value
+    try:
+        return unseal(value)
+    except (OSError, ValueError):      # dossier copié depuis un autre PC ou un autre compte Windows : la clé est à redonner
+        return ""
+
+
 def generate_password(length: int = 20) -> str:
     """Mot de passe fort accepté par presque tous les sites (minuscule, majuscule, chiffre, symbole)."""
     length = max(12, min(int(length), 64))

@@ -111,7 +111,7 @@ class Updater:
         self.inst.pip_raw = False
         self.inst.env_ok = I.venv_python().exists()
         self.zip_path = None
-        self.prefix = ""
+        self.prefix = None      # dossier de tête dans le zip ; "" pour une sauvegarde (avant-….zip), dont les fichiers sont à la racine
         self.new_version = ""
         self.was_running = False
         self.backup = None
@@ -195,6 +195,8 @@ class Updater:
         mains = [n for n in names if n.endswith("backend/main.py")]
         if not mains:
             return s.end("fail", "ce zip ne contient pas NoctysAI (backend/main.py manquant)")
+        if "_nouveaux_fichiers.json" in names:      # seulement les fichiers changés par une mise à jour : l'installer comme une version effacerait le reste
+            return s.end("fail", "c'est une sauvegarde partielle : passe par Réglages → Mises à jour → Revenir en arrière")
         self.prefix = min(mains, key=len)[: -len("backend/main.py")]
         try:
             self.new_version = z.read(self.prefix + "VERSION").decode().strip()
@@ -250,7 +252,7 @@ class Updater:
     def step_sauvegarde(self):
         s = self.s
         s.begin("sauvegarde")
-        if not self.prefix:
+        if self.prefix is None:
             return s.end("skip", "")
         UPD.mkdir(parents=True, exist_ok=True)
         files = sorted(code_files(ROOT))
@@ -299,7 +301,7 @@ class Updater:
     def step_code(self):
         s = self.s
         s.begin("code")
-        if not self.prefix:
+        if self.prefix is None:
             return s.end("skip", "")
         before = {k: sha(ROOT / k) for k in ("requirements.txt", "sandbox", "vm_sandbox")}
         old_files = code_files(ROOT)
@@ -526,7 +528,7 @@ def main():
         import subprocess
         subprocess.Popen(["wscript.exe", str(ROOT / "NoctysAI.vbs")], creationflags=0x00000008)
         print("  Lancement de l'IA…\n")
-        if up.backup and up.prefix and "--sans-controle" not in args:
+        if up.backup and up.prefix is not None and "--sans-controle" not in args:
             health_or_rollback(up)
     return 2 if interrupted else (1 if state.critical else 0)
 

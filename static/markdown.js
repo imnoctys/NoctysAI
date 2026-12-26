@@ -210,7 +210,8 @@ function stripFollowups(text) {
 }
 function extractFollowups(text) {
   const m = String(text || "").match(/<suivi>([\s\S]*?)<\/suivi>/i);
-  return m ? m[1].split("|").map(s => s.trim().replace(/^[-•\d.)\s]+/, "")).filter(s => s.length > 2 && s.length < 140).slice(0, 4) : [];
+  if (!m || /\|\s*:?-{3,}/.test(m[1])) return [];      // un tableau à la place des propositions : rien à en tirer
+  return m ? m[1].split(/\||\n/).map(s => s.trim().replace(/^[-•\d.)\s]+/, "")).filter(s => s.length > 5 && s.length < 110 && /\p{L}{2}/u.test(s) && !/\*\*|`|→|<|^#/.test(s) && !/^(relance|demande|suite|question) ?\d$|^(Et sans œufs \?|Une garniture salée|Combien de temps au frigo \?)$/i.test(s)).slice(0, 4) : [];      // l'exemple de la consigne, recopié tel quel
 }
 
 function renderMarkdown(text) {

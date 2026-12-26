@@ -600,7 +600,7 @@
     if (m.action === "themes_changed") { await loadUser(); if ($("#themes.visible")) render(); }
     if (m.action === "theme_apply" && m.id) {
       await loadUser();
-      const u = userThemes.find(t => t.id === m.id);
+      const u = userThemes.find(t => t.id === m.id) || (window.THEME_PRESETS || []).find(t => t.id === m.id);
       if (u) applyUser(u);
       else if (builtins().some(t => t.id === m.id)) { window.applyTheme(m.id); const b = builtins().find(t => t.id === m.id); if (b?.bg && window.setBackground) window.setBackground(b.bg); }
       toast("Thème changé par l'IA.", "success");

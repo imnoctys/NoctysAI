@@ -21,6 +21,12 @@ jobs:
         run: python outils/verifier_depot.py --noms
       - name: Démarrage réel (main.py exécuté comme sous Windows)
         run: python outils/verifier_depot.py --demarrage
+      - name: Consignes de l'IA, lecture des appels d'outils, droits (invité, téléphone)
+        run: python outils/essai_consignes.py
+      - name: Personnage du bureau (sa fenêtre bouge, rétrécit, se ferme)
+        run: node outils/essai_personnage.js
+      - name: Mise à jour depuis GitHub (fausse publication, sans Internet)
+        run: python outils/essai_publication.py
       - name: Aucun secret dans le dépôt
         run: python outils/verifier_depot.py --secrets
       - name: Setup et zip
@@ -38,6 +44,9 @@ jobs:
         with: { python-version: "3.11" }
       - uses: actions/download-artifact@v4
         with: { name: setup, path: dist }
+      - name: Fermeture complète, avec des leurres (rien d'autre que NoctysAI ne doit s'arrêter)
+        env: { PYTHONUTF8: "1" }
+        run: python outils/essai_arret.py
       - name: Installation dans un dossier à part
         shell: pwsh
         run: |
@@ -47,6 +56,10 @@ jobs:
           & $d\NoctysAI\venv\Scripts\python.exe -m pip install -q -r $d\NoctysAI\requirements.txt
           '{"mode": "app", "docker": false, "fermer": "arreter"}' | Out-File -Encoding utf8NoBOM $d\NoctysAI\lancement.json
           pip install -q pillow
+      - name: Carte son virtuelle (ces serveurs n'ont pas de haut-parleurs), pour essayer le volume et le son sur le téléphone
+        uses: LABSN/sound-ci-helpers@v1
+        continue-on-error: true
+        timeout-minutes: 5
       - name: Ouverture, deuxième clic, fermeture, panne, mise à jour, Setup
         shell: pwsh
         env: { PYTHONUTF8: "1" }
@@ -54,6 +67,25 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: captures, path: captures/, retention-days: 7 }
+  mise_a_jour:      # la version d'avant avec des données, puis celle-ci par l'interface, puis le retour en arrière
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Les deux versions
+        shell: bash
+        run: |
+          git worktree add ../ancien "$(git log -1 --format=%H -- VERSION)~1"
+          python ../ancien/outils/paquet.py
+          python outils/paquet.py
+          pip install -q websockets
+      - name: Mise à jour depuis l'application, puis retour en arrière
+        env: { PYTHONUTF8: "1" }
+        shell: bash
+        run: mkdir "$RUNNER_TEMP/maj" && python outils/essai_maj.py ../ancien/dist/NoctysAI-*.zip dist/NoctysAI-*.zip "$RUNNER_TEMP/maj"
   iphone:
     # La page du téléphone dans le vrai Safari d'un iPhone simulé (le PC, lui, est simulé par NoctysAI)
     runs-on: macos-latest

@@ -21,6 +21,8 @@ from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 
+from .accounts import SEALED, reveal, seal
+
 PROTOCOL_VERSION = "2025-03-26"
 CALL_TIMEOUT = 120
 START_TIMEOUT = 90  # un « npx -y ... » peut télécharger le serveur au premier lancement
@@ -113,6 +115,8 @@ class MCPServer:
                 self.proc.stdin.close()
                 self.proc.wait(timeout=3)
             except Exception:
+                if sys.platform == "win32":      # npx lance node dans un sous-processus : tout l'arbre, sinon il reste
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
                 self.proc.kill()
         for fut in list(self._pending.values()):
             if not fut.done():
@@ -218,18 +222,24 @@ class MCPManager:
         self.log_dir = Path(log_dir)
         self.servers: dict[str, MCPServer] = {}
         self._lock = threading.Lock()
+        if any(v and not SEALED.match(str(v)) for c in self._raw() for v in (c.get("env") or {}).values()):      # jetons en clair avant la 2.0
+            self.save(self.load())
 
     # ---------- configuration ----------
 
-    def load(self) -> list[dict]:
+    def _raw(self) -> list[dict]:
         try:
             return json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
             return []
 
+    def load(self) -> list[dict]:
+        return [{**c, "env": {k: reveal(v) for k, v in (c.get("env") or {}).items()}} for c in self._raw()]
+
     def save(self, configs: list[dict]):
+        """Les variables d'environnement portent souvent un jeton : elles sont scellées par Windows."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(configs, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.path.write_text(json.dumps([{**c, "env": {k: seal(str(v)) for k, v in (c.get("env") or {}).items()}} for c in configs], ensure_ascii=False, indent=2), encoding="utf-8")
 
     def upsert(self, config: dict) -> str:
         name = "".join(c if c.isalnum() or c in "-_" else "-" for c in config.get("name", "").strip().lower()).strip("-")
@@ -355,6 +365,10 @@ class MCPManager:
                 lines.append(f"- {t['name']}({params}) — {desc[0] if desc else ''}")
             out.append("\n".join(lines))
         return "\n\n".join(out)
+
+    def hints(self, server: str, tool: str) -> dict:
+        """Ce que le serveur dit de cet outil : readOnlyHint, destructiveHint…"""
+        return next((t.get("annotations") or {} for t in self.get(server).tools if t.get("name") == tool), {})
 
     def call(self, server: str, tool: str, arguments: dict | None = None) -> str:
         srv = self.get(server)

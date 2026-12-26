@@ -151,6 +151,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius
 .volume output { width: 3.6em; flex: none; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; font-size: .9rem; color: var(--dim); padding-right: 10px; }
 .gestes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .gestes button { min-height: 82px; padding: 10px 4px; border-radius: 18px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: .85rem; line-height: 1.2; } .gestes button:active { background: var(--raised); }
+.gestes.scenes { grid-template-columns: repeat(4, 1fr); }
 
 /* ---------- écran ---------- */
 .ecran { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #000; color: #f3f3f5; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

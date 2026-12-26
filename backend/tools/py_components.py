@@ -155,25 +155,40 @@ def chromium_ready() -> bool:
     base = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or
                 (Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright" if os.name == "nt" else Path.home() / ".cache" / "ms-playwright"))
     try:
-        return any(p.is_dir() and (p.name.startswith("chromium_headless_shell-") or p.name.startswith("chromium-"))
-                   and any(p.iterdir()) for p in base.iterdir())
+        return any(p.name.startswith(("chromium_headless_shell-", "chromium-")) and (p / "INSTALLATION_COMPLETE").exists() for p in base.iterdir())      # posé par Playwright à la fin
     except OSError:
         return False
 
 
 def chromium_downloading(root: Path) -> bool:
     lock = Path(root) / "logs" / "chromium.lock"
-    return lock.exists() and time.time() - lock.stat().st_mtime < 1800
+    try:
+        pid, fresh = int(lock.read_text()), time.time() - lock.stat().st_mtime < 1800
+    except (OSError, ValueError):
+        return False
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW).stdout
+        return fresh and str(pid) in out
+    return fresh and Path(f"/proc/{pid}").exists()
+
+
+def resume_chromium(py: Path, root: Path) -> bool:
+    """Fermer NoctysAI arrête aussi ce téléchargement : il reprend à l'ouverture suivante."""
+    lock = Path(root) / "logs" / "chromium.lock"
+    if not lock.exists() or chromium_ready() or chromium_downloading(root):
+        return False
+    lock.unlink(missing_ok=True)
+    return start_chromium_background(py, root)
 
 
 def start_chromium_background(py: Path, root: Path) -> bool:
-    """Lance outils/chromium_fond.py, détaché : survit à la fin de l'installation."""
+    """Lance outils/chromium_fond.py à part : il continue après la fin de l'installation, et s'arrête quand on ferme NoctysAI."""
     script = Path(root) / "outils" / "chromium_fond.py"
     if not script.exists():
         return False
     pyw = Path(py).with_name("pythonw.exe")
     exe = str(pyw if pyw.exists() else py)
-    flags = (0x00000008 | 0x00000200 | NO_WINDOW) if os.name == "nt" else 0   # DETACHED | NEW_PROCESS_GROUP
+    flags = (0x00000200 | NO_WINDOW) if os.name == "nt" else 0   # NEW_PROCESS_GROUP | NO_WINDOW
     try:
         subprocess.Popen([exe, str(script)], cwd=str(root), creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=(os.name != "nt"))

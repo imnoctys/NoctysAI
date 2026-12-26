@@ -59,26 +59,37 @@ const actionCards = {};
 function renderUserAction(action) {
   if (actionCards[action.id]) return;
   if (typeof clearEmptyState === "function") clearEmptyState();
+  // Une simple autorisation (regarder l'écran, envoyer un e-mail, agir sur un service branché) ou une étape à faire toi-même (CAPTCHA, code reçu…)
+  const K = { screen: { titre: "L'IA veut regarder ton écran", autre: "Toujours autoriser", oui: "Autoriser", fait: "Autorisé" },
+    envoi: { titre: "Envoyer cet e-mail ?", non: "Ne pas envoyer", oui: "Envoyer", fait: "Validé" },
+    service: { titre: "Laisser l'IA agir sur ce service ?", autre: "Autoriser jusqu'à la fermeture", oui: "Autoriser", fait: "Autorisé" } }[action.kind];
+  const k = K || { titre: "À toi de jouer", autre: "Ouvrir la VM", oui: "C'est fait, continue ✓", fait: "Fait" };
   const card = el("div", "action-card");
-  card.appendChild(el("div", "action-title", "✋ À toi de jouer"));
+  card.appendChild(el("div", "action-title", action.title || k.titre));
   card.appendChild(el("div", "action-msg", action.message));
   const answer = el("textarea", "action-answer");
   answer.rows = 2;
   answer.placeholder = "Réponse pour l'IA (facultatif) : un code reçu, une précision…";
-  card.appendChild(answer);
+  if (!K) card.appendChild(answer);
   const row = el("div", "action-row");
-  const vm = el("button", "btn-secondary btn-sm", "Ouvrir la VM");
-  vm.addEventListener("click", () => document.querySelector('.rail-btn[data-tab="vm"]').click());
-  const done = el("button", "btn-sm", "C'est fait, continue ✓");
-  const refuse = el("button", "btn-danger-ghost btn-sm", "Refuser");
+  const vm = el("button", "btn-secondary btn-sm", k.autre || "");
+  vm.hidden = !k.autre;
+  vm.addEventListener("click", async () => {
+    if (!K) return document.querySelector('.rail-btn[data-tab="vm"]').click();
+    if (action.kind === "service") answer.value = "toujours";
+    else await fetch("/companion/settings", { method: "POST", headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: JSON.stringify({ key: "actions.screen", value: "libre" }) });
+    reply(false);
+  });
+  const done = el("button", "btn-sm", k.oui);
+  const refuse = el("button", "btn-danger-ghost btn-sm", k.non || "Refuser");
   async function reply(cancelled) {
     done.disabled = refuse.disabled = true;
     const r = await (await fetch(`/user-actions/${action.id}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Agent-UI": "1" },
       body: JSON.stringify({ text: answer.value, cancelled }),
     })).json();
     toast(r.result, r.ok ? "success" : "");
-    markActionDone(action.id, cancelled ? "Refusé" : "Fait");
+    markActionDone(action.id, cancelled ? "Refusé" : k.fait);
   }
   done.addEventListener("click", () => reply(false));
   refuse.addEventListener("click", () => reply(true));
@@ -86,7 +97,7 @@ function renderUserAction(action) {
   row.append(vm, el("span", "spacer"), refuse, done);
   card.appendChild(row);
   chat.appendChild(card);
-  chat.scrollTop = chat.scrollHeight;
+  toBottom(true);
   actionCards[action.id] = card;
   if (typeof notify === "function") notify("L'IA a besoin de toi", action.message.slice(0, 140));
 }

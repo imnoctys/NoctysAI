@@ -40,8 +40,8 @@
     const rec = all.find(r => r.name.toLowerCase() === n) || all.find(r => r.name.toLowerCase().includes(n) || n.includes(r.name.toLowerCase()));
     if (rec) { window.VRM.play(await clipFor(rec), loop); return true; }
     // pas d'animation importée : un geste de la chambre qui ressemble
-    const G = (window.VRM.GESTES || []).find(([id, l]) => n.includes(id.replace(/_/g, " ")) || n.includes(l.toLowerCase().replace(/[ !]+$/, ""))) || ([[/ri[rst]|rigol|mdr/, "rire"], [/clap|applau|bravo/, "applaudir"], [/c[œo]e?ur|love|aime/, "coeur"], [/victo|gagn|peace/, "victoire"], [/tourn|pirouet/, "tourner"], [/surpr|choqu/, "surprise"], [/timid|g[êe]n/, "timide"], [/courage|allez|force/, "courage"], [/r[ée]v[ée]r|incline/, "reverence"], [/point|montre/, "pointer"], [/b[âa]ill|fatig/, "bailler"], [/salu|coucou|bonjour|wave/, "saluer"]].find(([rx]) => rx.test(n)) || [])[1];
-    const gid = Array.isArray(G) ? G[0] : G; if (gid && window.Avatar && window.Avatar.gesture) { window.Avatar.gesture(gid, loop ? 12000 : 4500); return true; }
+    const gid = window.VRM.geste(n);
+    if (gid && window.Avatar && window.Avatar.gesture) { window.Avatar.gesture(gid, loop ? 12000 : 4500); return true; }
     const map = [[/salu|coucou|bonjour/, "saluer"], [/assi|chaise/, "lire"], [/dor|sieste/, "dormir"], [/r[ée]fl[ée]ch/, "reflechir"], [/[ée]tir/, "s_etirer"]];
     const g = map.find(([rx]) => rx.test(n)); if (g && window.Room) window.Room.do(g[1]);
     return false;

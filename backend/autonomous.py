@@ -18,13 +18,12 @@ import time
 from collections import deque
 from pathlib import Path
 
-from agent import REMOTE, clip
+from agent import REMOTE, frame_result, tool_failed
 
 PROGRESS_RE = re.compile(r"<progress>(.*?)</progress>", re.DOTALL)
 DONE_RE = re.compile(r"<task_done>(.*?)</task_done>", re.DOTALL)
 PLAN_RE = re.compile(r"<plan>(.*?)</plan>", re.DOTALL)
 LEARNED_RE = re.compile(r"<learned(?:\s+topic=\"([^\"]*)\")?>(.*?)</learned>", re.DOTALL)
-ERROR_START = ("erreur", "error", "refusé", "traceback", "échec", "impossible")
 STALL_STEPS = 20               # étapes sans avancée (plan, progression) avant de forcer un bilan
 
 VERIFY_PROMPT = """Avant de conclure, VÉRIFIE vraiment (une seule fois) :
@@ -78,14 +77,12 @@ Ne mets jamais de texte libre en dehors de ces balises (<plan>, <progress>, <too
 Si l'objectif n'est pas encore atteint, continue toujours avec un <tool_call> ou un <progress>, jamais un texte nu.
 """ + PLAN_HELP
 
-def tools_reference(agent) -> str:
-    """Liste complète des outils (la même qu'en chat) + règles personnelles + date du jour."""
-    from agent import SYSTEM_PROMPT
-    start = SYSTEM_PROMPT.find("Outils disponibles")
-    end = SYSTEM_PROMPT.find("AUTO-GESTION")
-    ref = SYSTEM_PROMPT[start:end] if start != -1 and end != -1 else ""
+def tools_reference(agent, goal: str = "") -> str:
+    """Outils de tous les jours, notices des familles dont l'objectif parle, règles personnelles, date du jour."""
+    from tool_docs import BASE, INDEX, examples_for, tools_text
+    ref = BASE[BASE.index("UTILISER UN OUTIL"):]
     rules = agent.rules.prompt_section() if getattr(agent, "rules", None) else ""
-    return (f"\n\nRÉFÉRENCE DES OUTILS :\n{ref}{rules}\n\nDate : {time.strftime('%d/%m/%Y %H:%M')}.")
+    return f"\n\nRÉFÉRENCE DES OUTILS\n{ref}{INDEX}{tools_text(goal)}{examples_for(goal)}{rules}\n\nDate : {time.strftime('%d/%m/%Y %H:%M')}."
 
 
 INFINITE_ADDENDUM = """
@@ -329,7 +326,7 @@ class AutonomousRunner:
         if notebook:
             content += ("\n\n--- CARNET DE BORD (ton travail jusqu'ici, reprends à partir de là) ---\n"
                         + notebook)
-        return {"role": "user", "content": content}
+        return {"role": "user", "content": content, "_pin": True}
 
     # ---------- Lancement / reprise ----------
 
@@ -373,7 +370,7 @@ class AutonomousRunner:
             await self._broadcast({"type": "task_event", "task_id": task_id, "event": event_type, "payload": payload})
 
         prompt = system_prompt or (AUTONOMOUS_SYSTEM_PROMPT + (INFINITE_ADDENDUM if infinite else ""))
-        prompt += tools_reference(self.agent)
+        prompt += tools_reference(self.agent, goal)
 
         async def runner():
             REMOTE.set(state.get("remote") or "")
@@ -415,9 +412,9 @@ class AutonomousRunner:
                         last_advance = state["steps"]
 
                     ctx_chars = sum(len(m["content"]) for m in messages)
-                    # Plafond dur (~26k tokens) : on résume quoi qu'il arrive, pour ne jamais dépasser num_ctx
-                    if ((since_compact >= MIN_MESSAGES_BETWEEN_COMPACTIONS and ctx_chars > COMPACT_AFTER_CHARS)
-                            or ctx_chars > COMPACT_AFTER_CHARS * 1.5):
+                    # On résume avant de remplir la mémoire de travail du modèle : au-delà, le moteur retirerait lui-même le début
+                    room = min(COMPACT_AFTER_CHARS, int(int(self.agent.llm._options(None, self.agent.llm.resolve_model()).get("num_ctx") or 8192) * 2.4))
+                    if (since_compact >= MIN_MESSAGES_BETWEEN_COMPACTIONS and ctx_chars > room) or ctx_chars > room * 1.3:
                         messages = await self._compact(task_id, goal, messages, on_event, entry)
                         since_compact = 0
 
@@ -490,15 +487,18 @@ class AutonomousRunner:
                     tool, args = tool_call
                     signature = json.dumps([tool, args], sort_keys=True, ensure_ascii=False, default=str)
                     recent_calls.append(signature)
-                    await on_event("tool_start", {"tool": tool, "args": args})
+                    from agent import tool_say
+                    await on_event("tool_start", {"tool": tool, "args": args, "say": tool_say(tool, args)})
                     change_before = self.agent.last_change_id()
+                    t0 = time.time()
                     result = await self.agent.dispatch_tool(tool, args, on_event)
-                    await on_event("tool_result", {"tool": tool, "result": str(result)[:2000]})
+                    ok = not tool_failed(result, tool)
+                    await on_event("tool_result", {"tool": tool, "result": str(result)[:2000], "ok": ok})
                     await self.agent.emit_file_diff(change_before, on_event)
-                    feedback = f"Résultat de {tool} :\n{clip(result)}"
+                    feedback = frame_result(tool, args, result, ok, time.time() - t0)
                     if hint:
                         feedback += "\n\n" + hint
-                    error_streak = error_streak + 1 if str(result).strip().lower().startswith(ERROR_START) else 0
+                    error_streak = 0 if ok else error_streak + 1
                     if error_streak >= 3:
                         error_streak = 0
                         feedback += ("\n\nATTENTION : trois erreurs de suite. Lis attentivement le message d'erreur, "

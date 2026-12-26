@@ -116,9 +116,8 @@ class Mood:
     def prompt(self) -> str:
         d = self.get()
         close = "très proche de l'utilisateur" if d["bond"] > 0.7 else "proche de l'utilisateur" if d["bond"] > 0.45 else "en train d'apprendre à le connaître"
-        return (f"\nTON HUMEUR DU MOMENT : {d['label']} (énergie {'basse' if d['energy'] < 0.35 else 'bonne' if d['energy'] > 0.65 else 'moyenne'}), "
-                f"{close}. Laisse-la colorer légèrement ton ton, sans en parler sauf si on te le demande ; ne laisse jamais ton humeur "
-                "nuire à la qualité de l'aide.\n")
+        energy = "basse" if d["energy"] < 0.35 else "bonne" if d["energy"] > 0.65 else "moyenne"
+        return f"Ton humeur : {d['label']}, énergie {energy}, {close}. Elle colore à peine ton ton, jamais le contenu de ta réponse ; n'en parle pas si on ne te le demande pas."
 
 
 # =============================================================================== personnages

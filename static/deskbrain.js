@@ -12,17 +12,23 @@
   }
   const covered = (s, x, W) => !s.sol && W.fenetres.some(w => w[0] !== s.win && !w[7] && w[5] < s.z && x >= w[1] && x <= w[3] && w[2] <= s.y - 5 && s.y - 5 <= w[4]);
   function below(S, x, y, W, hide) { return S.filter(s => x >= s.x0 && x <= s.x1 && s.y >= y - 6 && !(hide && covered(s, x, W))).sort((a, b) => a.y - b.y)[0] || null; }
+  // Sa fenêtre a changé (de a à b) : déplacée, il la suit ; élargie ou rétrécie d'un côté, il reste où il est ; rangée à côté, il garde sa place en proportion. Jamais dans le vide.
+  const suit = (x, a, b) => { const g = b.x0 - a.x0, d = b.x1 - a.x1; if (Math.abs(g - d) < 3) x += g; else if (Math.abs(g) > 2 && Math.abs(d) > 2) x = b.x0 + (x - a.x0) * (b.x1 - b.x0) / Math.max(1, a.x1 - a.x0); return Math.max(b.x0 + 10, Math.min(b.x1 - 10, x)); };
   function Brain(x, y) {
     const me = { x, y, vy: 0, state: "idle", target: null, on: null, timer: 2, jump: null, dir: 1, v: 0, dort: false };
     me.step = (dt, W, st) => {
       const o = (k, d) => st[k] === undefined ? d : st[k], S = surfaces(W, o("move.sit_windows", true)), hide = o("move.hide_covered", true);
       const out = () => ({ x: me.x, y: me.y, state: me.state, dir: me.dir, perche: !!me.on && !me.on.sol });
       if (me.jump) { const j = me.jump; j.t += dt / 0.9; if (j.t >= 1) { me.x = j.x1; me.y = j.to.y; me.on = j.to; me.jump = null; me.state = "idle"; } else { const h = Math.max(60, Math.abs(j.x1 - j.x0) * 0.35) + Math.max(0, j.y0 - j.to.y); me.x = j.x0 + (j.x1 - j.x0) * j.t; me.y = j.y0 + (j.to.y - j.y0) * j.t - h * 4 * j.t * (1 - j.t); me.state = "saut"; return out(); } }
-      if (me.on && !me.on.sol) { const c = S.find(s => s.win === me.on.win); if (!c || (hide && covered(c, me.x, W))) me.on = null; else if (o("move.follow_window", true)) { me.x += c.x0 - me.on.x0; me.y = c.y; me.on = c; } }
+      if (me.on && !me.on.sol) {
+        const c = S.find(s => s.win === me.on.win), bouge = c && o("move.follow_window", true) && (c.x0 !== me.on.x0 || c.x1 !== me.on.x1), nx = bouge ? suit(me.x, me.on, c) : me.x;
+        if (!c || (hide && covered(c, nx, W))) me.on = null;
+        else if (o("move.follow_window", true)) { if (bouge && me.target != null) me.target = suit(me.target, me.on, c); me.x = nx; me.y = c.y; me.on = c; }
+      }
       if (me.on && me.on.sol) me.on = S.find(s => s.sol && s.y === me.on.y && s.x0 === me.on.x0 && s.x1 === me.on.x1) || null;      // écran débranché, barre des tâches déplacée
       const fl = below(S, me.x, me.y, W, hide);
       if (!me.on || Math.abs(me.y - me.on.y) > 2) {
-        if (fl && me.y < fl.y - 1 && o("move.gravity", true)) { me.vy = Math.min(1800, me.vy + 2600 * dt); me.y = Math.min(fl.y, me.y + me.vy * dt); me.state = "chute"; if (me.y >= fl.y) { me.on = fl; me.vy = 0; me.state = "atterrit"; } return out(); }
+        if (fl && me.y < fl.y - 1 && o("move.gravity", true)) { me.vy = Math.min(1800, me.vy + 2600 * dt); me.y = Math.min(fl.y, me.y + me.vy * dt); me.state = "chute"; if (me.y >= fl.y) { me.on = fl; me.vy = 0; me.state = "atterrit"; me.timer = Math.max(me.timer, rnd(3, 6)); } return out(); }      // il souffle un peu avant de repartir
         me.on = fl || S.slice().sort((a, b) => Math.abs((a.x0 + a.x1) / 2 - me.x) - Math.abs((b.x0 + b.x1) / 2 - me.x))[0] || null; if (me.on) { me.y = me.on.y; me.x = Math.max(me.on.x0 + 30, Math.min(me.on.x1 - 30, me.x)); }
       }
       if (me.dort && me.on) { me.state = "dort"; me.target = null; me.v = 0; return out(); } if (me.state === "dort") { me.state = "idle"; me.timer = 5; }      // tu es absent : il dort là où il est

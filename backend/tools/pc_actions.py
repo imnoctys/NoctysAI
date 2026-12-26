@@ -22,6 +22,8 @@ import uuid
 import webbrowser
 from pathlib import Path
 
+from tool_docs import plain
+
 SENSITIVE = re.compile(r"bitwarden|1password|keepass|dashlane|lastpass|proton pass|enpass|mot de passe|password|"
                        r"banque|bank|boursorama|bnp|soci[ée]t[ée] g[ée]n[ée]rale|cr[ée]dit (agricole|mutuel)|caisse d.[ée]pargne|lcl|"
                        r"la banque postale|revolut|n26|paypal|lydia|stripe|paiement|checkout|payment|carte bancaire", re.I)
@@ -31,8 +33,11 @@ BROWSERS = re.compile(r"chrome|msedge|edge|firefox|brave|opera|vivaldi|arc", re.
 # nom : (famille, description, paramètres, annulable)
 ACTIONS = {
     "media_play_pause": ("media", "Lecture / pause", [], False),
+    "media_pause": ("media", "Mettre en pause", [], False),
+    "media_play": ("media", "Reprendre la lecture", [], False),
     "media_next": ("media", "Morceau suivant", [], False),
     "media_prev": ("media", "Morceau précédent", [], False),
+    "volume_set": ("media", "Régler le volume", ["value"], True),
     "volume_up": ("media", "Monter le volume", ["steps"], True),
     "volume_down": ("media", "Baisser le volume", ["steps"], True),
     "volume_mute": ("media", "Couper / remettre le son", [], True),
@@ -49,15 +54,46 @@ ACTIONS = {
     "tab_reopen": ("browser", "Rouvrir le dernier onglet fermé", ["target"], False),
     "tab_new": ("browser", "Nouvel onglet", ["target"], False),
     "open_url": ("browser", "Ouvrir un lien dans ton navigateur", ["url"], False),
-    "app_open": ("apps", "Ouvrir une application de ta liste", ["target"], False),
+    "app_open": ("apps", "Ouvrir une application", ["target"], False),
     "app_close": ("apps", "Fermer une application", ["target"], False),
     "folder_open": ("files", "Ouvrir un dossier", ["path"], False),
     "downloads_tidy": ("files", "Ranger le dossier Téléchargements par type", [], True),
     "lock_pc": ("system", "Verrouiller le PC", [], False),
     "screenshot": ("system", "Capture d'écran", [], False),
+    "power_timer": ("system", "Minuteur d'arrêt", ["what", "minutes"], False),
+    "scene": ("scenes", "Lancer une scène", ["target"], False),
 }
 FAMILIES = {"media": "Musique et volume", "windows": "Fenêtres", "browser": "Onglets du navigateur", "apps": "Applications",
-            "files": "Dossiers et fichiers", "system": "Système"}
+            "files": "Dossiers et fichiers", "system": "Système", "scenes": "Scènes"}
+# Dossiers de l'utilisateur, tels qu'il les appelle → leur nom dans le registre de Windows (OneDrive a pu les déplacer)
+FOLDERS = {"telechargements": ("{374DE290-123F-4565-9164-39C4925E467B}", "Downloads"), "downloads": ("{374DE290-123F-4565-9164-39C4925E467B}", "Downloads"),
+           "documents": ("Personal", "Documents"), "mes documents": ("Personal", "Documents"), "images": ("My Pictures", "Pictures"), "photos": ("My Pictures", "Pictures"),
+           "videos": ("My Video", "Videos"), "musique": ("My Music", "Music"), "bureau": ("Desktop", "Desktop"), "desktop": ("Desktop", "Desktop")}
+APP_WORDS = {"calculette": "calculatrice", "calculator": "calculatrice", "notepad": "bloc-notes", "bloc note": "bloc-notes", "bloc notes": "bloc-notes", "explorateur": "explorateur de fichiers",
+             "vscode": "visual studio code", "vs code": "visual studio code", "google chrome": "chrome", "reglages windows": "parametres", "gestionnaire de taches": "gestionnaire des taches"}
+
+
+def known_folder(name: str) -> Path | None:
+    f = FOLDERS.get(re.sub(r"^(le |la |les |mon |ma |mes |dossier )+", "", plain(name).strip()))
+    if not f:
+        return None
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                return Path(os.path.expandvars(winreg.QueryValueEx(k, f[0])[0]))
+        except OSError:
+            pass
+    return Path.home() / f[1]
+
+
+def percent(v) -> int:
+    """« 30 », « 30 % », 0.3 → 30."""
+    m = re.search(r"\d+(?:[.,]\d+)?", str(v if v is not None else ""))
+    if not m:
+        raise ValueError("Donne un volume entre 0 et 100.")
+    n = float(m[0].replace(",", "."))
+    return max(0, min(100, round(n * 100 if isinstance(v, float) and 0 < n < 1 else n)))
 
 VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "tab": 0x09, "w": 0x57, "t": 0x54, "d": 0x44,
       "play": 0xB3, "next": 0xB0, "prev": 0xB1, "mute": 0xAD, "vdown": 0xAE, "vup": 0xAF}
@@ -234,6 +270,9 @@ class PCActions:
         self.notify = notify or (lambda e: None)
         self.backend = backend or default_backend()
         self.browser_open = browser_open or webbrowser.open
+        self.pc = None            # PCRemote (tools/pc_remote.py) : volume exact, son en cours, menu Démarrer ; branché par main.py
+        self.timer = None         # minuteur d'arrêt et scènes (tools/scenes.py), branchés par main.py
+        self.run_scene = None
         self.stopped = False
         self.pending = {}
         self.undo_stack = []
@@ -260,6 +299,32 @@ class PCActions:
         self.dir.mkdir(parents=True, exist_ok=True)
         self._apps_file().write_text(json.dumps(clean, ensure_ascii=False, indent=1), encoding="utf-8")
         return clean
+
+    def find_app(self, name: str) -> dict:
+        """L'application demandée : d'abord dans ta liste, sinon dans le menu Démarrer. « ouvre la calculette » → Calculatrice."""
+        import difflib
+        w = re.sub(r"^(l'|le |la |les |mon |ma |l.application |application )+", "", plain(name).strip())
+        w = APP_WORDS.get(w, w)
+        mine = [{"name": a["name"], "open": lambda a=a: self.backend.open_app(a["path"])} for a in self.apps()]
+        menu = []
+        try:
+            menu = [{"name": a["name"], "open": lambda a=a: self.pc.open_app(a["id"])} for a in (self.pc.apps() if self.pc else [])]
+        except Exception:      # menu Démarrer illisible : il reste la liste de l'utilisateur
+            pass
+        if not w:
+            raise ValueError("Quelle application ?")
+        for items in (mine, menu):
+            names = [(plain(a["name"]), a) for a in items]
+            hit = next((a for n, a in names if n == w), None) or next((a for n, a in sorted(names, key=lambda x: len(x[0])) if n.startswith(w)), None) \
+                or next((a for n, a in sorted(names, key=lambda x: len(x[0])) if re.search(rf"\b{re.escape(w)}\b", n)), None) \
+                or next((a for n, a in sorted(names, key=lambda x: -len(x[0])) if len(n) > 3 and re.search(rf"\b{re.escape(n)}\b", w)), None)
+            if not hit:
+                close = difflib.get_close_matches(w, [n for n, _ in names], n=1, cutoff=0.78)
+                hit = next((a for n, a in names if close and n == close[0]), None)
+            if hit:
+                return hit
+        near = difflib.get_close_matches(w, [plain(a["name"]) for a in menu + mine], n=4, cutoff=0.4)
+        raise ValueError(f"Je ne trouve pas « {name} » dans le menu Démarrer." + (" Le plus proche : " + ", ".join(a["name"] for a in menu + mine if plain(a["name"]) in near)[:200] + "." if near else ""))
 
     # ---------------------------------------------------------------- outils
     def catalog(self) -> dict:
@@ -353,6 +418,40 @@ class PCActions:
                 return {"ok": False, "error": "Lien invalide (http ou https seulement)."}
             if SENSITIVE.search(u):
                 level = "demande"
+        # Ce qui ne peut pas marcher échoue tout de suite, pas après ta confirmation
+        try:
+            if action == "app_open":
+                args["_app"] = self.find_app(args.get("target") or args.get("name") or args.get("app") or "")
+                if SENSITIVE.search(args["_app"]["name"]):
+                    level = "demande"
+                label = f"Ouvrir {args['_app']['name']}"
+            elif action == "volume_set":
+                args["value"] = percent(next((args[k] for k in ("value", "level", "volume", "percent", "steps") if args.get(k) is not None), None))
+                label = f"Volume à {args['value']} %"
+            elif action == "folder_open":
+                p = known_folder(str(args.get("path") or args.get("target") or "")) or Path(os.path.expandvars(os.path.expanduser(str(args.get("path") or args.get("target") or "")))).resolve()
+                if not p.is_dir():
+                    raise ValueError(f"Le dossier « {args.get('path') or args.get('target')} » n'existe pas.")
+                args["path"] = str(p)
+                label = f"Ouvrir le dossier {p.name}"
+            elif action == "power_timer":
+                what = {"eteins": "eteindre", "arret": "eteindre", "arreter": "eteindre", "shutdown": "eteindre", "sleep": "veille", "restart": "redemarrer", "redemarrage": "redemarrer",
+                        "cancel": "annuler", "stop": "annuler"}.get(plain(str(args.get("what") or "eteindre")), plain(str(args.get("what") or "eteindre")))
+                if what not in ("eteindre", "veille", "redemarrer", "annuler"):
+                    raise ValueError("what doit valoir eteindre, veille, redemarrer ou annuler.")
+                mins = max(1, min(720, int(float(args.get("minutes") or args.get("value") or 1))))
+                args.update(what=what, minutes=mins)
+                label = {"eteindre": "Éteindre ce PC", "veille": "Mettre ce PC en veille", "redemarrer": "Redémarrer ce PC", "annuler": "Annuler le minuteur d'arrêt"}[what] + ("" if what == "annuler" else f" dans {mins} min")
+                level = "libre" if what == "annuler" else level
+            elif action == "scene":
+                if not self.run_scene:
+                    raise ValueError("Scènes indisponibles.")
+                args["_scene"] = self.run_scene.find(str(args.get("target") or args.get("name") or ""))
+                if not args["_scene"]:
+                    raise ValueError("Scène inconnue. Scènes : " + ", ".join(x["name"] for x in self.run_scene.list()) + ".")
+                label = f"Lancer la scène {args['_scene']['name']}"
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
         if action == "windows_side_by_side":
             t2 = self.find(args.get("target2", ""))
             if not t2 or t2["id"] == (target or {}).get("id"):
@@ -438,6 +537,23 @@ class PCActions:
         try:
             if a == "media_play_pause":
                 b.keys("play")
+            elif a in ("media_pause", "media_play"):      # la touche « lecture/pause » bascule : on ne l'envoie que si elle va dans le bon sens
+                on = self._sounding()
+                if on is None or on == (a == "media_pause"):
+                    b.keys("play")
+                else:
+                    req["label"] = "Rien ne jouait" if a == "media_pause" else "Ça joue déjà"
+            elif a == "volume_set":
+                n, was = args["value"], None
+                try:
+                    was = round(self.pc.volume()["level"] * 100)
+                    self.pc.volume(level=n / 100, mute=False if n else None)
+                except Exception:      # volume exact indisponible : on descend à zéro puis on remonte, 2 % par appui
+                    for _ in range(50):
+                        b.keys("vdown")
+                    for _ in range(round(n / 2)):
+                        b.keys("vup")
+                undo = ("volume_set", {"value": was}) if was is not None else None
             elif a == "media_next":
                 b.keys("next")
             elif a == "media_prev":
@@ -477,18 +593,11 @@ class PCActions:
             elif a == "open_url":
                 self.browser_open(args["url"])
             elif a == "app_open":
-                app = next((x for x in self.apps() if x["name"].lower() == str(args.get("target", "")).lower()), None) \
-                    or next((x for x in self.apps() if str(args.get("target", "")).lower() in x["name"].lower()), None)
-                if not app:
-                    raise ValueError("Cette application n'est pas dans ta liste (page Compagnon → Actions → Applications).")
-                b.open_app(app["path"])
+                args["_app"]["open"]()
             elif a == "app_close":
                 b.close(tid)
             elif a == "folder_open":
-                p = Path(os.path.expandvars(os.path.expanduser(str(args.get("path", ""))))).resolve()
-                if not p.is_dir():
-                    raise ValueError("Ce dossier n'existe pas.")
-                b.open_path(str(p))
+                b.open_path(args["path"])
             elif a == "downloads_tidy":
                 moved = self._tidy(Path(args.get("path") or Path.home() / "Downloads"))
                 undo = ("_untidy", {"moved": moved})
@@ -497,6 +606,14 @@ class PCActions:
             elif a == "screenshot":
                 dest = self.dir / "captures" / time.strftime("capture-%Y%m%d-%H%M%S.png")
                 req["file"] = b.screenshot(dest)
+            elif a == "power_timer":
+                if args["what"] == "annuler":
+                    if not self.timer.cancel():
+                        req["label"] = "Aucun minuteur en cours"
+                else:
+                    self.timer.set(args["what"], args["minutes"], "l'IA" if req.get("source") == "ia" else "")
+            elif a == "scene":
+                threading.Thread(target=self.run_scene.go, args=(args["_scene"], req.get("source", "")), daemon=True).start()
             res = {"ok": True, "status": "faite", "id": req["id"], "message": f"Fait : {req['label']}" + (f" « {req['target']['title'][:50]} »" if req.get("target") else "") + ".",
                    "undo": bool(undo)}
             if undo:
@@ -509,6 +626,12 @@ class PCActions:
             self._audit(req, False, str(e))
             self.notify({"kind": "pc_failed", "id": req["id"], "message": str(e)})
             return {"ok": False, "id": req["id"], "error": str(e)}
+
+    def _sounding(self):
+        try:
+            return bool(self.pc.sounding())
+        except Exception:      # pas de sortie son : on ne sait pas
+            return None
 
     def _tidy(self, folder: Path) -> list:
         if not folder.is_dir():
@@ -548,6 +671,8 @@ class PCActions:
             elif name == "tab_reopen":
                 b.focus(args["_id"])
                 b.keys("ctrl", "shift", "t")
+            elif name == "volume_set":
+                self.pc.volume(level=args["value"] / 100)
             elif name == "volume_mute":
                 b.keys("mute")
             elif name == "show_desktop":

@@ -72,8 +72,8 @@ static void Tray(HWND w, bool on) {
 }
 static void Front(HWND w) { ShowWindow(w, IsIconic(w) ? SW_RESTORE : g_max ? SW_SHOWMAXIMIZED : SW_SHOW); g_max = false; SetForegroundWindow(w); }
 static void Bye(HWND w) {      // ferme tout : modèle, serveur, Ollama, Docker, personnage du bureau
-    if (g_bye) return; g_bye = true; SaveWindow(w); ShowWindow(w, SW_HIDE); Tray(w, false); J d = Prefs()["fermer_docker"]; bool docker = d.t == J::Nul || d.n != 0;
-    HANDLE h = PostAsync("/system/shutdown", string("{\"close_window\": false, \"stop_ollama\": true, \"stop_docker\": ") + (docker ? "true" : "false") + "}"); if (h) { WaitForSingleObject(h, 5000); CloseHandle(h); } DestroyWindow(w);
+    if (g_bye) return; g_bye = true; SaveWindow(w); SetWindowTextW(w, L"NoctysAI (fermeture)"); ShowWindow(w, SW_HIDE); Tray(w, false); J d = Prefs()["fermer_docker"]; bool docker = d.t == J::Nul || d.n != 0;
+    HANDLE h = PostAsync("/system/shutdown", string("{\"fenetre\": true, \"close_window\": false, \"stop_ollama\": true, \"stop_docker\": ") + (docker ? "true" : "false") + "}"); if (h) { WaitForSingleObject(h, 5000); CloseHandle(h); } DestroyWindow(w);
 }
 static LRESULT CALLBACK AppProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     Pane *p = (Pane *)GetWindowLongPtrW(w, GWLP_USERDATA); if (m == WM_NCCREATE) { p = (Pane *)((CREATESTRUCTW *)b)->lpCreateParams; p->w = w; SetWindowLongPtrW(w, GWLP_USERDATA, (LONG_PTR)p); } if (!p) return DefWindowProcW(w, m, a, b);
@@ -127,7 +127,8 @@ static string Esc(const wstring &s) { string o; for (unsigned char c : U(s)) { i
 static string World() {      // écrans, fenêtres visibles et programme au premier plan : la page décide où il marche et s'assoit
     static string o; o = "{\"t\":\"monde\",\"ecrans\":["; EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM) -> BOOL { MONITORINFO i = {sizeof i}; GetMonitorInfoW(m, &i); char b[200]; snprintf(b, 200, "%s[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%d]", o.back() == '[' ? "" : ",", i.rcMonitor.left, i.rcMonitor.top, i.rcMonitor.right, i.rcMonitor.bottom, i.rcWork.left, i.rcWork.top, i.rcWork.right, i.rcWork.bottom, (int)(i.dwFlags & 1)); o += b; return TRUE; }, 0);
     o += "],\"fenetres\":["; static int z; z = 0; EnumWindows([](HWND h, LPARAM) -> BOOL {
-        z++; if (h == K.w || !IsWindowVisible(h) || !GetWindowTextLengthW(h) || z > 400) return TRUE; DWORD ck = 0; DwmGetWindowAttribute(h, 14, &ck, sizeof ck); if (ck || (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT)) return TRUE; RECT r; if (FAILED(DwmGetWindowAttribute(h, 9, &r, sizeof r))) GetWindowRect(h, &r);
+        wchar_t n[40] = L""; z++; if (h == K.w || !IsWindowVisible(h) || !GetWindowTextW(h, n, 40) || z > 400 || !wcscmp(n, L"NoctysAI \u2014 Compagnon")) return TRUE;      // le dernier : la fenêtre invisible que WebView2 crée pour lui, il s'y asseyait dans le vide
+        DWORD ck = 0; DwmGetWindowAttribute(h, 14, &ck, sizeof ck); if (ck || (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT)) return TRUE; RECT r; if (FAILED(DwmGetWindowAttribute(h, 9, &r, sizeof r))) GetWindowRect(h, &r);
         char b[200]; snprintf(b, 200, "%s[%lld,%ld,%ld,%ld,%ld,%d,%d,%d]", o.back() == '[' ? "" : ",", (long long)(LONG_PTR)h, r.left, r.top, r.right, r.bottom, z, IsZoomed(h) ? 1 : 0, IsIconic(h) ? 1 : 0); o += b; return TRUE; }, 0);
     HWND f = GetForegroundWindow(); wchar_t t[200] = L"", c[64] = L""; GetWindowTextW(f, t, 200); GetClassNameW(f, c, 64); bool game = false; wstring cl = c;
     if (f && f != K.w && *t && cl != L"WorkerW" && cl != L"Progman" && cl != L"Shell_TrayWnd" && cl != L"NoctysApp") { RECT r; GetWindowRect(f, &r); MONITORINFO i = {sizeof i}; GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &i); game = r.left <= i.rcMonitor.left && r.top <= i.rcMonitor.top && r.right >= i.rcMonitor.right && r.bottom >= i.rcMonitor.bottom && !(GetWindowLongW(f, GWL_STYLE) & WS_CAPTION); }

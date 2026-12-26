@@ -235,6 +235,14 @@ class WinPC:
         out.sort(key=lambda s: (not s["main"], s["x"], s["y"]))
         return [{**s, "id": n} for n, s in enumerate(out)]
 
+    def front_screen(self) -> int:
+        """L'écran où se trouve la fenêtre active."""
+        r = self.w.RECT()
+        if not self.u.GetWindowRect(self.u.GetForegroundWindow(), ctypes.byref(r)):
+            return 0
+        x, y = (r.left + r.right) // 2, (r.top + r.bottom) // 2
+        return next((s["id"] for s in self.screens() if s["x"] <= x < s["x"] + s["w"] and s["y"] <= y < s["y"] + s["h"]), 0)
+
     def capture(self, mon: int, width: int, quality: int, last: int = 0) -> dict:
         """{same} si rien n'a bougé, {locked}, ou {jpeg, w, h, sig}. Curseur en fraction de l'écran dans tous les cas."""
         from PIL import Image, ImageChops, ImageDraw
@@ -412,8 +420,8 @@ class WinPC:
         return ""
 
     # ---------- volume (Core Audio : la vraie valeur, pas des appuis sur une touche) ----------
-    def _audio(self, fn):
-        """Appelle fn(volume, vt) avec l'interface de volume de la sortie son par défaut."""
+    def _audio(self, fn, iface="5CDF2C82-841E-4546-9722-0CF74078229A"):
+        """Appelle fn(objet, vt) avec une interface de la sortie son par défaut : le volume, ou le niveau joué (IAudioMeterInformation)."""
         ole = ctypes.WinDLL("ole32")
         ole.CoInitializeEx(None, 0)
 
@@ -432,7 +440,7 @@ class WinPC:
         try:
             if vt(enum, 4, D, D, P)(enum, 0, 1, ctypes.byref(dev)) != 0 or not dev:
                 raise RemoteError("Pas de sortie son sur ce PC.")
-            iid2 = guid("5CDF2C82-841E-4546-9722-0CF74078229A")
+            iid2 = guid(iface)
             if vt(dev, 3, P, D, P, P)(dev, ctypes.byref(iid2), 23, None, ctypes.byref(vol)) != 0 or not vol:
                 raise RemoteError("Volume inaccessible.")
             return fn(vol, vt)
@@ -452,6 +460,18 @@ class WinPC:
             vt(v, 15, ctypes.c_void_p)(v, ctypes.byref(m))
             return {"level": round(f.value, 3), "mute": bool(m.value)}
         return self._audio(run)
+
+    def sounding(self, secs: float = 0.4) -> bool:
+        """Est-ce que le PC joue du son en ce moment, quelle que soit l'application ?"""
+        def run(m, vt):
+            f, end = ctypes.c_float(), time.monotonic() + secs
+            while time.monotonic() < end:
+                vt(m, 3, ctypes.c_void_p)(m, ctypes.byref(f))
+                if f.value > 0.0005:
+                    return True
+                time.sleep(0.04)
+            return False
+        return self._audio(run, "C02216F6-8C67-4B5B-9D00-D008E73E0064")
 
     # ---------- presse-papiers ----------
     def _clip(self):
@@ -539,11 +559,10 @@ class WinPC:
     def sleep(self):
         ctypes.WinDLL("powrprof").SetSuspendState(0, 0, 0)
 
-    def power(self, what: str, delay: int = 60):
-        args = {"eteindre": ["/s", "/t", str(delay), "/c", "Demandé depuis ton téléphone (NoctysAI)."], "redemarrer": ["/r", "/t", str(delay), "/c", "Demandé depuis ton téléphone (NoctysAI)."],
-                "annuler": ["/a"]}[what]
-        r = subprocess.run(["shutdown", *args], capture_output=True, timeout=15, creationflags=NO_WINDOW)
-        if r.returncode and what != "annuler":
+    def power(self, what: str):
+        """Tout de suite et sans forcer (« /t 0 ») : un document pas enregistré retient Windows, rien n'est perdu."""
+        r = subprocess.run(["shutdown", {"eteindre": "/s", "redemarrer": "/r"}[what], "/t", "0"], capture_output=True, timeout=15, creationflags=NO_WINDOW)
+        if r.returncode:
             raise RemoteError("Windows a refusé : " + r.stderr.decode("cp850", "replace").strip()[:200])
 
 
@@ -556,7 +575,7 @@ class DryPC:
         self.log: list = []
         self.cur = [0.5, 0.5]
         self.lvl, self.mut, self.clip, self.sens, self.lock = 0.42, False, "Texte copié sur le PC", False, False
-        self.typed = ""
+        self.typed, self.play = "", True
 
     def locked(self):
         return self.lock
@@ -566,6 +585,9 @@ class DryPC:
 
     def screens(self):
         return [{"id": 0, "x": 0, "y": 0, "w": 2560, "h": 1440, "main": True}, {"id": 1, "x": 2560, "y": 0, "w": 1920, "h": 1080, "main": False}]
+
+    def front_screen(self):
+        return 0
 
     def capture(self, mon, width, quality, last=0):
         from PIL import Image, ImageDraw
@@ -616,6 +638,9 @@ class DryPC:
             self.mut = bool(mute)
         return {"level": round(self.lvl, 3), "mute": self.mut}
 
+    def sounding(self, secs=0.0):
+        return self.play
+
     def clip_get(self):
         return self.clip
 
@@ -650,8 +675,8 @@ class DryPC:
     def sleep(self):
         self.log.append(("veille",))
 
-    def power(self, what, delay=60):
-        self.log.append((what, delay))
+    def power(self, what):
+        self.log.append((what,))
 
 
 # =========================================================================== façade

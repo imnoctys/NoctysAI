@@ -236,15 +236,7 @@
         if (!WEB_TOOLS.has(tool)) {
           // Les autres outils apparaissent aussi dans les étapes (fichier écrit, code lancé…)
           const a = msg.payload?.args || {};
-          const LABEL = { write_file: "Écriture du fichier", read_file: "Lecture du fichier", edit_file: "Modification du fichier",
-            run_shell: "Commande", run_python: "Exécution de Python", run_code: "Exécution du code", list_files: "Liste des fichiers",
-            remember: "Mémorisation", recall: "Souvenirs", edit_own_code: "Modification de son propre code",
-            calculate: "Calcul exact", convert_units: "Conversion", currency: "Taux de change du jour", weather: "Météo",
-            world_time: "Heure", date_calc: "Calcul de dates", wikipedia: "Wikipédia", ask_user: "Question pour toi",
-            start_background_task: "Tâche de fond lancée", update_plan: "Plan mis à jour", vm_status: "État de la VM", vm_shell: "Commande dans la VM", vm_look: "Regard sur l'écran de la VM", vm_open_app: "Application ouverte dans la VM", vm_install: "Installation dans la VM", learn_lesson: "Leçon retenue", run_challenges: "Défis lancés", read_image: "Lecture de l'image", search_documents: "Recherche dans tes documents" };
-          const detail = a.expression || a.place || a.query || (tool === "convert_units" ? `${a.value} ${a.from_unit} → ${a.to_unit}` : "") ||
-            (tool === "currency" ? `${a.amount ?? 1} ${a.from_currency || ""} → ${a.to_currency || ""}` : "");
-          if (tool) addToolStep(`${LABEL[tool] || "Outil " + tool}${a.relative_path || a.path ? " : " + (a.relative_path || a.path) : a.language ? " (" + a.language + ")" : detail ? " : " + String(detail).slice(0, 90) : ""}`);
+          if (tool) addToolStep(msg.payload.say || `Outil ${tool}${a.relative_path || a.path ? " : " + (a.relative_path || a.path) : ""}`);
           return;
         }
         const a = msg.payload.args || {};

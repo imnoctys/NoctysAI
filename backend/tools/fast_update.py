@@ -132,6 +132,27 @@ class FastUpdater:
             self._log(traceback.format_exc())
             self._fail(f"erreur inattendue : {e}")
 
+    def rollback(self, backup: Path, restart) -> dict:
+        """Remet la version d'avant, puis redémarre. Une sauvegarde ne contient que les fichiers changés par SA mise à jour : on défait donc
+        les mises à jour une par une, de la plus récente à celle qui est demandée."""
+        if self.busy():
+            return {"error": "Une mise à jour est en cours."}
+        now, at = self.version(), backup.stat().st_mtime
+        chain = sorted((f for f in self.upd.glob("avant-*.zip") if f.stat().st_mtime >= at), key=lambda f: f.stat().st_mtime, reverse=True)
+        try:
+            for f in chain:      # toutes lisibles, avant de toucher à quoi que ce soit
+                with zipfile.ZipFile(f) as z:
+                    if z.testzip():
+                        return {"error": f"Sauvegarde abîmée ({f.name}) : rien n'a été changé."}
+            n = sum(restore(self.root, f) for f in chain)
+        except (OSError, zipfile.BadZipFile) as e:
+            return {"error": f"Retour en arrière impossible : {e}"}
+        self._log(f"retour en arrière demandé : {now} → {self.version()}, {n} fichier(s) remis depuis {', '.join(f.name for f in chain)}")
+        (self.upd / "derniere.json").write_text(json.dumps({"version": self.version(), "from": now, "date": time.time(), "written": n, "removed": 0, "mode": "retour"},
+                                                           ensure_ascii=False, indent=2), encoding="utf-8")
+        restart()
+        return {"result": f"NoctysAI {self.version()} est remise ({n} fichiers). Redémarrage…"}
+
     def _run_inner(self, zp: Path, restart):
         # 1. vérification
         self._step("verif")
@@ -281,7 +302,7 @@ class FastUpdater:
         self.state.update(pct=100, label="Redémarrage du serveur…")
         guard = self.root / "outils" / "maj_garde.py"
         if guard.exists():
-            flags = (0x00000008 | 0x00000200 | 0x08000000) if os.name == "nt" else 0
+            flags = (0x00000200 | 0x08000000) if os.name == "nt" else 0
             try:
                 subprocess.Popen([self.python, str(guard), "--version", new_v, "--backup", str(backup), "--pid", str(os.getpid())],
                                  cwd=str(self.root), creationflags=flags, close_fds=True,

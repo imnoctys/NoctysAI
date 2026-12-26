@@ -13,7 +13,7 @@
   const button = (text, fn, cls) => { const b = mk("button", "btn-sm" + (cls ? " " + cls : ""), text); b.type = "button"; b.onclick = async () => { b.disabled = true; try { await fn(b); } finally { b.disabled = false; } }; return b; };
   const lien = (text, url) => { const a = mk("a", "", text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; };
   const spaced = (c) => c.slice(0, 3) + "\u2009" + c.slice(3);
-  const DROITS = [["remote", "Télécommande", "Musique, volume, applications, fenêtres, veille et arrêt"], ["screen", "Voir l'écran", "En direct. Banque et mots de passe restent cachés"], ["input", "Souris et clavier", "Et le presse-papiers"], ["files", "Fichiers", "En envoyer au PC, récupérer ceux de l'IA"]];
+  const DROITS = [["remote", "Télécommande", "Musique, volume, applications, fenêtres, veille et arrêt"], ["screen", "Voir l'écran", "En direct, avec le son. Banque et mots de passe restent cachés"], ["input", "Souris et clavier", "Et le presse-papiers"], ["files", "Fichiers", "En envoyer au PC, récupérer ceux de l'IA"]];
 
   const inner = mk("div", "panel-inner dc-inner tl-inner"), zones = {};
   for (const z of ["tete", "alerte", "relier", "liste", "dehors", "sur"]) inner.append(zones[z] = mk("div", "tl-" + z));
@@ -30,12 +30,12 @@
       return [h, mk("p", "dc-intro", "Ton PC dans ta poche : discute avec ton IA, vois l'écran en direct, utilise la souris et le clavier, lance une application, change la musique, envoie des fichiers. Le téléphone et le PC se parlent directement sur ton Wi-Fi, chiffrés de bout en bout, sans passer par Internet. Rien à installer sur le téléphone.")];
     });
     zone("alerte", [s.error, s.stopped, s.enabled, s.firewall, s.power && s.power.at], () => [
-      s.power ? alerte(s.power.what === "eteindre" ? "Ce PC va s'éteindre" : "Ce PC va redémarrer", "Demandé depuis un téléphone, dans moins d'une minute.", button("Annuler", async () => { await api("power-cancel"); await load(); }, "primary")) : null,
+      s.power ? alerte({ eteindre: "Ce PC va s'éteindre", veille: "Ce PC va se mettre en veille" }[s.power.what] || "Ce PC va redémarrer", `À ${new Date(s.power.at * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` + (s.power.who ? `, demandé par ${s.power.who}.` : "."), button("Annuler", async () => { await api("power-cancel"); await load(); }, "primary")) : null,
       s.stopped ? alerte("Les actions sur le PC sont bloquées", "Le bouton d'arrêt a été utilisé, ici ou sur le téléphone. Le téléphone peut encore discuter, mais plus rien commander.", button("Réactiver", async () => { await api("resume"); await load(); }, "primary")) : null,
       s.enabled && s.error ? alerte("Le port du téléphone ne s'ouvre pas", s.error, button("Réessayer", async () => { await api("enable", { on: true }); await load(); }, "primary")) : null,
       s.enabled && s.firewall === false ? alerte("Windows doit laisser entrer ton téléphone", "À faire une seule fois. Windows ouvre une fenêtre de confirmation : clique sur Oui. L'autorisation ne vaut que pour ton réseau local.", button("Autoriser dans Windows", pare, "primary")) : null]);
     zone("relier", [s.listening, pair && pair.code, pair && pair.fini, pair && pair.i, s.enabled], relier);
-    zone("liste", [s.keep, s.boot, s.awake, s.devices.map(d => [d.id, d.name, d.rights, d.online, d.live && [d.live.screen, d.live.input], Math.round(d.last / 60)]), s.enabled], liste);
+    zone("liste", [s.keep, s.boot, s.awake, s.devices.map(d => [d.id, d.name, d.rights, d.online, d.live && [d.live.screen, d.live.input, d.live.sound], Math.round(d.last / 60)]), s.enabled], liste);
     zone("dehors", [s.enabled, s.tailscale, s.urls.map(u => u.url), s.telegram], dehors); zone("sur", [1], surete);
     s.devices.forEach(d => { if (pair && !pair.fini && !pair.avant.has(d.id)) { pair.fini = d.name; sigs.relier = ""; zone("relier", [pair.code, pair.fini, pair.i, 1], relier); } connus.add(d.id); });
     pastille(s.devices.filter(d => d.live).map(d => d.live));
@@ -69,7 +69,7 @@
     if (!s.devices.length) return []; const b = mk("section", "mob-box"); b.append(mk("h3", "", "Tes téléphones"));
     s.devices.forEach(d => {
       const c = mk("article", "tl-dev"), h = mk("div", "tl-dev-h"), n = mk("input"); n.value = d.name; n.maxLength = 40; n.setAttribute("aria-label", "Nom du téléphone"); n.onchange = async () => { await api("device", { id: d.id, name: n.value }); load(); };
-      const etat = d.live && d.live.screen ? "Voit l'écran en ce moment" : d.live && d.live.input ? "Utilise la souris en ce moment" : d.online ? "Connecté" : "Vu " + quand(d.last);
+      const etat = d.live && d.live.screen ? "Voit l'écran en ce moment" : d.live && d.live.sound ? "Écoute le PC en ce moment" : d.live && d.live.input ? "Utilise la souris en ce moment" : d.online ? "Connecté" : "Vu " + quand(d.last);
       const e = mk("span", "tl-etat" + (d.online ? " on" : ""), etat); h.append(n, e, button("Retirer", async () => { if (!confirm(`Retirer « ${d.name} » ? Il est coupé tout de suite et devra être relié de nouveau.`)) return; await api("remove", { id: d.id }); say(`${d.name} est retiré.`, "success"); await load(); }, "danger"));
       const g = mk("div", "tl-droits"); DROITS.forEach(([k, t, x]) => { const l = mk("label", "tl-droit"), i = mk("input"); i.type = "checkbox"; i.checked = !!d.rights[k]; i.onchange = async () => { await api("device", { id: d.id, rights: { [k]: i.checked } }); load(); }; const y = mk("span"); y.append(mk("b", "", t), mk("small", "", x)); l.append(i, y); g.append(l); });
       c.append(h, g); b.append(c);
@@ -100,7 +100,7 @@
   // ---------- pastille : quelqu'un regarde l'écran ou tient la souris ----------
   let pill = null;
   function pastille(on) {
-    const act = (on || []).filter(x => x.screen || x.input), t = act.map(x => `${x.name} ${x.screen && x.input ? "voit l'écran et tient la souris" : x.screen ? "voit l'écran" : "tient la souris"}`).join(", ");
+    const act = (on || []).filter(x => x.screen || x.input || x.sound), t = act.map(x => `${x.name} ${[x.screen && "voit l'écran", x.sound && "entend le PC", x.input && "tient la souris"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " et $1")}`).join(", ");
     if (!t) { pill && pill.remove(); pill = null; return; } if (!pill) { pill = mk("div", "tl-pill"); pill.setAttribute("role", "status"); pill.append(mk("span"), button("Couper", async () => { await api("cut"); say("Le téléphone ne voit plus l'écran et ne commande plus rien.", "success"); load(); })); document.body.append(pill); } pill.firstChild.textContent = t;
   }
   window.addEventListener("agent-ui", (e) => {

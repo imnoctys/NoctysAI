@@ -62,12 +62,17 @@ class Updates:
                 return None
             prefix = min(mains, key=len)[: -len("backend/main.py")]
             version = z.read(prefix + "VERSION").decode("utf-8", "replace").strip() if prefix + "VERSION" in names else ""
-            readme = z.read(prefix + "README.md").decode("utf-8", "replace") if prefix + "README.md" in names else ""
+            readme = "\n\n".join(z.read(prefix + f).decode("utf-8", "replace") for f in ("README.md", "NOUVEAUTES.md") if prefix + f in names)      # version en cours, puis les précédentes
         except (zipfile.BadZipFile, OSError, KeyError):
             return None
         st = path.stat()
         return {"path": str(path), "name": path.name, "version": version, "size": st.st_size, "date": st.st_mtime,
                 "notes": notes_between(readme, self.current(), version) or notes_for(readme, version), "source": "fichier"}
+
+    def left(self, version: str) -> bool:
+        """La version que l'utilisateur vient de quitter (retour en arrière) : ne pas la lui remettre d'office."""
+        last = self.last() or {}
+        return last.get("mode") == "retour" and vkey(version) == vkey(str(last.get("from") or "0"))
 
     def scan(self) -> dict | None:
         """La version la plus récente trouvée sur ce PC, si elle est plus récente que celle installée."""
@@ -87,6 +92,8 @@ class Updates:
                 info = self.inspect(f)
                 if not info or vkey(info["version"]) <= cur:
                     self._seen[key] = 0
+                    continue
+                if self.left(info["version"]):
                     continue
                 if not best or vkey(info["version"]) > vkey(best["version"]) or (info["version"] == best["version"] and info["date"] > best["date"]):
                     best = info

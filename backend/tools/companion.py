@@ -127,9 +127,11 @@ SCHEMA = [
         _s("actions.media", "Musique et volume", "libre", LEVELS),
         _s("actions.windows", "Fenêtres", "annonce", LEVELS),
         _s("actions.browser", "Onglets du navigateur", "annonce", LEVELS),
-        _s("actions.apps", "Ouvrir ou fermer des applications", "demande", LEVELS),
+        _s("actions.apps", "Ouvrir ou fermer des applications", "annonce", LEVELS),
         _s("actions.files", "Dossiers et fichiers", "demande", LEVELS),
-        _s("actions.system", "Système (verrouiller, capture…)", "demande", LEVELS),
+        _s("actions.system", "Système (verrouiller, éteindre, capture…)", "demande", LEVELS),
+        _s("actions.scenes", "Lancer une scène", "annonce", LEVELS),
+        _s("actions.screen", "Regarder mon écran quand je le demande", "demande", [x for x in LEVELS if x[0] != "annonce"], "Une seule image à la fois. Banque et mots de passe y sont noircis."),
         _n("actions.announce_s", "Délai pour annuler", 3, 1, 15, 1, "s"),
     ]},
     {"id": "feel", "icon": "💗", "title": "Émotions", "items": [

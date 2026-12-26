@@ -34,6 +34,7 @@ EMOJI = {"joie": "😊", "tristesse": "😢", "colere": "😠", "peur": "😟", 
          "gene": "😳", "ennui": "😑", "curiosite": "🤔", "calme": "🙂"}
 TRAITS = [("energie", "Énergie", 60), ("humour", "Humour", 55), ("sarcasme", "Sarcasme", 15), ("tendresse", "Tendresse", 55),
           ("timidite", "Timidité", 25), ("bavardage", "Bavardage", 50)]
+ADJ = {"energie": "énergique", "humour": "drôle", "sarcasme": "sarcastique", "tendresse": "tendre", "timidite": "timide", "bavardage": "bavarde"}
 
 # Caractères tout prêts : traits + niveau de base des émotions + façon de parler.
 # clé : (nom, emoji, description, traits, bases {émotion: niveau}, style pour l'IA, réactions {événement: deltas en plus})
@@ -321,13 +322,14 @@ class Emotions:
     def prompt(self, persona: str = "nyx", expressiveness: int = 6) -> str:
         d = self.get()
         t = self.traits(persona)
-        strong = sorted(((v, k) for k, v in d["values"].items() if v >= 0.35), reverse=True)[:3]
-        feel = ", ".join(f"{EMOTIONS[k][0].lower()} {round(v * 100)} %" for v, k in strong) or "calme"
-        tr = ", ".join(f"{n.lower()} {t[k]}/100" for k, n, _ in TRAITS)
-        how = ("Laisse transparaître ces émotions avec naturel, sans les annoncer mécaniquement." if expressiveness >= 4
-               else "Reste sobre, ne montre presque pas tes émotions.")
-        tool = (" Tu peux changer ton émotion avec l'outil set_emotion quand c'est sincère (pas à chaque message)."
-                if d["mode"] != "manual" else " Ton émotion est fixée par l'utilisateur.")
+        strong = sorted(((v, k) for k, v in d["values"].items() if v >= 0.35), reverse=True)[:2]
+        out = []
+        if strong and expressiveness >= 2:
+            out.append("Émotion du moment : " + " et ".join(EMOTIONS[k][0].lower() for _, k in strong) + (", à laisser deviner dans tes mots." if expressiveness >= 4 else ", à peine visible."))
+        marked = [f"{'très' if t[k] >= 75 else 'plutôt' if t[k] >= 50 else 'peu'} {ADJ[k]}" for k, _, usual in TRAITS if abs(t[k] - usual) >= 15]      # seulement ce qui sort de l'ordinaire
+        if marked:
+            out.append("Ta personnalité : " + ", ".join(marked) + ".")
         arc = ARCHETYPES.get(self.archetype(persona))
-        style = f" CARACTÈRE — {arc[0]} : {arc[5]}" if arc and arc[5] else ""
-        return f"Ce que tu ressens maintenant : {feel}. Ta personnalité : {tr}. {how}{tool}{style}"
+        if arc and arc[5]:
+            out.append(f"CARACTÈRE ({arc[0]}) : {arc[5]}")
+        return " ".join(out)

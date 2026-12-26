@@ -7,6 +7,7 @@ PhoneServer : ouvre et ferme le port sans redémarrer NoctysAI.
 
 Trames (après déchiffrement) : 1 octet de type, puis
   0 : JSON {"t": …}          1 : morceau de fichier [numéro u32][dernier u8][octets]          2 : image de l'écran [n u32][l u16][h u16][octets JPEG]
+  3 : son du PC [fréquence u32][voies u8][PCM 16 bits]
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from . import mobile as mob
+from . import pc_sound
 
 CHUNK = 192 * 1024
 MAX_FILE = 2 * 1024 ** 3
@@ -79,8 +81,12 @@ class PhoneChat:
             self.step = str((p or {}).get("tool", "")) if isinstance(p, dict) else ""
         if t in ("idle", "stopped"):
             self.running, self.partial, self.step, self.idle_since = False, "", "", time.time()
+        if t == "user_action" and (p or {}).get("kind") == "envoi":
+            return      # le texte d'un e-mail reste sur le PC
+        private = t == "ui_event" and ev.get("action") != "cloud_ask" or t == "user_action" and (p or {}).get("level") != "discuter"
         for s in list(self.sinks):
-            await s.push({"t": "chat", "d": ev})
+            if not private or s.can("remote"):
+                await s.push({"t": "chat", "d": ev})
 
     def say(self, d: dict):
         if d.get("type") != "stop":
@@ -100,6 +106,7 @@ class Session:
         self._jobs: set = set()
         self._slots = asyncio.Semaphore(8)
         self.screen: asyncio.Task | None = None
+        self.sound: pc_sound.Listener | None = None
         self.view = {"mon": 0, "w": 1100, "q": 55}
         self._acked, self._ack = 0, asyncio.Event()
         self.uploads: dict[int, dict] = {}
@@ -145,6 +152,7 @@ class Session:
     async def close(self, code: int = 1000):
         if self.screen:
             self.screen.cancel()
+        self._mute()
         self.alive = False
         if self.chat:
             self.chat.sinks.discard(self)
@@ -181,6 +189,8 @@ class Session:
             await self.push({"t": "chat!", "d": self.hub.chat_for(self).state()})
         elif t == "screen":
             await self._screen(m)
+        elif t == "sound":
+            await self._sound(m)
         elif t == "up":
             await self._upload(m)
         elif t == "ping":
@@ -320,6 +330,43 @@ class Session:
             self.screen = asyncio.create_task(self._stream())
             self.hub.changed("écran", self)
 
+    # ---------- son du PC ----------
+    def _mute(self):
+        if self.sound:
+            self.sound.stop()
+            self.sound = None
+
+    async def _sound(self, m: dict):
+        """Le son du PC sur le téléphone. Il demande le même droit que voir l'écran : on y entend un appel ou une vidéo."""
+        self._mute()
+        if not m.get("on", True):
+            return self.hub.changed("", self)
+        if not self.can("screen"):
+            return await self.push({"t": "sound", "error": "Ce téléphone n'a pas le droit de voir l'écran, donc pas d'entendre le PC."})
+        if self.hub.blocked():
+            return await self.push({"t": "sound", "error": "Son coupé depuis le PC."})
+        rate, ch = (24000, 1) if m.get("light") else (48000, 2)      # hors de la maison : quatre fois plus léger
+        loop, head, wait = asyncio.get_running_loop(), struct.pack("<IB", rate, ch), 0
+
+        async def send(data: bytes):
+            nonlocal wait
+            wait += 1
+            try:
+                if wait <= 12:      # réseau trop lent : on saute un bout de son plutôt que d'accumuler du retard
+                    if self.hub.blocked() or not self.can("screen"):
+                        self._mute()
+                        return await self.push({"t": "sound", "error": "Son coupé depuis le PC."})
+                    await self._raw(3, head + data)
+            except Exception:      # noqa: BLE001 : le téléphone vient de décrocher
+                self._mute()
+            finally:
+                wait -= 1
+
+        def failed(e: Exception):
+            asyncio.run_coroutine_threadsafe(self.push({"t": "sound", "error": str(e) or "Le son du PC n'est pas disponible."}), loop)
+        self.sound = pc_sound.Listener(lambda d: asyncio.run_coroutine_threadsafe(send(d), loop), rate, ch, self.hub.sound_source, failed)
+        self.hub.changed("son", self)
+
     async def _stream(self):
         loop, n, sig, seen, slow, state = asyncio.get_running_loop(), 0, 0, None, 0.0, None
         self._acked, view = 0, None
@@ -377,6 +424,7 @@ class Hub:
         self.scope = scope or (lambda s: None)
         self.on_change, self.on_file, self.origin = on_change or (lambda *a: None), on_file or (lambda *a: None), origin
         self.sessions: list[Session] = []
+        self.sound_source = None      # None : la vraie sortie son (une note de musique hors Windows)
         self.chats: dict[str, PhoneChat] = {}
         self.routes: dict = {}
         # Un seul fil pour les gestes (l'ordre compte), un autre pour les images : une image lente ne retarde jamais un clic
@@ -428,7 +476,7 @@ class Hub:
         self.on_file(s, path)
 
     def online(self) -> list[dict]:
-        return [{"id": s.id, "name": s.name, "since": s.since, "ip": s.ip, "screen": bool(s.screen), "input": time.time() - s.last_input < 30} for s in self.sessions]
+        return [{"id": s.id, "name": s.name, "since": s.since, "ip": s.ip, "screen": bool(s.screen), "sound": bool(s.sound and s.sound.alive), "input": time.time() - s.last_input < 30} for s in self.sessions]
 
     async def drop(self, did: str = ""):
         for s in list(self.sessions):

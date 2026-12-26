@@ -139,7 +139,7 @@
       Object.entries(a.counts || {}).forEach(([k, n]) => chips.appendChild(el("span", "td-chip", `${k} · ${n}`)));
       b.appendChild(chips);
       const ul = el("ul", "td-hl");
-      (a.highlights || []).forEach(h => { const li = el("li", h.ok ? "" : "bad"); li.append(el("code", "", h.tool), el("span", "", h.args)); ul.appendChild(li); });
+      (a.highlights || []).forEach(h => { const li = el("li", h.ok ? "" : "bad"); li.append(el("time", "", new Date(h.t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })), el("span", "", h.say + (h.n > 1 ? ` (${h.n} fois)` : "") + (h.ok ? "" : ", échec"))); ul.appendChild(li); });
       b.appendChild(ul);
       const more = el("button", "btn-ghost-sm", "Tout le journal →"); more.type = "button"; more.addEventListener("click", () => window.Safety && window.Safety.open()); b.appendChild(more);
     }

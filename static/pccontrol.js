@@ -7,7 +7,8 @@
   const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const call = async (m, u, b) => (await fetch(u, { method: m, headers: { "Content-Type": "application/json", "X-Agent-UI": "1" }, body: b ? JSON.stringify(b) : undefined })).json();
   let on = false, timer = null;
-  const btn = mk("button", "cb-toggle pcc-btn", "🖱 Contrôle du PC"); btn.type = "button";
+  const btn = mk("button", "cb-toggle pcc-btn"); btn.type = "button";
+  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v3.5"/></svg><span class="cb-lab">Contrôle du PC</span>';
   btn.title = "L'IA agit directement sur ton PC (fenêtres, applis, musique, volume, navigateur). Échap arrête tout.";
   const bar = mk("div", "pcc-bar"); bar.hidden = true; bar.setAttribute("role", "status");
   const left = mk("span", "", "Contrôle du PC actif : l'IA agit sans demander."); const stopB = mk("button", "pcc-stop", "Échap · Tout arrêter"); stopB.type = "button";

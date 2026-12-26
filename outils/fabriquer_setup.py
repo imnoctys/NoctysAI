@@ -103,9 +103,13 @@ def catalogue() -> str:
 def nouveautes(ver: str) -> str:
     """Les titres des nouveautés de cette version (README), montrés avant une mise à jour."""
     m = re.search(r"## Nouveautés de la version " + re.escape(ver) + r"\n(.*?)(?=\n## |\Z)", (ROOT / "README.md").read_text(encoding="utf-8"), re.S)
-    rows = re.findall(r"^- (.+)$", m.group(1), re.M) if m else []
-    clean = [re.sub(r"[*`]|\[([^\]]*)\]\([^)]*\)", r"\1", r).strip() for r in rows]
-    return "\n".join(re.split(r"(?<=[.!?]) ", c)[0].rstrip(" :") for c in clean[:5]) + "\n"
+    out = []
+    for r in (re.findall(r"^- (.+)$", m.group(1), re.M) if m else [])[:5]:
+        bold = re.match(r"\*\*(.+?)\*\*", r)
+        line = re.split(r"(?<=[.!?]) ", re.sub(r"[*`]|\[([^\]]*)\]\([^)]*\)", r"\1", r).strip())[0].rstrip(" :")
+        whole = len(line) <= 100 and line.count("«") == line.count("»") and line.count("(") == line.count(")")
+        out.append(line if whole or not bold else bold[1].rstrip(" :"))      # phrase trop longue ou coupée : le titre seul
+    return "\n".join(out) + "\n"
 
 
 def build_stub(ver: str) -> Path:

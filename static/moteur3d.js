@@ -564,7 +564,14 @@
     };
   }
 
+  const SYNONYMES = [[/ri[rst]|rigol|mdr/, "rire"], [/clap|applau|bravo/, "applaudir"], [/c[œo]e?ur|love|aime/, "coeur"], [/victo|gagn|peace/, "victoire"], [/tourn|pirouet/, "tourner"], [/surpr|choqu/, "surprise"], [/timid|g[êe]n/, "timide"], [/courage|allez|force/, "courage"], [/r[ée]v[ée]r|incline/, "reverence"], [/point|montre/, "pointer"], [/b[âa]ill|fatig/, "bailler"], [/salu|coucou|bonjour|wave/, "saluer"], [/[ée]tir/, "s_etirer"], [/r[ée]fl[ée]ch/, "reflechir"], [/[ée]coute/, "ecouter"]];
   window.VRM = Object.assign(window.VRM || {}, { View, parseClip, lib, clip: null, DECORS: Object.keys(DECORS),
     GESTES: [["saluer", "Coucou"], ["rire", "Rire"], ["applaudir", "Applaudir"], ["coeur", "Cœur"], ["victoire", "Victoire"], ["tourner", "Tourner"], ["rythme", "En rythme"], ["surprise", "Surprise"], ["timide", "Timide"], ["courage", "Courage !"], ["reverence", "Révérence"], ["pointer", "Pointer"], ["oui", "Oui"], ["non", "Non"], ["reflechir", "Réfléchir"], ["hanches", "Mains sur les hanches"], ["mains_dos", "Mains dans le dos"], ["cheveux", "Se recoiffer"], ["s_etirer", "S'étirer"], ["bailler", "Bâiller"], ["ecouter", "Écouter"], ["lire", "Lire"], ["ordinateur", "Taper au clavier"]],
+    // « révérence », « bravo », « fais coucou » → l'identifiant du geste, ou null
+    geste(nom) {
+      const n = String(nom || "").toLowerCase(); if (!n) return null;
+      const g = window.VRM.GESTES.find(([id, l]) => n.includes(id.replace(/_/g, " ")) || n.includes(id) || n.includes(l.toLowerCase().replace(/[ !]+$/, "")));
+      return g ? g[0] : (SYNONYMES.find(([rx]) => rx.test(n)) || [])[1] || null;
+    },
     play(clip, loop) { window.VRM.clip = clip ? { clip, t0: performance.now() / 1000, loop: !!loop } : null; }, stop() { window.VRM.clip = null; } });
 })();

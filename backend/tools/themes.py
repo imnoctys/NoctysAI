@@ -138,6 +138,34 @@ class ThemeStore:
         except Exception:
             return []
 
+    def builtin(self) -> list[dict]:
+        """Les thèmes fournis, lus dans l'interface elle-même : l'IA n'annonce jamais un thème qui n'existe plus."""
+        out, static = [], Path(__file__).resolve().parents[2] / "static"
+        for name, start in (("features.js", "const THEMES = ["), ("presets.js", "window.THEME_PRESETS = [")):
+            try:
+                src = (static / name).read_text(encoding="utf-8")
+            except OSError:
+                continue
+            i = src.find(start)
+            part = src[i:src.find("\n  ];" if name == "presets.js" else "\n];", i)] if i >= 0 else ""
+            for m in re.finditer(r'\{ id: "([^"]+)", name: "([^"]+)"(.*?)tone: "(\w+)"', part, re.S):
+                if m[1] != "custom" and (m[4] == "dark" or name == "presets.js"):      # les anciens thèmes clairs simples ont été retirés de l'interface
+                    out.append({"id": m[1], "name": m[2], "tone": m[4]})
+        return out
+
+    def find(self, wanted: str) -> tuple[dict | None, list[str]]:
+        """Un thème par son id ou son nom (« Halloween », « thème tokyo »), et sinon les noms les plus proches."""
+        import difflib
+        items = self.list() + self.builtin()
+        w = re.sub(r"^(le |la |mon )?(theme|mode) ", "", _slug(wanted).replace("-", " ")).strip()
+        keys = {_slug(k).replace("-", " "): t for t in reversed(items) for k in (t["name"], t["id"])}
+        hit = keys.get(w) or keys.get("u " + w) or keys.get("p " + w)
+        if not hit and len(w) > 2:
+            hit = next((t for k, t in sorted(keys.items(), key=lambda x: len(x[0])) if re.search(rf"\b{re.escape(w)}\b", k)), None)
+            near = difflib.get_close_matches(w, keys, 1, 0.8)
+            hit = hit or (keys[near[0]] if near else None)
+        return hit, [] if hit else sorted({keys[k]["name"] for k in difflib.get_close_matches(w, keys, 5, 0.4)})
+
     def _write(self, items: list[dict]):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")

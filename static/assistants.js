@@ -222,13 +222,13 @@
       const pw = el("input"); pw.type = "password"; pw.placeholder = "mot de passe d'application"; pw.required = true; pw.autocomplete = "off";
       const help = el("p", "hint as-help");
       const custom = el("div", "as-custom"); custom.hidden = true;
-      const ih = el("input"); ih.placeholder = "serveur IMAP (imap.exemple.fr)"; const sh = el("input"); sh.placeholder = "serveur SMTP (smtp.exemple.fr)";
+      const ih = el("input"); ih.placeholder = "serveur IMAP (imap.exemple.fr)"; const sh = el("input"); sh.placeholder = "serveur SMTP (smtp.exemple.fr, ou :465)";
       custom.append(ih, sh);
       const paintHelp = () => {
-        const k = prov.value || ({ "gmail.com": "gmail", "outlook.fr": "outlook", "outlook.com": "outlook", "hotmail.fr": "outlook", "hotmail.com": "outlook", "live.fr": "outlook", "yahoo.fr": "yahoo", "icloud.com": "icloud", "orange.fr": "orange", "free.fr": "free", "proton.me": "proton" })[(addr.value.split("@")[1] || "").toLowerCase()];
+        const k = prov.value || ({ "gmail.com": "gmail", "outlook.fr": "outlook", "outlook.com": "outlook", "hotmail.fr": "outlook", "hotmail.com": "outlook", "live.fr": "outlook", "live.com": "outlook", "msn.com": "outlook", "yahoo.fr": "yahoo", "yahoo.com": "yahoo", "icloud.com": "icloud", "me.com": "icloud", "orange.fr": "orange", "wanadoo.fr": "orange", "free.fr": "free", "proton.me": "proton" })[(addr.value.split("@")[1] || "").toLowerCase()];
         const p = (st.presets || {})[k];
-        help.innerHTML = "";
-        if (p) { help.append(p.help + " "); if (p.help_url) { const a = el("a", "", "Ouvrir la page"); a.href = p.help_url; a.target = "_blank"; a.rel = "noopener"; help.appendChild(a); } }
+        help.innerHTML = ""; help.classList.toggle("as-warn", !!(p && p.closed));
+        if (p) { help.append(p.help + " "); if (p.help_url) { const a = el("a", "", p.closed ? "L'annonce de Microsoft" : "Ouvrir la page"); a.href = p.help_url; a.target = "_blank"; a.rel = "noopener"; help.appendChild(a); } }
         custom.hidden = !!p || !addr.value.includes("@");
       };
       prov.addEventListener("change", paintHelp); addr.addEventListener("input", paintHelp);

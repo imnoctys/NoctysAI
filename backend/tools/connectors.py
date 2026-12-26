@@ -3,7 +3,7 @@ Connecteurs API : n'importe quel service web joignable en HTTP (GitHub, Notion, 
 Home Assistant, une API d'IA compatible OpenAI, ton propre serveur...).
 
 Chaque connecteur = une adresse de base + une façon de s'authentifier + une clé. La clé est gardée sur
-ta machine (memory/connectors.json), ajoutée automatiquement à chaque appel, jamais renvoyée à
+ta machine (memory/connectors.json), scellée par Windows, ajoutée automatiquement à chaque appel, jamais renvoyée à
 l'interface ni montrée à l'IA : l'IA appelle simplement call_api("github", "GET", "/user/repos").
 """
 import json
@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 
 import httpx
+
+from .accounts import SEALED, reveal, seal
 
 MASK = "••••••••"
 MAX_RESPONSE_CHARS = 12000
@@ -48,16 +50,21 @@ class ConnectorStore:
     def __init__(self, path: str):
         self.path = Path(path)
         self._lock = threading.Lock()
+        if any(c.get("secret") and not SEALED.match(c["secret"]) for c in self._raw()):      # enregistré en clair avant la 2.0
+            self._save(self.load())
 
-    def load(self) -> list[dict]:
+    def _raw(self) -> list[dict]:
         try:
             return json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
             return []
 
+    def load(self) -> list[dict]:
+        return [{**c, "secret": reveal(c.get("secret"))} for c in self._raw()]
+
     def _save(self, items: list[dict]):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.path.write_text(json.dumps([{**c, "secret": seal(c.get("secret") or "")} for c in items], ensure_ascii=False, indent=2), encoding="utf-8")
 
     def public_list(self) -> list[dict]:
         """Pour l'interface : tout sauf la clé (remplacée par un masque si elle existe)."""

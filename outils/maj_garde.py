@@ -63,7 +63,7 @@ def start_server():
     """Relance le serveur sous son superviseur, sans fenêtre."""
     logs = ROOT / "logs"
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
-    flags = (0x00000008 | 0x00000200 | 0x08000000) if os.name == "nt" else 0
+    flags = (0x00000200 | 0x08000000) if os.name == "nt" else 0      # avec DETACHED (0x8), le superviseur n'aurait pas de console et Windows en ouvrirait une, visible, pour le serveur
     with open(logs / "serveur.log", "a") as out, open(logs / "serveur-erreurs.log", "a") as err:
         subprocess.Popen([sys.executable, str(ROOT / "outils" / "superviseur.py")], cwd=str(ROOT), env=env, stdout=out, stderr=err,
                          creationflags=flags, close_fds=True, start_new_session=os.name != "nt")

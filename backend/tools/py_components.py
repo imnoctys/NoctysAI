@@ -173,7 +173,7 @@ def start_chromium_background(py: Path, root: Path) -> bool:
         return False
     pyw = Path(py).with_name("pythonw.exe")
     exe = str(pyw if pyw.exists() else py)
-    flags = (0x00000008 | 0x00000200 | NO_WINDOW) if os.name == "nt" else 0   # DETACHED | NEW_PROCESS_GROUP
+    flags = (0x00000200 | NO_WINDOW) if os.name == "nt" else 0   # NEW_PROCESS_GROUP | NO_WINDOW
     try:
         subprocess.Popen([exe, str(script)], cwd=str(root), creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=(os.name != "nt"))

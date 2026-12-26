@@ -1171,7 +1171,7 @@ kbd {
 .action-card.done { opacity: 0.6; box-shadow: none; border-color: var(--border); }
 .action-title { font-weight: 700; color: var(--accent); margin-bottom: 0.35rem; }
 .action-card.done .action-title { color: var(--success); }
-.action-msg { font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; margin-bottom: 0.6rem; }
+.action-msg { font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(46vh, 26rem); overflow-y: auto; margin-bottom: 0.6rem; }
 .action-answer {
   width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px;
   padding: 0.5rem 0.65rem; font-family: var(--font-sans); font-size: 0.85rem; resize: vertical;

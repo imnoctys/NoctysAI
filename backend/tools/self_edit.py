@@ -251,7 +251,7 @@ class SelfEditTools:
                 os._exit(3)   # le superviseur relance aussitôt le serveur
             # Sans superviseur : on lance le nouveau serveur (il attend que le port se libère), puis on quitte.
             # (os.execv ne remplace pas le processus sous Windows : le nouveau ne pouvait pas prendre le port.)
-            flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0   # DETACHED | NEW_PROCESS_GROUP
+            flags = 0x00000200 | 0x08000000 if sys.platform == "win32" else 0   # NEW_PROCESS_GROUP | NO_WINDOW
             subprocess.Popen([sys.executable] + sys.argv, env=dict(os.environ, AGENT_WAIT_PORT="1"),
                              creationflags=flags, close_fds=True)
             time.sleep(0.3)

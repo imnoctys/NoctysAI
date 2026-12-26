@@ -276,15 +276,64 @@ class VaultLock:
 
 # =============================================================================== journal d'activité
 CATEGORIES = [
-    ("fichiers", re.compile(r"^(read_file|write_file|edit_file|delete_file|list_dir|search_files|file_|move_|copy_)")),
-    ("web", re.compile(r"^(web_|research|fetch|browse|search_web|download)")),
-    ("comptes", re.compile(r"^(account_|vault_)")),
-    ("commandes", re.compile(r"^(run_|shell|python|exec|install_|pip_|sandbox)")),
+    ("e-mails", re.compile(r"(^|_)(e?mails?|inbox)(_|$)")),
+    ("comptes", re.compile(r"^(account_|vault_|list_accounts|save_account)")),
+    ("fichiers", re.compile(r"^(read_(file|lines|image)|write_file|edit_file|delete_file|list_(dir|files|changes)|tree|search_files|search_documents|docs_search|index_document|file_|move_|copy_|make_dir|undo_change|show_change)")),
+    ("web", re.compile(r"^(web_|research|fetch|browse|search_web|download|price_check|wikipedia|weather|currency|list_links)")),
+    ("commandes", re.compile(r"^(run_|shell|python|exec|install_package|pip_|sandbox|lint_|format_|start_process|stop_process|process_|list_processes)")),
     ("vm", re.compile(r"^vm_")),
-    ("mémoire", re.compile(r"^(remember|forget|memory_|recall)")),
-    ("extensions", re.compile(r"^(market_|mcp_|plugin_|create_tool|skill_)")),
-    ("e-mails", re.compile(r"^(email_|mail_)")),
+    ("mémoire", re.compile(r"^(remember|forget|memory_|recall|conversation_|learn_lesson|list_lessons)")),
+    ("extensions", re.compile(r"^(market_|mcp_|call_mcp|list_mcp|plugin_|call_plugin|install_plugin|call_api|list_connectors|create_tool|update_tool|test_tool|delete_tool|read_tool|list_tools|skill_|use_skill|list_skills|create_skill|update_skill)")),
+    ("PC", re.compile(r"^(pc_|system_|ecran_|scene$|alimentation|spotify)")),
+    ("téléphone", re.compile(r"^telephone")),
 ]
+# Ce que l'IA a fait, en français : outil → (phrase, argument qui la précise)
+SAY = {
+    "write_file": ("Fichier écrit", "relative_path"), "edit_file": ("Fichier modifié", "relative_path"), "read_file": ("Fichier lu", "relative_path"), "read_lines": ("Fichier lu", "relative_path"),
+    "delete_file": ("Fichier supprimé", "relative_path"), "list_files": ("Dossier regardé", "relative_path"), "tree": ("Dossier regardé", "relative_path"), "search_files": ("Cherché dans les fichiers", "pattern"),
+    "move_file": ("Fichier déplacé", "source"), "copy_file": ("Fichier copié", "source"), "make_dir": ("Dossier créé", "relative_path"), "undo_change": ("Modification annulée", ""), "read_image": ("Image regardée", "path_or_url"),
+    "docs_search": ("Cherché dans tes documents", "query"), "search_documents": ("Cherché dans tes documents", "query"), "index_document": ("Document rangé", "relative_path"),
+    "research": ("Recherche", "question"), "web_search": ("Recherche", "query"), "fetch_page": ("Page lue", "url"), "browser_agent": ("Navigateur", "task"), "web_do": ("Navigateur", "goal"), "web_open": ("Page ouverte", "url"),
+    "price_check": ("Prix du jour", "product"), "wikipedia": ("Wikipédia", "query"), "weather": ("Météo", "place"), "world_time": ("Heure", "place"), "currency": ("Taux de change", ""), "calculate": ("Calcul", "expression"),
+    "convert_units": ("Conversion", ""), "date_calc": ("Calcul de dates", ""),
+    "run_python": ("Code exécuté", ""), "run_code": ("Code exécuté", "language"), "run_python_file": ("Programme lancé", "path"), "run_shell": ("Commande", "command"), "run_tests": ("Tests lancés", "path"),
+    "install_package": ("Bibliothèque installée", "package"), "start_process": ("Programme lancé", "command"), "stop_process": ("Programme arrêté", ""), "vm_shell": ("Commande dans la VM", "command"), "vm_run": ("Commande dans la VM", "command"),
+    "vm_open_app": ("Appli ouverte dans la VM", "command"), "vm_look": ("Écran de la VM regardé", ""),
+    "remember": ("Retenu", "text"), "recall": ("Mémoire consultée", "query"), "conversation_search": ("Anciennes conversations", "query"), "conversation_read": ("Ancienne conversation relue", ""), "learn_lesson": ("Leçon retenue", "text"),
+    "remind_me": ("Rappel noté", "text"), "cancel_reminder": ("Rappel supprimé", ""), "list_reminders": ("Rappels consultés", ""), "schedule_routine": ("Routine créée", "goal"), "start_background_task": ("Tâche lancée", "goal"),
+    "send_email": ("E-mail envoyé", "to"), "reply_email": ("Réponse envoyée", ""), "draft_email": ("Brouillon écrit", "to"), "delete_email": ("E-mail mis à la corbeille", ""), "read_email": ("E-mail lu", ""),
+    "inbox_overview": ("Boîte mail consultée", ""), "list_emails": ("Boîte mail consultée", ""), "ask_user": ("Question posée", "message"), "update_plan": ("Plan mis à jour", ""), "generate_image": ("Image créée", "prompt"),
+    "make_video": ("Vidéo montée", ""), "set_user_profile": ("Profil mis à jour", ""), "change_setting": ("Réglage changé", "key"), "add_rule": ("Règle ajoutée", "text"), "theme_create": ("Thème créé", "name"), "theme_apply": ("Thème appliqué", "id"),
+    "avatar_animate": ("Geste", "name"), "avatar_expression": ("Expression", "expression"), "set_emotion": ("Émotion", "emotion"), "room_do": ("Dans sa chambre", "action"), "voice_set": ("Voix changée", "voice"),
+    "spotify": ("Spotify", "action"), "pc_action": ("Action sur le PC", "action"), "pc_windows": ("Fenêtres ouvertes regardées", ""), "screen_look": ("Ton écran regardé", "question"), "ecran_regarde": ("Ton écran regardé", "question"),
+    "system_status": ("État du PC vérifié", ""), "system_free_memory": ("Mémoire libérée", ""), "scene": ("Scène", "scene"), "alimentation": ("Arrêt du PC", "action"), "list_models": ("Modèles consultés", ""), "pull_model": ("Modèle téléchargé", "name"),
+    "market_install": ("Extension installée", "id"), "market_search": ("Cherché dans le marketplace", "query"), "call_plugin": ("Outil utilisé", "name"), "create_tool": ("Outil fabriqué", "name"), "use_skill": ("Méthode suivie", "name"),
+    "tool_help": ("Notice relue", "family"), "telephone_ouvrir": ("Ouvert depuis le téléphone", "application"), "telephone_fichier": ("Fichier reçu du téléphone", "fichier"), "telephone_alimentation": ("Alimentation, depuis le téléphone", "action"),
+}
+
+
+def say(tool: str, args, res: str = "") -> str:
+    """« Fichier écrit : courses.txt », au lieu de « write_file relative_path=courses.txt »."""
+    get = (lambda k: args.get(k)) if isinstance(args, dict) else (lambda k: (re.search(rf"(?:^| · ){re.escape(k)}=(.*?)(?= · \w+=|$)", str(args or "")) or [None, None])[1])
+    if tool == "telephone":
+        return f"{get('telephone') or 'Téléphone'} : {res or 'relié'}"
+    if tool == "pc_action" and get("action"):
+        tool = "pc_" + re.sub(r"\W", "", str(get("action")))
+    if tool in ("pc_volume_set", "pc_power_timer"):
+        v = re.sub(r"\D", "", str(get("value") or get("minutes") or ""))
+        if tool == "pc_volume_set" and v:
+            return f"Volume à {v} %"
+        what = {"annuler": "Minuteur d'arrêt annulé", "veille": "Mise en veille", "redemarrer": "Redémarrage"}.get(str(get("what")), "Arrêt du PC")
+        return what + (f" dans {v} min" if v and what != "Minuteur d'arrêt annulé" else "")
+    if tool.startswith("pc_") and tool not in SAY:
+        from tools.pc_actions import ACTIONS
+        base, key = (ACTIONS.get(tool[3:]) or ("", tool[3:].replace("_", " ").capitalize()))[1], "cible"
+        key = "url" if tool == "pc_open_url" else "path" if tool == "pc_folder_open" else "target" if tool in ("pc_app_open", "pc_scene") else key
+    else:
+        base, key = SAY.get(tool, (tool.replace("_", " ").capitalize(), ""))
+    v = re.sub(r"\s+", " ", str(get(key) or "")).strip() if key else ""
+    v = "" if v in (".", "None") else v
+    return base + (f" : {v[:90]}{'…' if len(v) > 90 else ''}" if v else "")
 
 
 def category(tool: str) -> str:
@@ -324,6 +373,10 @@ class Audit:
         t = _now()
         rec = {"t": t, "tool": tool, "cat": category(tool), "args": summarize(args), "ok": ok, "ms": ms,
                "res": (result or "").replace("\n", " ")[:140], "guest": guest}
+        try:
+            rec["say"] = say(tool, args, rec["res"])
+        except Exception:      # le journal ne doit jamais faire échouer une action
+            pass
         with self._lock, open(self._file(t), "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
@@ -340,9 +393,11 @@ class Audit:
                     r = json.loads(ln)
                 except Exception:
                     continue
+                r["cat"] = category(r["tool"])      # les lignes d'avant la 2.0 étaient presque toutes dans « autre »
+                r.setdefault("say", say(r["tool"], r.get("args", ""), r.get("res", "")))
                 if r["t"] < since or (cat and r.get("cat") != cat) or (only_errors and r.get("ok")):
                     continue
-                if q and q.lower() not in (r["tool"] + " " + r.get("args", "") + " " + r.get("res", "")).lower():
+                if q and q.lower() not in (r["tool"] + " " + r["say"] + " " + r.get("args", "") + " " + r.get("res", "")).lower():
                     continue
                 rows.append(r)
         rows.sort(key=lambda r: r["t"], reverse=True)

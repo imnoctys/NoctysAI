@@ -52,7 +52,7 @@ from tools.mcp_client import MCPManager, TEMPLATES as MCP_TEMPLATES
 from tools.skills import SkillStore, install_starter_skills
 from tools.research import ResearchEngine
 from tools.rules import RuleStore
-from tools.accounts import AccountVault
+from tools.accounts import SEALED, AccountVault, reveal as accounts_reveal, seal as accounts_seal
 from tools.user_actions import UserActionHub
 from tools.vm_browser import VMBrowser
 from tools.web_tools import _ddgs_class
@@ -104,6 +104,7 @@ EDITABLE_SETTINGS = {
     "model.think": (bool, None, None),
     "model.think_in_tasks": (bool, None, None),
     "model.auto_pick": (bool, None, None),
+    "model.preload": (bool, None, None),       # charger le modèle dès l'ouverture de la fenêtre
     "model.performance.num_ctx": (int, 2048, 131072),
     "model.performance.num_predict": (int, 512, 65536),
     "sandbox.timeout_seconds": (int, 10, 3600),
@@ -196,16 +197,29 @@ def _set_path(cfg, key, value):
     cfg[parts[-1]] = value
 
 
+SEALED_SETTINGS = {"search.brave_key", "search.tavily_key", "api.key"}      # scellés par Windows (DPAPI) dans settings.json
+
+
 def _load_saved_settings() -> dict:
     try:
         data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
-        return {k: v for k, v in data.items() if k in EDITABLE_SETTINGS}
+        return {k: accounts_reveal(v) if k in SEALED_SETTINGS else v for k, v in data.items() if k in EDITABLE_SETTINGS}
     except Exception:
         return {}
 
 
+def _write_saved_settings(saved: dict) -> None:
+    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_PATH.write_text(json.dumps({k: accounts_seal(v) if k in SEALED_SETTINGS else v for k, v in saved.items()}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 for _key, _value in _load_saved_settings().items():
     _set_path(CONFIG, _key, _value)
+try:      # clés enregistrées en clair avant la 2.0
+    if any(v and not SEALED.match(str(v)) for k, v in json.loads(SETTINGS_PATH.read_text(encoding="utf-8")).items() if k in SEALED_SETTINGS):
+        _write_saved_settings(_load_saved_settings())
+except (OSError, ValueError):
+    pass
 
 model_roles = CONFIG["model"]["roles"]
 llm = LLMClient(
@@ -576,6 +590,8 @@ def _interfaces() -> int:
 @app.get("/health")
 def health():
     """Battement de cœur : l'interface et le superviseur vérifient que le serveur répond."""
+    if APP_STATE["closing"]:      # qui rouvre NoctysAI pendant sa fermeture attend qu'elle soit finie (outils/app.py)
+        return JSONResponse({"ok": False, "closing": True, "pid": os.getpid()}, status_code=503)
     return {"ok": True, "pid": os.getpid(), "uptime": round(time.time() - STARTED_AT, 1),
             "version": (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else "",
             "running": BOOT_VERSION, "routes": len(app.routes), "interfaces": _interfaces(),   # « running » : la version réellement chargée en mémoire
@@ -587,8 +603,18 @@ BOOT_VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT /
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
 
+@app.post("/app/opening")
+def app_opening():
+    """NoctysAI.exe va afficher l'interface : la fermeture automatique attend. Trop tard si elle a déjà commencé."""
+    if APP_STATE["closing"]:
+        return JSONResponse({"closing": True}, status_code=503)
+    APP_STATE.update(page_at=time.time(), no_ui_since=None)
+    return {"ok": True}
+
+
 @app.get("/")
 def index():
+    APP_STATE.update(page_at=time.time(), no_ui_since=None)      # la page se charge : elle n'est pas encore reliée, mais elle est ouverte
     return FileResponse(str(ROOT / "static" / "index.html"))
 
 
@@ -694,9 +720,10 @@ def apply_settings(payload: dict, author: str = "toi", reason: str = "") -> dict
             changed.append(key)
             if key not in SECRET_SETTINGS:
                 rule_store.log({"kind": "setting", "author": author, "key": key, "old": old, "new": value, "reason": reason})
-    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_PATH.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_saved_settings(saved)
     _apply_settings_live()
+    if "app.stop_on_close" in changed:      # la fenêtre (NoctysAI.exe) le lit dans lancement.json
+        _launch_prefs(fermer="arreter" if _config_get("app.stop_on_close", True) else "arriere_plan")
     return {"result": "Réglages enregistrés et appliqués." if not errors else "Enregistré, sauf : " + " ; ".join(errors),
             "errors": errors, "changed": changed}
 
@@ -742,25 +769,29 @@ async def system_shutdown(payload: dict | None = None):
     """Le bouton ⏻ de l'interface : arrête proprement l'IA et libère la mémoire.
     Les tâches sans limite en cours reprendront toutes seules au prochain lancement."""
     payload = payload or {}
-    done = []
-    try:
+    if APP_STATE["closing"]:
+        return {"result": "NoctysAI est déjà en train de se fermer."}
+    APP_STATE["closing"], since, done = True, time.time(), []
+    asyncio.get_running_loop().call_later(50, lambda: os._exit(0))      # quoi qu'il arrive, elle finit par se fermer
+
+    async def programs():
         await asyncio.to_thread(process_manager.stop_all)
         done.append("programmes arrêtés")
-    except Exception:
-        pass
-    try:
+
+    async def vm():
         if await asyncio.to_thread(vm_control.is_running):
             await asyncio.to_thread(vm_control.stop)
             done.append("VM arrêtée")
-    except Exception:
-        pass
-    try:
+
+    async def model():
         if await llm.unload_models():
             done.append("modèle retiré de la mémoire")
-    except Exception:
-        pass
-    agent.mcp.stop_all()
-    await vm_browser.close()
+
+    async def links():
+        await asyncio.to_thread(agent.mcp.stop_all)
+        await vm_browser.close()
+    # Tout en même temps, et rien ne peut bloquer la fermeture
+    await asyncio.gather(*(asyncio.wait_for(f(), 20) for f in (programs, vm, model, links)), return_exceptions=True)
     # Personnage du bureau, défis en cours, mode contrôle du PC : tout s'arrête aussi
     try:
         p = DESK.get("proc")
@@ -783,22 +814,29 @@ async def system_shutdown(payload: dict | None = None):
     # Fermeture totale : le script d'arrêt (Windows) attend que ce serveur se ferme, puis ferme
     # tout le reste (programmes lancés, conteneurs, fenêtre de l'IA, Ollama, Docker Desktop).
     script = ROOT / "outils" / "arret.ps1"
+    # La fenêtre qui se ferme demande de tout arrêter : ce sont les réglages « … y compris Ollama », « … y compris Docker Desktop » qui décident
+    window = bool(payload.get("fenetre"))
+    stop_ollama = bool(payload.get("stop_ollama", True)) and (not window or bool(_config_get("app.close_stop_ollama", True)))
+    stop_docker = bool(payload.get("stop_docker", True)) and (not window or bool(_config_get("app.close_stop_docker", True)))
     if sys.platform == "win32" and script.exists() and not payload.get("skip_script"):
         args = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-                "-File", str(script), "-FromApp", "-WaitPid", str(os.getpid())]
-        if not payload.get("stop_ollama", True):
+                "-File", str(script), "-FromApp", "-WaitPid", str(os.getpid()), "-Since", str(int(since))]
+        if not stop_ollama:
             args.append("-KeepOllama")
-        if not payload.get("stop_docker", True):
+        if not stop_docker:
             args.append("-KeepDocker")
         if not payload.get("close_window", True):
             args.append("-KeepWindow")
         try:
-            flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED | NEW_PROCESS_GROUP | NO_WINDOW
-            subprocess.Popen(args, creationflags=flags, close_fds=True)
+            (ROOT / "logs").mkdir(exist_ok=True)
+            (ROOT / "logs" / "fermeture").write_text(str(int(since)), encoding="utf-8")      # le script prend le relais dans une seconde (outils/app.py → closing)
+            # Surtout pas DETACHED_PROCESS (0x8) : sans console du tout, PowerShell s'arrête aussitôt, sans rien exécuter et sans erreur
+            flags, void = 0x00000200 | 0x08000000, subprocess.DEVNULL  # NEW_PROCESS_GROUP | NO_WINDOW
+            subprocess.Popen(args, creationflags=flags, close_fds=True, stdin=void, stdout=void, stderr=void)
             done.append("fermeture de tout le reste lancée")
         except Exception as e:
             done.append(f"script d'arrêt impossible ({e})")
-    elif payload.get("stop_ollama", True) and sys.platform == "win32":
+    elif stop_ollama and sys.platform == "win32":
         for exe in ("ollama app.exe", "ollama.exe"):
             subprocess.run(["taskkill", "/IM", exe, "/F"], capture_output=True, timeout=30)
         done.append("Ollama fermé")
@@ -1285,7 +1323,9 @@ def user_actions_list():
 
 
 @app.post("/user-actions/{action_id}")
-async def user_action_answer(action_id: str, payload: dict | None = None):
+async def user_action_answer(action_id: str, request: Request, payload: dict | None = None):
+    if not _ui_only(request):
+        return _deny()
     payload = payload or {}
     ok = user_actions.resolve(action_id, str(payload.get("text", "")), bool(payload.get("cancelled", False)))
     return {"ok": ok, "result": "Merci, l'IA reprend." if ok else "Cette demande n'est plus en attente."}
@@ -2948,7 +2988,7 @@ def _touch_activity():
 # ---------- Fermer la fenêtre = tout arrêter ----------
 # Quand plus aucune fenêtre de l'interface n'est ouverte pendant 20 s (le temps d'un rechargement de page),
 # on arrête tout comme le bouton ⏻ : programmes, VM, modèle, puis Ollama et Docker (réglables).
-APP_STATE = {"started": time.time(), "ui_seen": False, "no_ui_since": None, "closing": False}
+APP_STATE = {"started": time.time(), "ui_seen": False, "no_ui_since": None, "closing": False, "page_at": 0.0}
 
 
 async def _reminders_loop():
@@ -3001,13 +3041,12 @@ async def _close_watch_loop():
             if n:
                 APP_STATE["ui_seen"], APP_STATE["no_ui_since"] = True, None
                 continue
-            if not APP_STATE["ui_seen"] or not _config_get("app.stop_on_close", True) or APP_STATE["closing"]:
+            if not APP_STATE["ui_seen"] or not _config_get("app.stop_on_close", True) or APP_STATE["closing"] or time.time() - APP_STATE["page_at"] < 20:
                 continue
             APP_STATE["no_ui_since"] = APP_STATE["no_ui_since"] or time.time()
             if time.time() - APP_STATE["no_ui_since"] >= 20:
-                APP_STATE["closing"] = True
                 _log_startup("fermeture", "fenêtre fermée : arrêt complet")
-                await system_shutdown({"close_window": False,
+                await system_shutdown({"close_window": False, "fenetre": True,
                                        "stop_ollama": bool(_config_get("app.close_stop_ollama", True)),
                                        "stop_docker": bool(_config_get("app.close_stop_docker", True))})
         except Exception as e:
@@ -4003,8 +4042,38 @@ def _docker_desktop(on: bool) -> str:
 
 
 async def _preload_model():
-    async with httpx.AsyncClient(timeout=300) as client:
-        await client.post(f"{llm.base_url}/api/generate", json={"model": llm.resolve_model(), "keep_alive": "1h"})
+    from tool_docs import ANSWER, BASE, INDEX
+    if not await llm.warm(BASE + INDEX + ANSWER):
+        raise RuntimeError(f"« {llm.resolve_model()} » n'a pas pu se charger.")
+
+
+_PRELOAD = {"at": 0.0, "task": None}
+
+
+@app.post("/models/warm")
+async def models_warm(request: Request):
+    """La fenêtre vient de s'afficher (app.js) : le modèle se charge d'avance. NoctysAI ouverte avec Windows, sans fenêtre, ne charge rien."""
+    if not _ui_only(request) or time.time() - _PRELOAD["at"] < 600:
+        return {"ok": False}
+    _PRELOAD.update(at=time.time(), task=asyncio.create_task(_preload_on_open()))
+    return {"ok": True}
+
+
+async def _preload_on_open():
+    """Ton premier message n'attend plus les 10 à 20 secondes de chargement. Jamais pendant un jeu, ni si la carte n'a pas la place, ni avec un
+    modèle en ligne."""
+    try:
+        if not _config_get("model.preload", True) or str(llm.resolve_model()).startswith("api:") or llm.active or await asyncio.to_thread(lambda: phone_hub.pc.playing()):
+            return
+        if not await llm.is_reachable() or await _loaded_models_safe():
+            return
+        need = _adapted["model_gb"] or await _model_size_gb(llm.resolve_model())
+        free = (await asyncio.to_thread(_tier_info))["free"]["vram"]
+        if not need or (free is not None and free < need + 1.5):
+            return
+        await _preload_model()
+    except Exception as e:      # noqa: BLE001 : ce n'est qu'une avance, le premier message chargera le modèle
+        print(f"Préchargement du modèle : {e}")
 
 
 def _running_tasks() -> list[str]:
@@ -5020,7 +5089,7 @@ _benchmarks: dict[str, dict] = {}
 @app.post("/models/benchmark")
 async def models_benchmark(payload: dict):
     name = (payload.get("name") or llm.resolve_model()).strip()
-    body = {"model": name, "stream": False, "keep_alive": "10m", "options": {"num_predict": 160},
+    body = {"model": name, "stream": False, "keep_alive": "10m", "options": {**llm._options(None, name), "num_predict": 160},
             "prompt": "Explique en un paragraphe pourquoi le ciel est bleu."}
     try:
         async with httpx.AsyncClient(timeout=600) as client:
@@ -5042,7 +5111,7 @@ async def models_load(payload: dict):
     name = (payload.get("name") or llm.resolve_model()).strip()
     try:
         async with httpx.AsyncClient(timeout=600) as client:
-            await client.post(f"{llm.base_url}/api/generate", json={"model": name, "keep_alive": "1h"})
+            await client.post(f"{llm.base_url}/api/generate", json={"model": name, "keep_alive": "1h", "options": llm._options(None, name)})
     except Exception as e:
         return {"error": f"Chargement impossible : {e}"}
     return {"result": f"{name} chargé en mémoire."}
@@ -5790,6 +5859,16 @@ def _launch_prefs(**new) -> dict:
     return prefs
 
 
+@on_start
+async def _close_setting():
+    """« Fermer la fenêtre arrête tout » (Réglages) et « Garder NoctysAI active » (Téléphone, Setup) sont le même choix : NoctysAI.exe le lit dans lancement.json."""
+    stays, stops = _launch_prefs().get("fermer") == "arriere_plan", bool(_config_get("app.stop_on_close", True))
+    if stays and stops:
+        apply_settings({"app.stop_on_close": False}, "NoctysAI", "choisi à l'installation ou page Téléphone")
+    elif not stays and not stops:
+        _launch_prefs(fermer="arriere_plan")
+
+
 @app.get("/ui/mode")
 def ui_mode_get():
     mode = _launch_prefs().get("mode", "app")
@@ -5808,18 +5887,6 @@ def ui_mode_set(payload: dict):
 # ---------- Mises à jour (seul le code change : voir outils/mise_a_jour.py) ----------
 
 UPDATES = ROOT / "_mises_a_jour"
-
-
-def _launch_updater(args: list[str]) -> dict:
-    """Ouvre la mise à jour dans sa propre fenêtre (plein écran), qui arrête l'IA puis la relance."""
-    bat = ROOT / "mettre_a_jour.bat"
-    if sys.platform == "win32":
-        quoted = " ".join(f'"{a}"' for a in args)
-        subprocess.Popen(f'start "Mise a jour de NoctysAI" "{bat}" {quoted} --relancer', shell=True, cwd=str(ROOT))
-        return {"result": "La mise à jour s'ouvre dans une nouvelle fenêtre : l'IA va se fermer puis revenir toute seule."}
-    subprocess.Popen([sys.executable, str(ROOT / "outils" / "mise_a_jour.py"), *args, "--relancer", "--simple"],
-                     cwd=str(ROOT), start_new_session=True)
-    return {"result": "Mise à jour lancée (voir logs/mise_a_jour.log)."}
 
 
 @app.get("/update")
@@ -5927,7 +5994,7 @@ async def _updates_loop():
                 if not found and time.time() - last_gh > 6 * 3600:
                     last_gh = time.time()
                     gh = await update_github_check()
-                    if gh.get("tag") and updates.vkey_newer(gh["tag"]):
+                    if gh.get("tag") and updates.vkey_newer(gh["tag"]) and not updates.left(gh["tag"]):
                         found = {"version": gh["tag"].lstrip("v"), "notes": gh.get("notes", ""), "source": "github", "source_label": "sur GitHub", "name": gh.get("name", "")}
                         updates.found = found
                 if found and found["version"] not in _UPDATE_NOTIFIED and autonomous_runner.subscribers:
@@ -5954,7 +6021,7 @@ def _restart_for_update():
         time.sleep(1.2)   # laisse l'interface lire « Redémarrage… »
         if os.environ.get("AGENT_SUPERVISED") == "1":
             os._exit(3)
-        flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0
+        flags = 0x00000200 | 0x08000000 if sys.platform == "win32" else 0      # NEW_PROCESS_GROUP | NO_WINDOW
         subprocess.Popen([sys.executable] + sys.argv, env=dict(os.environ, AGENT_WAIT_PORT="1"), creationflags=flags, close_fds=True)
         time.sleep(0.3)
         os._exit(0)
@@ -6033,7 +6100,7 @@ def update_progress():
 def update_notes(since: str = ""):
     """Nouveautés depuis une version (après une mise à jour : « voici ce qui a changé »)."""
     try:
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = "\n\n".join((ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "NOUVEAUTES.md") if (ROOT / f).exists())
     except OSError:
         readme = ""
     return {"current": updates.current(), "notes": notes_between(readme, since or "0", updates.current())[:30000]}
@@ -6045,7 +6112,7 @@ def update_rollback(payload: dict):
     path = UPDATES / name
     if not name.startswith("avant-") or not path.exists():
         return {"error": "Sauvegarde introuvable."}
-    return _launch_updater([str(path)])
+    return fast_updater.rollback(path, _restart_for_update)
 
 
 # ---------- Sauvegarde et restauration ----------
@@ -6743,7 +6810,13 @@ async def today(since: float = 0):
         tasks = []
     running = [t for t in (tasks or []) if t.get("status") == "running"][:5]
     act = await asyncio.to_thread(audit_log.query, "", "", 2, 2000)
-    night = [r for r in act["items"] if r["t"] >= since]
+    night = [r for r in act["items"] if r["t"] >= since and r["cat"] != "téléphone" and r["tool"] not in ("tool_help", "update_plan")]      # ce que TU fais depuis ton téléphone n'est pas une action de l'IA
+    lines = []
+    for r in night:      # « Fichier lu : notes.txt » quatre fois de suite ne fait qu'une ligne
+        if lines and lines[-1]["say"] == r["say"] and lines[-1]["ok"] == r["ok"]:
+            lines[-1]["n"] += 1
+        else:
+            lines.append({"say": r["say"], "tool": r["tool"], "t": r["t"], "ok": r["ok"], "n": 1})
     counts = {}
     for r in night:
         counts[r["cat"]] = counts.get(r["cat"], 0) + 1
@@ -6752,7 +6825,7 @@ async def today(since: float = 0):
     return {"now": time.time(), "name": (prof or {}).get("call_me") or (prof or {}).get("nickname") or (prof or {}).get("name") or "",
             "weather": weather, "city": (prof or {}).get("city", ""), "reminders": rem, "routines": routs, "running": running,
             "activity": {"total": len(night), "counts": counts, "errors": sum(1 for r in night if not r["ok"]),
-                         "highlights": [{"tool": r["tool"], "args": r["args"], "t": r["t"], "ok": r["ok"]} for r in night[:6]]},
+                         "highlights": lines[:6]},
             "news": news_feed.list()[:8], "conversations": convs, "recipes": recipes.list()[:12],
             "suggestions": daily_mod.suggestions(act["items"], routine_scheduler.list_routines(), recipes.list()),
             "memories": len(memory_store.list_all()),
@@ -6933,6 +7006,7 @@ async def _companion_loop():
     while True:
         try:
             pc_actions.tick()
+            power_timer.tick()
             while _UI_EVENTS:
                 e = _UI_EVENTS.pop(0)
                 await autonomous_runner._broadcast({"type": "ui_event", "action": "companion", **e})
@@ -7908,7 +7982,7 @@ async def machine_tier_set(request: Request, payload: dict):
             pass
         saved = _load_saved_settings()
         if saved.pop("model.performance.num_ctx", None) is not None:      # le contexte suit de nouveau la carte et le modèle
-            SETTINGS_PATH.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_saved_settings(saved)
         await _adapt_machine(True)
         info = await asyncio.to_thread(_tier_info)
         await asyncio.to_thread(_ollama_stop)
@@ -8897,8 +8971,9 @@ def _phone_who() -> str:
     """« iPhone voit l'écran et tient la souris », ou "" : le texte du bandeau affiché sur le PC."""
     out = []
     for x in [] if pc_actions.stopped else phone_hub.online():
-        if x["screen"] or x["input"]:
-            out.append(x["name"] + (" voit l'écran et tient la souris" if x["screen"] and x["input"] else " voit l'écran" if x["screen"] else " tient la souris"))
+        what = [t for t, on in (("voit l'écran", x["screen"]), ("entend le PC", x["sound"]), ("tient la souris", x["input"])) if on]
+        if what:
+            out.append(x["name"] + " " + ", ".join(what[:-1]) + (" et " if len(what) > 1 else "") + what[-1])
     return ", ".join(out)
 
 
@@ -8918,8 +8993,8 @@ def _phone_event(what: str, s=None):
     """Prévient l'interface du PC : qui est connecté, et s'il regarde l'écran ou tient la souris."""
     threading.Thread(target=phone_banner.set, args=(_phone_who(),), daemon=True).start()
     _UI_EVENTS.append({"kind": "phone", "what": what, "name": getattr(s, "name", ""), "online": phone_hub.online()})
-    if what in ("relié", "écran", "souris et clavier"):
-        audit_log.add("telephone", {"telephone": getattr(s, "name", "")}, True, 0, {"relié": "téléphone relié", "écran": "regarde l'écran du PC"}.get(what, "utilise la souris et le clavier"))
+    if what in ("relié", "écran", "son", "souris et clavier"):
+        audit_log.add("telephone", {"telephone": getattr(s, "name", "")}, True, 0, {"relié": "téléphone relié", "écran": "regarde l'écran du PC", "son": "écoute le son du PC"}.get(what, "utilise la souris et le clavier"))
 
 
 def _phone_file(s, path: Path):
@@ -8939,6 +9014,184 @@ phone_hub = phone_link.Hub(
     greeting=lambda: {"pc": socket_name(), "version": (ROOT / "RELEASE").read_text(encoding="utf-8").strip() if (ROOT / "RELEASE").exists() else ""},
     chat=chat_ws, scope=_phone_scope, on_change=_phone_event, on_file=_phone_file, origin=f"http://127.0.0.1:{CONFIG['server']['port']}")
 phone_server = phone_link.PhoneServer(phone_link.PhoneGate(phone_hub))
+
+
+# ---------- scènes et minuteur d'arrêt (tools/scenes.py) ----------
+from tools import scenes as scene_mod  # noqa: E402
+
+
+def _power_fire(what: str):
+    audit_log.add("alimentation", {"action": what}, True, 0, "minuteur d'arrêt")
+    if what == "veille":
+        phone_hub.pc.sleep()
+    else:
+        phone_hub.pc.power(what)
+
+
+def _power_say(text: str, cur: dict):
+    _UI_EVENTS.append({"kind": "power", "text": text, "at": cur["at"], "what": cur["what"]})
+    if _PHONE_LOOP.get("loop"):
+        asyncio.run_coroutine_threadsafe(phone_hub.notify({"t": "power", "d": power_timer.state()}), _PHONE_LOOP["loop"])
+
+
+power_timer = scene_mod.PowerTimer(_power_fire, _power_say)
+
+
+class _SceneRunner(scene_mod.Scenes):
+    def go(self, scene: dict, source: str = "") -> dict:
+        """Depuis un fil quelconque : la scène tourne dans la boucle principale et son résumé part vers l'interface."""
+        return asyncio.run_coroutine_threadsafe(_scene_run(scene, source), _PHONE_LOOP["loop"]).result(90)
+
+
+scenes = _SceneRunner(DATA / "memory" / "pc" / "scenes.json")
+pc_actions.pc, pc_actions.timer, pc_actions.run_scene = phone_hub.pc, power_timer, scenes
+
+
+async def _scene_run(scene: dict, source: str = "") -> dict:
+    """Une scène que tu as composée ou choisie : ton appui vaut accord pour chacune de ses étapes. Les interdits et le bouton d'arrêt restent."""
+    if pc_actions.stopped:
+        return {"ok": False, "error": "Actions bloquées par le bouton d'arrêt."}
+
+    async def free(st):
+        if not llm.active and await llm.is_reachable() and await llm.loaded_models():
+            await llm.unload_models()
+
+    def desk(st):
+        companion_settings.set("general.enabled", st["value"])
+        return asyncio.to_thread(desk_sync)
+
+    r = await scenes.run(scene, lambda a, args: pc_actions.from_phone(a, args), {
+        "free": free, "desk": desk, "awake": lambda st: keep_awake("scène", st["value"], screen=True),
+        "timer": lambda st: power_timer.set(st["what"], st["value"], f"la scène {scene['name']}") and None})
+    audit_log.add("scene", {"scene": scene["name"], "depuis": source or "toi"}, r["ok"], 0, r["message"])
+    _UI_EVENTS.append({"kind": "scene", "ok": r["ok"], "text": r["message"], "power": power_timer.state()})
+    await phone_hub.notify({"t": "power", "d": power_timer.state()})
+    return r
+
+
+@app.get("/pc/scenes")
+def pc_scenes():
+    return {"items": scenes.list(), "steps": {k: {"label": v[0], "value": v[1]} for k, v in scene_mod.STEPS.items()}, "icons": scene_mod.ICONS, "power": power_timer.state()}
+
+
+@app.post("/pc/scenes/{action}")
+async def pc_scenes_do(action: str, request: Request, payload: dict | None = None):
+    if not _ui_only(request):
+        return _deny()
+    p = payload or {}
+    if action == "save":
+        return {"ok": True, "items": scenes.save(p.get("items"))}
+    if action == "reset":
+        return {"ok": True, "items": scenes.reset()}
+    if action == "run":
+        sc = scenes.find(str(p.get("id") or ""))
+        return await _scene_run(sc, "toi") if sc else {"ok": False, "error": "Scène introuvable."}
+    return JSONResponse({"error": "Action inconnue."}, 404)
+
+
+@app.post("/pc/timer")
+async def pc_timer(request: Request, payload: dict):
+    if not _ui_only(request):
+        return _deny()
+    p = payload or {}
+    try:
+        if p.get("what") == "annuler":
+            power_timer.cancel()
+        else:
+            power_timer.set(str(p.get("what") or "eteindre"), float(p.get("minutes") or 30))
+    except (ValueError, TypeError) as e:
+        return {"ok": False, "error": str(e)}
+    await phone_hub.notify({"t": "power", "d": power_timer.state()})
+    return {"ok": True, "power": power_timer.state()}
+
+
+# ---------- « regarde mon écran » ----------
+async def _look_at_screen(question: str, on_event=None) -> str:
+    """Une image de ton écran, avec ton accord, pour que l'IA te réponde. Les fenêtres sensibles (banque, mots de passe) y sont noircies."""
+    import base64
+    level = _comp_effective().get("actions.screen", "demande")
+    model = str(llm.resolve_model("vision"))
+    if pc_actions.stopped or level == "interdit" or not _comp_effective().get("actions.enabled", True):
+        return "ÉCHEC : l'utilisateur n'autorise pas l'IA à regarder son écran (page Compagnon → Actions PC)."
+    if REMOTE.get() == "discuter":
+        return "ÉCHEC : ce téléphone n'a pas le droit de voir l'écran du PC."
+    if level != "libre" and not pc_actions.control_active():
+        r = await user_actions.request("Je peux regarder ton écran pour te répondre ? Une seule image, analysée "
+                                       + (f"en ligne par {model.split(':', 1)[1]}." if model.startswith("api:") else "sur ton PC."), kind="screen", timeout=300)
+        if not r.startswith("L'utilisateur a terminé"):
+            return "L'utilisateur ne veut pas que tu regardes son écran. Réponds sans, ou demande-lui de décrire ce qu'il voit."
+
+    def shot():
+        pc, mine = phone_hub.pc, None
+        w = next((w for w in pc_actions.windows() if w.get("active") and w["app"].lower() == "noctysai.exe"), None)
+        try:
+            if w:      # NoctysAI est devant : il s'efface un instant, sinon l'IA ne verrait que lui
+                mine = w["id"]
+                pc_actions.backend.show(mine, 6)
+                time.sleep(0.45)
+            return pc.capture(pc.front_screen(), 1920, 82)
+        finally:
+            if mine:
+                pc_actions.backend.show(mine, 9)
+    r = await asyncio.to_thread(shot)
+    if not r.get("jpeg"):
+        return "ÉCHEC : l'écran est verrouillé, je ne vois rien."
+    dest = WORKSPACE / "captures" / time.strftime("ecran-%Y%m%d-%H%M%S.jpg")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(r["jpeg"])
+    audit_log.add("ecran_regarde", {"question": question[:120]}, True, 0, "une image de l'écran, " + ("envoyée à " + model if model.startswith("api:") else "analysée sur le PC"))
+    if on_event:
+        await on_event("vm_shot", {"path": f"captures/{dest.name}", "caption": "Ton écran, tel que l'IA l'a vu", "at": time.time()})
+    try:
+        seen = await llm.chat_with_images((question or "Que vois-tu ?") + "\n\nC'est une capture de l'écran de l'utilisateur. Dis quel logiciel est ouvert et ce qu'il montre, recopie "
+                                          "mot pour mot les messages d'erreur et les textes utiles à la question, et donne la position des éléments dont tu parles.", [base64.b64encode(r["jpeg"]).decode()], model)
+    except Exception as e:      # noqa: BLE001
+        return f"ÉCHEC : l'image est prise mais le modèle « {model} » n'a pas su la lire ({str(e)[:160]}). Il faut un modèle qui lit les images (Modèles → rôle vision)."
+    return (seen or "").strip()[:5000] + ("\n(Une partie de l'écran était masquée : fenêtre sensible.)" if r.get("masked") else "") + f"\nImage : workspace/captures/{dest.name}"
+
+
+agent.look_at_screen = _look_at_screen
+
+
+async def _find_voice(engine: str, voice: str) -> tuple[dict | None, list[str]]:
+    """Une voix par son identifiant ou son prénom (« Denise »), les françaises d'abord. Liste injoignable : un identifiant bien formé est accepté tel quel."""
+    import difflib
+    from tool_docs import plain
+    engine = engine or "edge"
+    try:
+        items = await asyncio.wait_for(tts.voices(engine), 12)
+    except Exception:      # noqa: BLE001
+        items = []
+    if not items:
+        return ({"engine": engine, "voice": voice} if engine != "edge" or re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}-\w+Neural", voice) else None), []
+    w, rank = plain(voice), (lambda v: (not str(v.get("lang", "")).startswith("fr"), len(v["id"])))
+    hit = next((v for v in items if plain(v["id"]) == w), None) or next(iter(sorted((v for v in items if w in plain(v["id"]) or w in plain(str(v.get("name", "")))), key=rank)), None)
+    if hit:
+        return {"engine": engine, "voice": hit["id"]}, []
+    fr = {plain(str(v.get("name", ""))): v["id"] for v in sorted(items, key=rank) if not rank(v)[0]}
+    return None, [fr[k] for k in difflib.get_close_matches(w, fr, 3, 0.4)] or list(fr.values())[:6]
+
+
+agent.find_voice = _find_voice
+GESTES = "saluer rire applaudir coeur victoire tourner rythme surprise timide courage reverence pointer oui non reflechir hanches mains_dos cheveux s_etirer bailler ecouter lire ordinateur".split()
+
+
+def _find_gesture(name: str) -> bool:
+    """Le personnage sait-il faire ce geste ? (les gestes de base et leurs synonymes de static/moteur3d.js, ou une animation importée)"""
+    from tool_docs import plain
+    n = plain(name).strip()
+    if not n:
+        return False
+    base = r"ri[rst]|rigol|mdr|clap|applau|bravo|coeur|love|aime|victo|gagn|peace|tourn|pirouet|surpr|choqu|timid|gen|courage|allez|force|rever|inclin|point|montre|baill|fatig|salu|coucou|bonjour|wave|etir|reflech|ecout"
+    if re.search(base, n) or any(g.replace("_", " ") in n.replace("_", " ") for g in GESTES):
+        return True
+    try:
+        return any(plain(str(x.get("name", ""))) and (plain(x["name"]) in n or n in plain(x["name"])) for x in library3d.list("animations"))
+    except Exception:      # noqa: BLE001
+        return False
+
+
+agent.find_gesture = _find_gesture
 
 
 def socket_name() -> str:
@@ -9077,7 +9330,7 @@ async def phone_state(request: Request):
     urls, fw = await asyncio.to_thread(_phone_urls), await asyncio.to_thread(_phone_fw_ok)
     return {"enabled": bool(_config_get("mobile.enabled", False)), "listening": phone_server.listening, "port": phone_server.port, "error": phone_server.error,
             "urls": urls, "tailscale": bool(await asyncio.to_thread(_mob.tailscale_address)), "firewall": fw, "rights": _mob.RIGHTS, "stopped": pc_actions.stopped,
-            "devices": [{**d, "online": d["id"] in online, "live": online.get(d["id"])} for d in mobile.devices()], "inbox": str(phone_hub.inbox), "power": _PHONE_POWER if _PHONE_POWER.get("at", 0) > time.time() else None,
+            "devices": [{**d, "online": d["id"] in online, "live": online.get(d["id"])} for d in mobile.devices()], "inbox": str(phone_hub.inbox), "power": power_timer.state(),
             "pairing": {"code": p["code"], "left": int(p["until"] - time.time())} if p and not p.get("replace") else None,
             "keep": _launch_prefs().get("fermer") == "arriere_plan", "awake": bool(_config_get("mobile.awake", False)), "boot": _boot_on() if IS_WINDOWS else None,
             "telegram": {"on": telegram_bot.running(), "phones": len(telegram_bot.status()["allowed"])}}
@@ -9123,6 +9376,7 @@ async def phone_action(action: str, request: Request, payload: dict | None = Non
         await phone_hub.notify({"t": "stopped", "on": True})
         return {"ok": True}
     if action == "keep":      # fermer la fenêtre arrête tout (défaut), ou laisse NoctysAI près de l'horloge pour le téléphone
+        apply_settings({"app.stop_on_close": not p.get("on")}, "toi", "page Téléphone")
         _launch_prefs(fermer="arriere_plan" if p.get("on") else "arreter")
         return {"ok": True}
     if action == "boot":
@@ -9229,7 +9483,7 @@ async def tel_pc(s, body, q):
             vol = None
         return {"locked": pc.locked(), "front": pc.foreground(), "volume": vol, "screens": pc.screens()}
     r, music = await asyncio.gather(asyncio.to_thread(look), music_now.now())
-    return {**r, "music": music if music.get("title") else None, "stopped": pc_actions.stopped, "awake": bool(_config_get("mobile.awake", False)), "power": _PHONE_POWER if _PHONE_POWER.get("at", 0) > time.time() else None}
+    return {**r, "music": music if music.get("title") else None, "stopped": pc_actions.stopped, "awake": bool(_config_get("mobile.awake", False)), "power": power_timer.state()}
 
 
 @phone_hub.route("POST", "/tel/volume", "remote")
@@ -9290,20 +9544,15 @@ async def tel_open(s, body, q):
     return {"ok": True, "name": a["name"]}
 
 
-_PHONE_POWER: dict = {}
-
-
-def _phone_power(what: str, who: str):
-    """Veille, arrêt ou redémarrage dans 60 secondes, annulation. Windows affiche aussi son propre avertissement."""
-    if what == "veille":
+def _phone_power(what: str, who: str, minutes: float = 1):
+    """Veille, arrêt ou redémarrage, dans une minute par défaut ; annulation. Le PC l'annonce, et on peut l'annuler des deux côtés."""
+    if what == "annuler":
+        power_timer.cancel()
+    elif what == "veille" and minutes <= 1:
         threading.Timer(1.5, phone_hub.pc.sleep).start()      # la réponse part avant
     else:
-        phone_hub.pc.power(what, 60)
-        _PHONE_POWER.clear()
-        if what != "annuler":
-            _PHONE_POWER.update(what=what, at=time.time() + 60)
-            _UI_EVENTS.append({"kind": "toast", "level": "error", "text": f"{who} a demandé {'d’éteindre' if what == 'eteindre' else 'de redémarrer'} ce PC : dans 60 secondes. Annule depuis le téléphone, ou page Téléphone."})
-    audit_log.add("telephone_alimentation", {"action": what, "depuis": who}, True, 0, "demandé depuis le téléphone")
+        power_timer.set(what, minutes, who)
+    audit_log.add("telephone_alimentation", {"action": what, "minutes": minutes, "depuis": who}, True, 0, "demandé depuis le téléphone")
 
 
 @phone_hub.route("POST", "/tel/power", "remote")
@@ -9315,8 +9564,22 @@ async def tel_power(s, body, q):
         return {"ok": True, "awake": bool(_config_get("mobile.awake", False))}
     if what not in ("veille", "eteindre", "redemarrer", "annuler"):
         raise phone_link.PhoneError("Action inconnue.")
-    await asyncio.to_thread(_phone_power, what, s.name)
-    return {"ok": True, "power": _PHONE_POWER or None}
+    await asyncio.to_thread(_phone_power, what, s.name, max(1.0, min(720.0, float(body.get("minutes") or 1))))
+    return {"ok": True, "power": power_timer.state()}
+
+
+@phone_hub.route("GET", "/tel/scenes", "remote")
+async def tel_scenes(s, body, q):
+    return {"items": [{"id": x["id"], "name": x["name"], "icon": x["icon"], "what": ", ".join(scenes.describe(st) for st in x["steps"])} for x in scenes.list()]}
+
+
+@phone_hub.route("POST", "/tel/scene", "remote")
+async def tel_scene(s, body, q):
+    _phone_live()
+    sc = scenes.find(str(body.get("id") or ""))
+    if not sc:
+        raise phone_link.PhoneError("Cette scène n'existe plus.")
+    return _phone_need(await _scene_run(sc, s.name))
 
 
 def _telegram_remote(cmd: str, arg: str) -> str:
@@ -9354,13 +9617,14 @@ async def tel_screens(s, body, q):
 @phone_hub.route("GET", "/tel/ask")
 async def tel_ask(s, body, q):
     """Ce que l'IA attend de toi. Sans la télécommande, un téléphone ne voit que ce que lui-même a déclenché."""
-    return {"items": [{"id": x["id"], "message": x["message"]} for x in user_actions.list_pending() if s.can("remote") or x.get("level") == "discuter"]}
+    return {"items": [{"id": x["id"], "message": x["message"], "kind": x.get("kind", ""), "title": x.get("title", "")} for x in user_actions.list_pending()
+                      if x.get("kind") != "envoi" and (s.can("remote") or x.get("level") == "discuter")]}      # un e-mail se valide sur le PC
 
 
 @phone_hub.route("POST", "/tel/ask")
 async def tel_answer(s, body, q):
     item = next((x for x in user_actions.list_pending() if x["id"] == str(body.get("id"))), None)
-    if not item or not (s.can("remote") or item.get("level") == "discuter"):
+    if not item or item.get("kind") == "envoi" or not (s.can("remote") or item.get("level") == "discuter"):
         raise phone_link.PhoneError("Cette demande n'attend plus de réponse.", 404)
     return {"ok": user_actions.resolve(item["id"], str(body.get("text", ""))[:2000], bool(body.get("no")))}
 

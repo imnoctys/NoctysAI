@@ -2,12 +2,14 @@
 
   venv\\Scripts\\python outils/essai_telephone.py <dossier NoctysAI installé>
 
-Il se relie par l'adresse du réseau, déplace la souris, tape dans une vraie fenêtre, lit le presse-papiers, regarde l'écran, ouvre une application,
-vérifie qu'une fenêtre « gestionnaire de mots de passe » est noircie et intouchable, puis clique sur « Couper » dans le bandeau.
+Il se relie par l'adresse du réseau, déplace la souris, tape dans une vraie fenêtre, lit le presse-papiers, regarde l'écran, écoute le son, ouvre une
+application, lance une scène, règle le minuteur d'arrêt, vérifie qu'une fenêtre « gestionnaire de mots de passe » est noircie et intouchable, puis clique
+sur « Couper » dans le bandeau.
 """
 from __future__ import annotations
 
 import asyncio
+import atexit
 import ctypes
 import io
 import json
@@ -52,7 +54,7 @@ class Tel:
 
     def __init__(self, base: str):
         self.base, self.id, self.key = base, "", b""
-        self.n, self.wait, self.events, self.bins, self.frames, self.closed = 0, {}, [], {}, [], None
+        self.n, self.wait, self.events, self.bins, self.frames, self.sound, self.closed = 0, {}, [], {}, [], [], None
 
     def pair(self, code: str, name: str = "Essai") -> dict:
         a = X25519PrivateKey.generate()
@@ -110,6 +112,9 @@ class Tel:
                     n, w, h = struct.unpack("<IHH", b[1:9])
                     self.frames.append((time.time(), w, h, b[9:]))
                     await self.send({"t": "ack", "n": n})
+                elif b[0] == 3:
+                    hz, ch = struct.unpack("<IB", b[1:6])
+                    self.sound.append((time.time(), hz, ch, b[6:]))
         except Exception as e:  # noqa: BLE001
             self.closed = e
 
@@ -122,6 +127,135 @@ class Tel:
     async def do(self, *events, pause: float = .35):
         await self.send({"t": "in", "e": [list(e) for e in events]})
         await asyncio.sleep(pause)
+
+
+def tone(path: Path, hz: int, secs: float = 1.0, rate: int = 48000):
+    import math
+    import wave
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(2 * math.pi * hz * i / rate))] * 2) for i in range(int(rate * secs))))
+
+
+def pitch(pcm: bytes, hz: int, ch: int) -> tuple[float, float]:
+    """Hauteur (passages par zéro) et amplitude de la voie gauche."""
+    v = struct.unpack(f"<{len(pcm) // 2}h", pcm[:len(pcm) // 2 * 2])[::ch]
+    ups = [i for i in range(1, len(v)) if v[i - 1] < 0 <= v[i]]
+    return ((len(ups) - 1) * hz / (ups[-1] - ups[0]) if len(ups) > 2 else 0.0), max(map(abs, v), default=0) / 32768
+
+
+def window(cmd: list):
+    """Une fenêtre d'essai, refermée quoi qu'il arrive : restée ouverte, elle gênerait les essais suivants."""
+    p = subprocess.Popen(cmd)
+    atexit.register(lambda: p.poll() is None and p.kill())
+    return p
+
+
+async def sound_part(tel: Tel):
+    """Le son du PC sur le téléphone, le volume exact, la pause qui ne relance pas la musique. Il faut une sortie son."""
+    import winsound
+    from tools.pc_actions import PCActions
+    from tools.pc_remote import PCRemote
+    pc = PCRemote(Path(tempfile.mkdtemp()))
+    try:
+        was = pc.volume()
+    except Exception as e:  # noqa: BLE001
+        await tel.send({"t": "sound", "on": True})
+        await asyncio.sleep(2.5)
+        said = [x["error"] for x in tel.events if x["t"] == "sound"]
+        check(bool(said), f"pas de sortie son ici ({e}) : le téléphone le dit : {said}")
+        return
+    st, r = await tel.req("POST", "/tel/volume", {"level": .37})
+    check(st == 200 and abs(pc.volume()["level"] - .37) < .011, f"volume exact depuis le téléphone : {pc.volume()} (avant : {was})")
+    acts = PCActions(lambda: {"actions.enabled": True, "actions.media": "libre", "actions.apps": "libre"}, Path(tempfile.mkdtemp()))
+    acts.pc = pc
+    r = acts.request("volume_set", {"value": "62 %"}, "ia")
+    check(r.get("ok") and abs(pc.volume()["level"] - .62) < .011, f"« mets le son à 62 % » : {r.get('result') or r} → {pc.volume()['level']:.2f}")
+    acts.undo()
+    check(abs(pc.volume()["level"] - .37) < .011, f"annulé : {pc.volume()['level']:.2f}")
+    quiet = pc.sounding()
+    wav = Path(tempfile.gettempdir()) / "la.wav"
+    tone(wav, 440)
+    winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+    try:
+        await asyncio.sleep(1)
+        check(pc.sounding() and not quiet, "NoctysAI sait si quelque chose joue (silence, puis une note)")
+        r = acts.request("media_play", {}, "ia")
+        check("joue déjà" in str(r), f"« lecture » alors que ça joue : rien n'est envoyé : {r.get('result') or r}")
+        await tel.send({"t": "sound", "on": True})
+        await asyncio.sleep(4)
+        got = tel.sound[5:]
+        if check(len(got) > 60, f"son du PC sur le téléphone : {len(tel.sound)} morceaux en 4 s {[x for x in tel.events if x['t'] == 'sound']}"):
+            hz, ch = got[0][1:3]
+            pcm = b"".join(x[3] for x in got)
+            note_, amp = pitch(pcm, hz, ch)
+            secs = len(pcm) / (hz * ch * 2)
+            check(abs(note_ - 440) < 3 and .1 < amp < .6 and hz == 48000 and ch == 2, f"c'est bien la note jouée : {note_:.1f} Hz, amplitude {amp:.2f}, {hz} Hz {ch} voies")
+            check(abs(secs - (got[-1][0] - got[0][0])) < .25, f"à l'heure : {secs:.2f} s de son en {got[-1][0] - got[0][0]:.2f} s")
+            check(http("GET", PC + "/phone")["devices"][0]["live"]["sound"], "le PC sait qui écoute")
+        await tel.req("POST", "/tel/volume", {"mute": True})
+        await asyncio.sleep(1)
+        n = len(tel.sound)
+        await asyncio.sleep(1)
+        amp = pitch(b"".join(x[3] for x in tel.sound[n:]), 48000, 2)[1] if len(tel.sound) > n else 0
+        print(f"  haut-parleurs coupés ({pc.volume()}) : amplitude reçue {amp:.2f}")
+        pc.volume(mute=False)
+        await tel.send({"t": "sound", "on": True, "light": True})
+        await asyncio.sleep(2)
+        hz, ch = tel.sound[-1][1:3]
+        note_, _ = pitch(b"".join(x[3] for x in tel.sound[-30:]), hz, ch)
+        check((hz, ch) == (24000, 1) and abs(note_ - 440) < 5, f"version légère, pour dehors : {hz} Hz, {ch} voie, {note_:.1f} Hz")
+        await tel.send({"t": "sound", "on": False})
+        await asyncio.sleep(.6)
+        n = len(tel.sound)
+        await asyncio.sleep(1)
+        check(len(tel.sound) == n, "son coupé : plus rien n'arrive")
+    finally:
+        winsound.PlaySound(None, 0)
+
+
+async def scenes_part(tel: Tel):
+    """Scènes et minuteur, depuis le téléphone et depuis le PC."""
+    st, r = await tel.req("GET", "/tel/scenes")
+    check(st == 200 and [x["name"] for x in r["items"]] == ["Film", "Jeu", "Travail", "Bonne nuit"], f"scènes d'origine : {[x['name'] for x in r['items']]}")
+    http("POST", PC + "/pc/scenes/save", {"items": [{"name": "Essai", "icon": "eclair", "steps": [{"do": "volume_set", "value": 20}, {"do": "show_desktop"}, {"do": "app_open", "value": "Programme Qui N'existe Pas"},
+                                                                                                 {"do": "timer", "what": "eteindre", "value": 40}, {"do": "format_c"}]}]})
+    st, r = await tel.req("POST", "/tel/scene", {"id": "essai"}, secs=60)
+    check(st == 200 and len(r["failed"]) == 1 and "Existe Pas" in r["failed"][0].title() and any("40" in x for x in r["done"]), f"scène lancée du téléphone, une étape impossible ne bloque pas les autres : {r['message']}")
+    p = http("GET", PC + "/pc/scenes")["power"]
+    check(p and p["what"] == "eteindre" and 2300 < p["left"] <= 2400, f"minuteur d'arrêt visible sur le PC : {p}")
+    st, r = await tel.req("POST", "/tel/power", {"do": "annuler"})
+    again = subprocess.run(["shutdown", "/a"], capture_output=True)
+    check(r.get("power") is None and http("GET", PC + "/pc/scenes")["power"] is None and again.returncode != 0, "minuteur annulé du téléphone ; Windows n'a reçu aucun ordre d'arrêt")
+    st, r = await tel.req("POST", "/tel/power", {"do": "eteindre"})
+    check(r["power"] and 40 < r["power"]["left"] <= 60, f"« éteindre » laisse une minute pour changer d'avis : {r['power']}")
+    await tel.req("POST", "/tel/power", {"do": "annuler"})
+    http("POST", PC + "/pc/scenes/reset", {})
+
+
+async def apps_part():
+    """« Ouvre la calculette » : le menu Démarrer, sans liste à remplir."""
+    from tools.pc_actions import PCActions, known_folder
+    from tools.pc_remote import PCRemote
+    acts = PCActions(lambda: {}, Path(tempfile.mkdtemp()))
+    acts.pc = PCRemote(Path(tempfile.mkdtemp()))
+    names = [a["name"] for a in acts.pc.apps()]
+    found = {}
+    for ask in ("la calculette", "Notepad", "le bloc-notes", "paint", "l'explorateur", "paramètres"):
+        try:
+            found[ask] = acts.find_app(ask)["name"]
+        except ValueError as e:
+            found[ask] = f"non ({str(e)[:60]})"
+    check(sum(not v.startswith("non") for v in found.values()) >= 2, f"applications retrouvées par leur nom : {found} (parmi {len(names)})")
+    try:
+        acts.find_app("zorglub 3000")
+        check(False, "une application inconnue doit être refusée")
+    except ValueError as e:
+        check("Zorglub" in str(e).title(), f"application inconnue : {e}")
+    dirs = {n: str(known_folder(n)) for n in ("mes téléchargements", "Documents", "le bureau", "images")}
+    check(all(Path(d).is_dir() for d in dirs.values()), f"dossiers de l'utilisateur : {dirs}")
 
 
 TARGET = """import tkinter as t, sys
@@ -139,7 +273,7 @@ async def windows_part(tel: Tel):
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
     W, H = u32.GetSystemMetrics(0), u32.GetSystemMetrics(1)
     out = Path(tempfile.gettempdir()) / "essai_telephone.txt"
-    note = subprocess.Popen([sys.executable, "-c", TARGET, "Essai telephone", "560x260+60+120", str(out), "white"])
+    note = window([sys.executable, "-c", TARGET, "Essai telephone", "560x260+60+120", str(out), "white"])
     await asyncio.sleep(3)
     text = lambda: out.read_text(encoding="utf-8")      # noqa: E731
 
@@ -233,7 +367,7 @@ async def windows_part(tel: Tel):
     demo.close()
 
     # ---------- fenêtre sensible ----------
-    safe = subprocess.Popen([sys.executable, "-c", TARGET, "Bitwarden - coffre", "340x220+640+420", "", "#00ff40"])
+    safe = window([sys.executable, "-c", TARGET, "Bitwarden - coffre", "340x220+640+420", "", "#00ff40"])
     await asyncio.sleep(3.5)
     r = await tel.req("GET", "/tel/windows")
     check(r[1].get("hidden") == 1 and not any("itwarden" in x["title"] for x in r[1]["items"]), f"fenêtre sensible cachée de la liste ({len(r[1]['items'])} autres)")
@@ -269,12 +403,10 @@ async def windows_part(tel: Tel):
             r = await tel.req("POST", "/tel/window", {"id": w["id"], "do": "close"})
             await asyncio.sleep(2)
             check(not any(x["id"] == w["id"] for x in (await tel.req("GET", "/tel/windows"))[1]["items"]), f"et refermée : {r[1].get('message') or r}")
-    print("  volume :", await tel.req("POST", "/tel/volume", {"level": .3}))
+    await sound_part(tel)
+    await scenes_part(tel)
+    await apps_part()
     print("  état :", json.dumps((await tel.req("GET", "/tel/pc"))[1], ensure_ascii=False)[:300])
-    r = await tel.req("POST", "/tel/power", {"do": "eteindre"})
-    r2 = await tel.req("POST", "/tel/power", {"do": "annuler"})
-    again = subprocess.run(["shutdown", "/a"], capture_output=True)
-    check(r[0] == 200 and r2[0] == 200 and again.returncode != 0, f"extinction dans 60 s, puis annulée : {r[1]} {r2[1]}")
 
     # ---------- « Couper » dans le bandeau ----------
     await tel.do(at(300, 260), ("t", "y"), pause=1)

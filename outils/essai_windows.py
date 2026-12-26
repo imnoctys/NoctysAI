@@ -5,7 +5,7 @@
 1. Double-clic sur NoctysAI.exe : la fenêtre doit s'ouvrir, le serveur répondre, et l'interface s'afficher.
    La fenêtre appartient à NoctysAI.exe (pas à Python ni à un navigateur).
 2. Deuxième double-clic : la fenêtre existante revient, rien ne s'ouvre en double. Personnage du bureau : transparent et visible.
-   Fermée de force : le serveur s'arrête quand même.
+   Fermée puis rouverte aussitôt : elle s'ouvre, et reste ouverte. Fermée de force : le serveur s'arrête quand même.
 3. Application volontairement cassée : le lanceur doit le dire, jamais se fermer en silence.
 4. Mise à jour par le Setup d'une 1.6 en panne, puis « Ouvrir NoctysAI » : le parcours exact de quelqu'un qui répare la sienne.
 5. Setup : la fenêtre s'ouvre ; on lit la fluidité mesurée dans son journal.
@@ -42,6 +42,13 @@ def windows() -> list:
         return 1
     u32.EnumWindows(each, 0)
     return found
+
+
+def rect(h) -> list:
+    """Les bords visibles d'une fenêtre, sans son ombre."""
+    q = (ctypes.c_long * 4)()
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(h), 9, ctypes.byref(q), 16)
+    return list(q)
 
 
 def has(title: str) -> list:
@@ -132,6 +139,7 @@ def companion():
     under = u32.WindowFromPoint(ctypes.c_longlong((T + 6) << 32 | (L + 6) & 0xFFFFFFFF))
     check(under != h, "les clics traversent autour de lui")
     grab_it(h)
+    unseen(h)
     roam(h)
     api("companion/settings", {"key": "general.enabled", "value": False})
     check(wait(lambda: not find("NoctysCompagnon"), 30) is not None, "personnage rangé")
@@ -139,7 +147,7 @@ def companion():
 
 
 WINDOW = """import tkinter as t
-w = t.Tk(); w.title("Fenetre d'essai"); w.geometry("620x360+180+320"); w.protocol("WM_DELETE_WINDOW", w.destroy); w.mainloop()"""
+w = t.Tk(); w.title("Fenetre d'essai"); w.geometry("620x360+180+300"); w.protocol("WM_DELETE_WINDOW", w.destroy); w.mainloop()"""
 
 
 def grab_it(h):
@@ -163,6 +171,21 @@ def grab_it(h):
     check(b[0] < a[0] - 60 and b[1] < a[1] - 40, f"attrapé à la souris : il suit ({a[:2]} → {b[:2]})")
     t = wait(lambda: abs(rect()[3] - a[3]) < 8, 12)
     check(t is not None, f"lâché en l'air : il retombe sur la barre des tâches ({rect()[3]} / {a[3]})")
+
+
+def unseen(h):
+    """La fenêtre invisible que WebView2 crée pour le personnage : elle ne doit ni bloquer les clics, ni lui servir de siège."""
+    for g in has("NoctysAI — Compagnon"):
+        r, ck, ex, alpha, how, cls = rect(g), ctypes.c_int(0), u32.GetWindowLongW(ctypes.c_void_p(g), -20), ctypes.c_ubyte(9), ctypes.c_uint(0), ctypes.create_unicode_buffer(64)
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(g), 14, ctypes.byref(ck), 4)
+        u32.GetLayeredWindowAttributes(ctypes.c_void_p(g), None, ctypes.byref(alpha), ctypes.byref(how))
+        u32.GetClassNameW(ctypes.c_void_p(g), cls, 64)
+        x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+        u32.SetCursorPos(x, y)
+        time.sleep(.5)
+        under = u32.WindowFromPoint(ctypes.c_longlong(y << 32 | x & 0xFFFFFFFF))
+        print(f"fenêtre invisible {cls.value} {r}, style étendu {ex & 0xFFFFFFFF:#x}, masquée {ck.value}, opacité {alpha.value} (mode {how.value}) ; sous la souris à cet endroit : {info(under)}, elle-même : {under == g}, le personnage : {under == h}")
+        check(under != g, "elle ne bloque pas les clics sur le bureau")
 
 
 def context():
@@ -198,11 +221,8 @@ def roam(h):
     def feet():
         u32.GetWindowRect(ctypes.c_void_p(h), r)
         return (r[0] + r[2]) / 2, r[1] + (r[3] - r[1]) * .97
-
-    def top(w):
-        q = (ctypes.c_long * 4)()
-        ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(w), 9, ctypes.byref(q), 16)
-        return list(q)
+    for box in has("System Properties"):      # message de la machine d'essai (fichier d'échange) : posé à la même hauteur que la fenêtre d'essai, il s'y assoit
+        close(box)
     x0, floor = feet()
     for k, v in (("move.walk", True), ("move.jump_windows", True), ("move.wander", 10), ("move.speed", 10)):
         print("réglage", k, str(api("companion/settings", {"key": k, "value": v}))[:60])
@@ -213,16 +233,17 @@ def roam(h):
     w = has("Fenetre d'essai")[0]
 
     def seated():
-        a = top(w)
+        a = rect(w)
         x, y = feet()
         return abs(y - a[1]) < 8 and a[0] < x < a[2]
     t = wait(seated, 240)
-    check(t is not None, f"assis sur une vraie fenêtre après {t or 0:.0f} s (pieds {feet()}, fenêtre {top(w)})")
+    check(t is not None, f"assis sur une vraie fenêtre après {t or 0:.0f} s (pieds {feet()}, fenêtre {rect(w)})")
     api("companion/settings", {"key": "move.walk", "value": False})
     time.sleep(8)      # il finit son trajet
     if seated():
         u32.MoveWindow(ctypes.c_void_p(w), 260, 250, 620, 360, True)
-        check(wait(seated, 10) is not None, "il suit la fenêtre qui bouge")
+        t = wait(seated, 10)
+        check(t is not None, f"il suit la fenêtre qui bouge (pieds {feet()}, fenêtre {rect(w)})")
     close(w)
     p.wait(10)
     t = wait(lambda: abs(feet()[1] - floor) < 8, 15)
@@ -285,13 +306,38 @@ def logs():
             print(f"--- {f}\n" + p.read_text(encoding="utf-8", errors="replace")[-3000:])
 
 
-def check(ok, text):
+missed: list[str] = []
+
+
+def check(ok, text, vital=False):
+    """Un raté est noté et l'essai continue : un seul passage montre tout. Sauf si la suite n'aurait plus de sens (vital)."""
     print(("OK   " if ok else "RATÉ ") + text, flush=True)
     if not ok:
-        shot("echec")
-        print("fenêtres :", [t for _, t in windows()])
-        logs()
-        sys.exit(1)
+        missed.append(text)
+        shot(f"echec-{len(missed)}")
+        print("fenêtres :", [(t, rect(h)) for h, t in windows()])
+        if vital:
+            logs()
+            sys.exit(1)
+
+
+def reopen(delay: float):
+    """Fermée puis rouverte aussitôt : l'ancienne session finit de se fermer sans emporter la nouvelle."""
+    before = api("health").get("pid")
+    close(has("NoctysAI")[0])
+    time.sleep(delay)
+    q = subprocess.Popen([exe])
+    t = wait(lambda: has("NoctysAI") and ui() and api("health").get("pid") != before, 120)
+    done = root / "logs" / "arret.log"
+    if t is None:
+        print(done.read_text(encoding="utf-8-sig", errors="replace") if done.exists() else "pas de journal de fermeture")
+    check(t is not None, f"rouverte {delay:g} s après la fermeture : prête en {t or 0:.1f} s", vital=True)
+    time.sleep(20)
+    check(has("NoctysAI") and ui() and q.poll() is None, "et elle reste ouverte")
+    text = done.read_text(encoding="utf-8-sig", errors="replace") if done.exists() else ""
+    print(text)
+    check("Termine." in text, "et la fermeture d'avant est allée jusqu'au bout")
+    return q
 
 
 exe = str(root / "NoctysAI.exe")
@@ -299,12 +345,12 @@ p = subprocess.Popen([exe])
 time.sleep(1.2)
 shot("1-ouverture")
 t = wait(lambda: has("NoctysAI"), 90)
-check(t is not None, f"fenêtre NoctysAI ouverte en {t or 0:.1f} s")
+check(t is not None, f"fenêtre NoctysAI ouverte en {t or 0:.1f} s", vital=True)
 t = wait(up, 90)
-check(t is not None, f"serveur prêt {t or 0:.1f} s plus tard")
+check(t is not None, f"serveur prêt {t or 0:.1f} s plus tard", vital=True)
 time.sleep(12)
 shot("2-interface")
-check(wait(ui, 60) is not None, "interface affichée et connectée au serveur")
+check(wait(ui, 60) is not None, "interface affichée et connectée au serveur", vital=True)
 print("profil :", urllib.request.urlopen(URL + "machine/tier", timeout=10).read().decode()[:400])
 cls, pid = info(has("NoctysAI")[0])
 check(cls == "NoctysApp" and pid == p.pid and p.poll() is None, f"la fenêtre est celle de NoctysAI.exe (classe {cls}, processus {pid} / {p.pid})")
@@ -320,6 +366,8 @@ context()
 link = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/NoctysAI.lnk"
 r = api("phone/boot", {"on": True})
 check(r.get("ok") and link.exists() and api("phone")["boot"] is True, f"« Ouvrir NoctysAI avec Windows » : raccourci de démarrage créé {r}")
+reopen(0.2)
+p = reopen(4)
 close(has("NoctysAI")[0])
 check(wait(lambda: not has("NoctysAI") and not up(), 40) is not None, "fermeture : fenêtre et serveur arrêtés")
 check(wait(lambda: p.poll() is not None, 15) is not None, "NoctysAI.exe terminée")
@@ -373,7 +421,7 @@ ver = (root / "VERSION").read_text(encoding="utf-8").strip()
 (root / "RELEASE").write_text("1.6\n", encoding="utf-8")
 app.write_text(src.replace("def main():\n", "def main():\n    raise RuntimeError('ancienne panne')\n", 1), encoding="utf-8")
 p = subprocess.Popen([str(setup)])
-check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert")
+check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert", vital=True)
 h = has("Installation de NoctysAI")[0]
 time.sleep(2)
 shot("4-mise-a-jour")
@@ -390,7 +438,7 @@ t = time.time() - t0 if has("NoctysAI") else None
 if t is None:
     log = Path(tempfile.gettempdir()) / "NoctysAI-assistant" / "assistant.log"
     print(log.read_text(encoding="utf-8", errors="replace")[-3000:])
-check(t is not None, f"NoctysAI ouverte depuis le Setup en {t or 0:.1f} s")
+check(t is not None, f"NoctysAI ouverte depuis le Setup en {t or 0:.1f} s", vital=True)
 check(wait(ui, 120) is not None, "interface affichée après la mise à jour")
 time.sleep(6)
 shot("6-apres")
@@ -401,7 +449,7 @@ time.sleep(4)
 old = has("NoctysAI")[0]      # mise à jour pendant que NoctysAI est ouverte
 (root / "VERSION").write_text("2027.01.27\n", encoding="utf-8")
 p = subprocess.Popen([str(setup)])
-check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert, NoctysAI toujours là")
+check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert, NoctysAI toujours là", vital=True)
 time.sleep(2)
 key(has("Installation de NoctysAI")[0], 0x0D)
 t = wait(lambda: (root / "VERSION").read_text(encoding="utf-8").strip() == ver, 240)
@@ -413,7 +461,7 @@ for w in has("NoctysAI") + has("Installation de NoctysAI"):
 time.sleep(12)
 
 p = subprocess.Popen([str(setup)])
-check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert")
+check(wait(lambda: has("Installation de NoctysAI"), 30) is not None, "Setup ouvert", vital=True)
 for i in range(240):      # la souris bouge : le chat la suit, donc chaque image est vraiment redessinée
     u32.SetCursorPos(200 + i * 3, 200 + i)
     time.sleep(0.02)
@@ -423,3 +471,7 @@ check(wait(lambda: p.poll() is not None, 15) is not None, "Setup refermé")
 log = Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "NoctysAI-assistant" / "assistant.log"
 print([x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if "Animation" in x])
 logs()
+if missed:
+    print(f"\n{len(missed)} point(s) raté(s) :\n- " + "\n- ".join(missed))
+    sys.exit(1)
+print("\nTout est bon.")

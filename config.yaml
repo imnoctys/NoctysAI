@@ -14,6 +14,7 @@ model:
   temperature: 0.6
   think: true              # raisonne avant de répondre en chat (visible en direct dans « Activité »)
   auto_pick: false          # choisit tout seul le meilleur modèle installé selon la demande (code, discussion…)
+  preload: true             # charge le modèle dès l'ouverture de la fenêtre : la première réponse arrive plus vite
   think_in_tasks: true     # idem dans les tâches de fond (meilleure qualité, un peu plus lent)
   keep_alive: "1h"         # garde le modèle chargé en mémoire entre deux messages
   performance:
